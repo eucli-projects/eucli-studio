@@ -101,12 +101,15 @@ function main() {
 
   const runDir = assembleRunDir(sourceDir, tempDir)
   const appExe = path.join(runDir, APP_EXE_NAME)
+  const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
+  fs.rmSync(poisonWebviewDir, { recursive: true, force: true })
 
   appChild = spawn(appExe, ['--fw-launched', '--fw-action', 'hide'], {
     cwd: runDir,
     env: {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebviewDir,
     },
     stdio: 'inherit',
     windowsHide: true,

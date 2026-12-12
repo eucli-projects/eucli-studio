@@ -809,22 +809,55 @@ function verifyRuntimeProbe(probe, expectedVersion) {
 // ---------------------------------------------------------------------------
 
 const WEBVIEW_PROBE_SCRIPT = `
-$dataRoot = $env:EUCLI_VERIFY_DATA_DIR
-if (-not $dataRoot) { ConvertTo-Json -InputObject @() -Compress; exit 0 }
-$items = @(Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf($dataRoot, [StringComparison]::OrdinalIgnoreCase) -ge 0
+$webviewDir = $env:EUCLI_VERIFY_WEBVIEW_DIR
+$poisonDir = $env:EUCLI_VERIFY_POISON_DIR
+if (-not $webviewDir) { ConvertTo-Json -InputObject @{ expected = @(); poisoned = @() } -Compress; exit 0 }
+$procs = @(Get-CimInstance Win32_Process | Where-Object {
+  $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine
+})
+$expected = @($procs | Where-Object {
+  $_.CommandLine.IndexOf($webviewDir, [StringComparison]::OrdinalIgnoreCase) -ge 0
 } | ForEach-Object {
   [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name }
 })
-ConvertTo-Json -InputObject $items -Compress
+$poisoned = @()
+if ($poisonDir) {
+  $poisoned = @($procs | Where-Object {
+    $_.CommandLine.IndexOf($poisonDir, [StringComparison]::OrdinalIgnoreCase) -ge 0
+  } | ForEach-Object {
+    [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name }
+  })
+}
+ConvertTo-Json -InputObject @{ expected = $expected; poisoned = $poisoned } -Compress -Depth 3
 `
 
-function verifyIsolation(dataDir) {
+function normalizeArray(value) {
+  if (Array.isArray(value)) return value
+  return value ? [value] : []
+}
+
+function verifyIsolation(dataDir, tempDir) {
   if (!isDirectory(dataDir)) {
     throw new ToolError(`租约数据目录不存在：${dataDir}`)
   }
+  const expectedWebviewDir = path.join(dataDir, 'webview2')
+  const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
+  if (!isDirectory(expectedWebviewDir)) {
+    throw new ToolError(`预期 WebView2 隔离数据目录不存在：${expectedWebviewDir}`)
+  }
+  if (fs.existsSync(poisonWebviewDir)) {
+    throw new ToolError(`检测到被污染的 WEBVIEW2_USER_DATA_FOLDER 目录已被创建：${poisonWebviewDir}`)
+  }
   if (process.platform !== 'win32') {
-    return { dataDir, webviewProcessCount: 0, webviewUserDataUnderLease: false }
+    return {
+      dataDir,
+      webviewDataDir: expectedWebviewDir,
+      poisonWebviewDir,
+      poisonWebviewDirAbsent: true,
+      webviewProcessCount: 0,
+      poisonedWebviewProcessCount: 0,
+      webviewUserDataUnderLease: false,
+    }
   }
   let stdout
   try {
@@ -832,25 +865,44 @@ function verifyIsolation(dataDir) {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 30000,
-      env: { ...process.env, EUCLI_VERIFY_DATA_DIR: dataDir },
+      env: {
+        ...process.env,
+        EUCLI_VERIFY_WEBVIEW_DIR: expectedWebviewDir,
+        EUCLI_VERIFY_POISON_DIR: poisonWebviewDir,
+      },
     })
   } catch (error) {
     throw new ToolError(`查询 WebView2 隔离数据目录失败：${error.message}`)
   }
   const raw = stdout.trim()
-  let parsed = []
+  let parsed = { expected: [], poisoned: [] }
   if (raw) {
     try {
-      const value = JSON.parse(raw)
-      parsed = Array.isArray(value) ? value : [value]
+      parsed = JSON.parse(raw)
     } catch {
       throw new ToolError(`WebView2 进程查询输出不是合法 JSON：${raw}`)
     }
   }
-  if (parsed.length === 0) {
-    throw new ToolError(`未找到使用租约数据目录的 WebView2 进程，隔离数据目录未生效：${dataDir}`)
+  const expected = normalizeArray(parsed.expected)
+  const poisoned = normalizeArray(parsed.poisoned)
+  if (poisoned.length > 0) {
+    throw new ToolError(
+      `检测到 msedgewebview2.exe 使用了被污染的 WEBVIEW2_USER_DATA_FOLDER 目录（${poisonWebviewDir}）：` +
+      `${JSON.stringify(poisoned)}`
+    )
   }
-  return { dataDir, webviewProcessCount: parsed.length, webviewUserDataUnderLease: true }
+  if (expected.length === 0) {
+    throw new ToolError(`未找到使用预期 WebView2 隔离目录的 msedgewebview2.exe 进程：${expectedWebviewDir}`)
+  }
+  return {
+    dataDir,
+    webviewDataDir: expectedWebviewDir,
+    poisonWebviewDir,
+    poisonWebviewDirAbsent: true,
+    webviewProcessCount: expected.length,
+    poisonedWebviewProcessCount: 0,
+    webviewUserDataUnderLease: true,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -959,13 +1011,16 @@ async function runInner() {
     })
     log(`Tauri 运行时断言通过：标题=${probe.title} 版本=${expectedVersion} 页面=${probe.href}`)
 
-    report.isolation = verifyIsolation(inner.dataDir)
+    report.isolation = verifyIsolation(inner.dataDir, inner.tempDir)
     report.checks.push({
       name: 'isolation',
       ok: true,
-      detail: `WebView2 进程=${report.isolation.webviewProcessCount} 数据目录=${inner.dataDir}`,
+      detail: `WebView2 进程=${report.isolation.webviewProcessCount} WebView2 目录=${report.isolation.webviewDataDir} 污染目录未创建=true`,
     })
-    log(`隔离数据目录核验通过：WebView2 进程数=${report.isolation.webviewProcessCount}`)
+    log(
+      `隔离数据目录核验通过：WebView2 进程数=${report.isolation.webviewProcessCount} ` +
+      `目录=${report.isolation.webviewDataDir}（污染目录未创建）`
+    )
 
     const consoleErrors = await driver.consoleErrors()
     const uncaughtErrors = await driver.evaluate(READ_UNCAUGHT_ERRORS_FN)
