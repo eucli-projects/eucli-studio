@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "eucli-studio Dev",
         "width": 980,
         "height": 680,

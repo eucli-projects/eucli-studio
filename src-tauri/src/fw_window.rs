@@ -1,10 +1,14 @@
 use std::io::Write;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri::{
+    Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 const FOCUS_HIDE_DELAY_MS: u64 = 120;
 const BOUNDS_REPORT_DELAY_MS: u64 = 350;
@@ -133,6 +137,30 @@ fn parse_fw_args_from(args: &[String]) -> FwArgs {
     }
 
     fw
+}
+
+pub(crate) fn create_main_window(
+    app: &tauri::AppHandle,
+    data_directory: Option<&Path>,
+) -> Result<WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window("main") {
+        return Ok(window);
+    }
+    let window_config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or_else(|| "主窗口配置不存在".to_string())?;
+    let mut builder = WebviewWindowBuilder::from_config(app, window_config)
+        .map_err(|e| format!("读取主窗口配置失败: {e}"))?;
+    if let Some(dir) = data_directory {
+        builder = builder.data_directory(dir.to_path_buf());
+    }
+    builder
+        .build()
+        .map_err(|e| format!("创建主窗口失败: {e}"))
 }
 
 pub(crate) fn apply_fw_args(window: &WebviewWindow, args: &FwArgs, state: &FwWindowState) {
