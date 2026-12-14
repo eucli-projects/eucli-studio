@@ -7,13 +7,14 @@ import type { AiChatController } from '../../controller/types'
 import { NEW_ROLE_ID } from '../../domain/constants'
 import { formatModelRefDisplayText } from '../../domain/modelRefUtils'
 import { roleDefaultModelRef } from '../../domain/roleModelCandidates'
+import { isRoleDraftDirty } from '../../domain/settingsDirty'
 import { SortableItem, SortableRoot, SortableSection, resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
 import { useSortableClickGuard } from '../components/useSortableClickGuard'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
 import { RoleEditorForm } from '../dialogs/roleEditor/RoleEditorForm'
 import { EntityAvatar } from '../components/avatar/EntityAvatar'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 type RolesSettingsPanelProps = {
   controller: AiChatController
@@ -41,6 +42,7 @@ export function RolesSettingsPanel(props: RolesSettingsPanelProps) {
   const editorOpen = editorInPlace && (!!editingRole || editingNewRole)
   const editingIsActive = !!editingRoleId && editingRoleId === activeRoleId
   const avatarCropSrc = String(draft?.roleAvatarImageCropSrc || '').trim()
+  const dirty = editorOpen && isRoleDraftDirty(editingRole, draft, editingNewRole)
 
   const handleRoleMove = React.useCallback(
     (activeId: string, overId: string) => {
@@ -59,9 +61,11 @@ export function RolesSettingsPanel(props: RolesSettingsPanelProps) {
           <Button startIcon={<AddIcon />} variant="text" onClick={() => controller.actions.createRoleInPlace?.()} disabled={loading}>
             新建角色
           </Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveRole?.()} disabled={loading || !editorOpen || !!avatarCropSrc}>
-            保存
-          </Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveRole?.()} disabled={loading || !editorOpen || !!avatarCropSrc}>
+              保存
+            </Button>
+          </SettingsSaveBadge>
         </Stack>
 
         <Stack direction="row" spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>

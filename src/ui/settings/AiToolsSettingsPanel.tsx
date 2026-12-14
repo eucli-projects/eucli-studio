@@ -22,7 +22,7 @@ import { resolveSortMovePosition, type SortMovePosition } from '../components/So
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
 import { useEvent } from '../hooks/useEvent'
 import { ConfigFieldsForm } from './ConfigFieldsForm'
-import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { ToolCapabilityGrantsSection } from './ToolCapabilityGrantsSection'
 import { ToolConfigFilesSection } from './ToolConfigFilesSection'
 import { ToolPromptDescriptionSection } from './ToolPromptDescriptionSection'
@@ -30,6 +30,7 @@ import { ToolWorkDirectorySection } from './ToolWorkDirectorySection'
 import { ArtifactStoreDialog } from './ArtifactStoreDialog'
 import { plainObject, stringField } from './schemaFieldValues'
 import { artifactStatusLabels, compatibilityRangeText, isArtifactBusy, type CompatibilityStatus, type EucliBoxCompatibility, type ReleaseArtifactIdentity, type ReleaseCandidatesView } from '../../domain/release'
+import { isAiToolConfigDirty } from '../../domain/settingsDirty'
 import { colorMixVar } from '../colorThemeStyles'
 
 type AiToolsSettingsPanelProps = {
@@ -107,6 +108,7 @@ export function AiToolsSettingsPanel(props: AiToolsSettingsPanelProps) {
   const selectedToolUnavailable = String(selectedTool?.status || '').trim() !== 'active'
   const selectedToolId = toolId(selectedTool || { id: tools?.selectedToolId })
   const selectedInstallState = tools?.installStates && selectedToolId ? tools.installStates[selectedToolId] || null : null
+  const dirty = !tools?.workDirectoryView && isAiToolConfigDirty(tools)
   const save = useEvent(() => controller.actions.saveSelectedToolConfig?.())
 
   return (
@@ -135,9 +137,11 @@ export function AiToolsSettingsPanel(props: AiToolsSettingsPanelProps) {
             <Button startIcon={<RefreshIcon />} variant="text" onClick={() => controller.actions.refreshTools?.(true)} disabled={loading || !!tools?.loading}>
               {tools?.loading ? '刷新中…' : '刷新工具'}
             </Button>
-            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={!selectedTool || selectedToolUnavailable || !!tools?.saving || !!tools?.detailLoading}>
-              {tools?.saving ? '保存中…' : '保存配置'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={!selectedTool || selectedToolUnavailable || !!tools?.saving || !!tools?.detailLoading}>
+                {tools?.saving ? '保存中…' : '保存配置'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
 

@@ -55,7 +55,7 @@ export function createModelGroupsController(deps: {
       const status = Number(response?.status || 0)
       if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`)
       const items = normalizeModelGroups(response?.body)
-      patchBox({ error: '', items, fetchedAt: now() })
+      patchBox({ error: '', items, savedItems: items, fetchedAt: now() })
       return items
     } catch (e: any) {
       const error = String(e?.message || e || '加载模型组失败')
@@ -96,7 +96,7 @@ export function createModelGroupsController(deps: {
       const status = Number(response?.status || 0)
       if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`)
       const saved = normalizeModelGroups(response?.body)
-      patchBox({ saving: false, saveError: '', items: saved, fetchedAt: now() })
+      patchBox({ saving: false, saveError: '', items: saved, savedItems: saved, fetchedAt: now() })
       deps.showToast?.('模型组已保存', { kind: 'success' })
       return true
     } catch (e: any) {
@@ -252,7 +252,8 @@ export function createModelGroupsController(deps: {
       const response = await deps.netRequest({ method: 'PUT', path: '/api/model-groups', body: next })
       const status = Number(response?.status || 0)
       if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`)
-      patchBox({ items: normalizeModelGroups(response?.body), saveError: '', fetchedAt: now() })
+      const saved = normalizeModelGroups(response?.body)
+      patchBox({ items: saved, savedItems: saved, saveError: '', fetchedAt: now() })
       deps.emit()
     } catch (e: any) {
       const error = String(e?.message || e || '模型组排序保存失败')
@@ -285,6 +286,7 @@ export function defaultModelGroupsState() {
     saving: false,
     saveError: '',
     items: [] as any[],
+    savedItems: [] as any[],
     // 策略清单由业务端提供，客户端只缓存与展示。
     strategies: [] as any[],
     strategiesError: '',

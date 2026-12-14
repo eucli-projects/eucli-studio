@@ -5,9 +5,10 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import BoltIcon from '@mui/icons-material/Bolt'
 import { TOOL_PARALLEL_LIMIT_DEFAULTS } from '../../controller/toolParallelLimitConfig'
+import { isToolParallelLimitConfigDirty } from '../../domain/settingsDirty'
 import { useEvent } from '../hooks/useEvent'
 import { colorMixVar } from '../colorThemeStyles'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 // SessionToolParallelLimitSection 是「会话设置 - 工具并行调用上限」分区：
 // 配置事实与并发控制全在内核，这里只做无副作用的草稿展示、编辑与提交。
@@ -21,6 +22,7 @@ export function SessionToolParallelLimitSection(props: {
   const draft = box.draft && typeof box.draft === 'object' ? box.draft : {}
   const value = box.value && typeof box.value === 'object' ? box.value : {}
   const busy = loading || !!box.loading || !!box.saving
+  const dirty = isToolParallelLimitConfigDirty(box)
 
   const refresh = useEvent(() => controller.actions.refreshToolParallelLimitConfig?.(true))
   const save = useEvent(() => controller.actions.saveToolParallelLimitConfig?.())
@@ -63,9 +65,11 @@ export function SessionToolParallelLimitSection(props: {
             <Button startIcon={<RestartAltIcon />} variant="text" color="inherit" onClick={reset} disabled={busy}>
               默认值
             </Button>
-            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
-              {box.saving ? '保存中…' : '保存'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
+                {box.saving ? '保存中…' : '保存'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
 
@@ -86,13 +90,13 @@ export function SessionToolParallelLimitSection(props: {
             </Box>
             <TextField
               size="small"
-              label="个"
               type="number"
               value={String(draft.maxParallelTools ?? '')}
               onChange={(event) => setDraft(event.target.value)}
               inputProps={{
                 min: TOOL_PARALLEL_LIMIT_DEFAULTS.minLimit,
                 step: 1,
+                'aria-label': '同时运行上限（个）',
               }}
               InputProps={{ endAdornment: <InputAdornment position="end">个</InputAdornment> }}
               disabled={busy}

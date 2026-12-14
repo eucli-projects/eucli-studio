@@ -19,6 +19,7 @@ import {
   type PlaceholderLibrary,
 } from '../../domain/placeholder'
 import { systemPluginEnabledById } from '../../domain/systemPlugin'
+import { isStringSelectionDirty } from '../../domain/settingsDirty'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { SortableList } from '../components/SortableList'
@@ -42,7 +43,7 @@ import {
   updateDraftPlaceholder,
   type PlaceholderDraft,
 } from './placeholderDraft'
-import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 type PlaceholderSettingsPanelProps = {
   controller: any
@@ -575,7 +576,19 @@ export function PlaceholderSettingsPanel(props: PlaceholderSettingsPanelProps) {
           </DialogContent>
           <DialogActions>
             <Button onClick={closeFavoriteDialog}>取消</Button>
-            <Button variant="contained" onClick={() => { void saveFavoriteDialog() }} disabled={!draft.folders.length || saving}>{saving ? '保存中…' : '保存'}</Button>
+            <SettingsSaveBadge
+              dirty={
+                favoriteDialog.open &&
+                isStringSelectionDirty(
+                  draft.folders.filter((folder) => !!folder.placeholderNames?.includes(favoriteDialog.name)).map((folder) => folder.id),
+                  Object.entries(favoriteDialog.checked)
+                    .filter(([, checked]) => checked)
+                    .map(([folderId]) => folderId),
+                )
+              }
+            >
+              <Button variant="contained" onClick={() => { void saveFavoriteDialog() }} disabled={!draft.folders.length || saving}>{saving ? '保存中…' : '保存'}</Button>
+            </SettingsSaveBadge>
           </DialogActions>
         </DependableDialog>
 
@@ -652,17 +665,24 @@ export function PlaceholderSettingsPanel(props: PlaceholderSettingsPanelProps) {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setFolderDialogOpen(false)}>取消</Button>
-            <Button
-              variant="contained"
-              disabled={busy || saving || !selectedFolder}
-              onClick={() => {
-                if (!selectedFolder) return
-                void updateFolder(selectedFolder.id, { name: text(folderDraft.name) || selectedFolder.name, parentId: folderDraft.parentId })
-                setFolderDialogOpen(false)
-              }}
+            <SettingsSaveBadge
+              dirty={
+                !!selectedFolder &&
+                (folderDraft.name !== selectedFolder.name || folderDraft.parentId !== String(selectedFolder.parentId || ''))
+              }
             >
-              保存
-            </Button>
+              <Button
+                variant="contained"
+                disabled={busy || saving || !selectedFolder}
+                onClick={() => {
+                  if (!selectedFolder) return
+                  void updateFolder(selectedFolder.id, { name: text(folderDraft.name) || selectedFolder.name, parentId: folderDraft.parentId })
+                  setFolderDialogOpen(false)
+                }}
+              >
+                保存
+              </Button>
+            </SettingsSaveBadge>
           </DialogActions>
         </DependableDialog>
 

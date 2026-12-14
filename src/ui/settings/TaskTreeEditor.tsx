@@ -10,6 +10,7 @@ import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { FillTextarea } from '../components/FillTextarea'
 import { TaskStatusPicker } from './TaskStatusPicker'
 import { TaskStatusStepper } from './TaskStatusStepper'
+import { SettingsSaveBadge } from './SettingsSurfaces'
 import { UNNAMED_TASK_LABEL, type TaskDraft } from '../../domain/taskTree'
 
 // 当前节点的编辑位：名字 / 状态 / 描述 / 可复制文本，加上这一层能做的全部动作。
@@ -92,15 +93,17 @@ export function TaskTreeEditor(props: {
           onChange={(event) => onDraftChange({ name: event.target.value })}
           sx={{ flex: 1, minWidth: 0 }}
         />
-        <IconButton
-          size="small"
-          aria-label="保存任务"
-          disabled={!dirty || saving}
-          onClick={onSave}
-          sx={{ ...PRIMARY_ICON_SX, borderRadius: 1.5 }}
-        >
-          <SaveIcon fontSize="small" />
-        </IconButton>
+        <SettingsSaveBadge dirty={dirty}>
+          <IconButton
+            size="small"
+            aria-label="保存任务"
+            disabled={!dirty || saving}
+            onClick={onSave}
+            sx={{ ...PRIMARY_ICON_SX, borderRadius: 1.5 }}
+          >
+            <SaveIcon fontSize="small" />
+          </IconButton>
+        </SettingsSaveBadge>
         <IconButton
           size="small"
           aria-label="复制任务文本"

@@ -395,6 +395,9 @@ export function createEntityEditors(deps: {
 
     try {
       await saveRoleEntity?.(role)
+      if ((state.draft as any).roleEditorInPlace === true && String(state.draft.editRoleId || '') === rid) {
+        populateRoleDraft(rid)
+      }
       finishRoleSave(false)
     } catch (e: any) {
       const outcome = await reconcileEntitySaveFailure({
@@ -406,6 +409,9 @@ export function createEntityEditors(deps: {
       })
       if (outcome === 'applied') {
         // 回读确认后端已是本次写入后的值：本地保留新值，不执行回滚。
+        if ((state.draft as any).roleEditorInPlace === true && String(state.draft.editRoleId || '') === rid) {
+          populateRoleDraft(rid)
+        }
         finishRoleSave(true)
         return
       }
@@ -591,6 +597,9 @@ export function createEntityEditors(deps: {
     Object.assign(group, { name, avatarImage, prompt, mode, memberRoleIds, roundRobinOrder: order, random: { weightsByRoleId, minCount, maxCount }, updatedAt: now() })
     try {
       await saveGroupEntity?.(group)
+      if ((state.draft as any).groupEditorInPlace === true && String((state.draft as any).editGroupId || '') === gid) {
+        populateGroupDraft(gid)
+      }
       showToast?.('群组已保存', { kind: 'success' })
       notifyScopes([refreshScopes.entities('groups')])
       closeModal()

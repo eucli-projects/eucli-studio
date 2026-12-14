@@ -15,6 +15,8 @@ import SearchIcon from '@mui/icons-material/Search'
 import { DependableDialog } from '../components/DependableOverlay'
 import { SOFT_POPOVER_ITEM_SX, SOFT_POPOVER_LIST_SX } from '../softPopoverStyles'
 import type { PromptFolder } from '../../domain/promptLibrary'
+import { isStringSelectionDirty } from '../../domain/settingsDirty'
+import { SettingsSaveBadge } from './SettingsSurfaces'
 
 // 收藏夹选择窗：一棵树、多选勾选，点条目切换、点保存才生效。
 // 顶部搜索实时过滤，底部只有取消与保存；尺寸固定，不随内容变化。
@@ -161,9 +163,11 @@ export function PromptFolderPicker(props: PromptFolderPickerProps) {
           <Button variant="contained" disableElevation onClick={onClose} sx={FILLED_SECONDARY_SX}>
             取消
           </Button>
-          <Button variant="contained" disableElevation onClick={() => onSave(selectedIds)}>
-            保存
-          </Button>
+          <SettingsSaveBadge dirty={isStringSelectionDirty(initialSelectedIds, selectedIds)}>
+            <Button variant="contained" disableElevation onClick={() => onSave(selectedIds)}>
+              保存
+            </Button>
+          </SettingsSaveBadge>
         </Stack>
       </Box>
     </DependableDialog>

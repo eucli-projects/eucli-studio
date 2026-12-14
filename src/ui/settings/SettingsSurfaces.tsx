@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Box, Paper, Stack, Typography, type SxProps, type Theme } from '@mui/material'
+import { Box, Paper, Stack, Tooltip, Typography, type SxProps, type Theme } from '@mui/material'
 
 type SurfaceTone = 'default' | 'muted' | 'selected' | 'danger' | 'info'
 
@@ -157,6 +157,48 @@ export function SettingsPill(props: { children: React.ReactNode; tone?: SurfaceT
       ]}
     >
       {props.children}
+    </Box>
+  )
+}
+
+// 统一保存按钮右上角未保存黄点：全部设置页与设置内弹窗共用同一视觉原语。
+export function SettingsSaveBadge(props: {
+  dirty: boolean
+  children: React.ReactNode
+  title?: string
+  fullWidth?: boolean
+}) {
+  const { dirty, children, title = '有未保存的修改', fullWidth = false } = props
+  return (
+    <Box
+      sx={{
+        position: 'relative',
+        display: fullWidth ? 'flex' : 'inline-flex',
+        width: fullWidth ? '100%' : undefined,
+        flexShrink: 0,
+      }}
+    >
+      {children}
+      {dirty ? (
+        <Tooltip title={title}>
+          <Box
+            component="span"
+            data-testid="unsaved-dot"
+            aria-label={title}
+            sx={{
+              position: 'absolute',
+              top: -3,
+              right: -3,
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              bgcolor: 'warning.main',
+              boxShadow: '0 0 0 2px var(--studio-field)',
+              pointerEvents: 'none',
+            }}
+          />
+        </Tooltip>
+      ) : null}
     </Box>
   )
 }

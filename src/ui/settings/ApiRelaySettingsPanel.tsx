@@ -22,7 +22,7 @@ import {
   type RelayKeyCreated,
   type RelayKeyView,
 } from '../../domain/apiRelaySettings'
-import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsListItem, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 export type ApiRelaySettingsPanelProps = {
   controller: any
@@ -544,9 +544,19 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
                 fullWidth
               />
             ) : null}
-            <Button variant="contained" onClick={submitEditExpiry} disabled={busy}>
-              保存有效期
-            </Button>
+            <SettingsSaveBadge
+              fullWidth
+              dirty={
+                !!expiryTarget &&
+                (editExpiryMode !== (expiryTarget.expiresAt ? 'custom' : 'never') ||
+                  (editExpiryMode === 'custom' &&
+                    editExpiryValue !== (expiryTarget.expiresAt ? formatRelayExpirationInput(expiryTarget.expiresAt) : '')))
+              }
+            >
+              <Button fullWidth variant="contained" onClick={submitEditExpiry} disabled={busy}>
+                保存有效期
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </DialogContent>
       </DependableDialog>

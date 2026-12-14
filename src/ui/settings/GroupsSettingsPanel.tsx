@@ -3,12 +3,13 @@ import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import SaveIcon from '@mui/icons-material/Save'
 import { NEW_GROUP_ID } from '../../domain/constants'
+import { isGroupDraftDirty } from '../../domain/settingsDirty'
 import { GroupEditorForm } from '../dialogs/GroupEditorForm'
 import { EntityAvatar } from '../components/avatar/EntityAvatar'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 type GroupsSettingsPanelProps = {
   controller: any
@@ -29,6 +30,7 @@ export function GroupsSettingsPanel(props: GroupsSettingsPanelProps) {
   const editingNewGroup = editorInPlace && editingGroupId === NEW_GROUP_ID
   const editorOpen = editorInPlace && (!!editingGroup || editingNewGroup)
   const editingIsActive = !!editingGroupId && activeTargetKind === 'group' && editingGroupId === activeGroupId
+  const dirty = editorOpen && isGroupDraftDirty(editingGroup, draft, editingNewGroup)
 
   return (
     <SettingsSurface sx={{ height: '100%' }}>
@@ -38,9 +40,11 @@ export function GroupsSettingsPanel(props: GroupsSettingsPanelProps) {
           <Button startIcon={<AddIcon />} variant="text" onClick={() => controller.actions.createGroupInPlace?.()} disabled={loading}>
             新建群组
           </Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveGroup?.()} disabled={loading || !editorOpen}>
-            保存
-          </Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveGroup?.()} disabled={loading || !editorOpen}>
+              保存
+            </Button>
+          </SettingsSaveBadge>
         </Stack>
 
         <Stack direction="row" spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>

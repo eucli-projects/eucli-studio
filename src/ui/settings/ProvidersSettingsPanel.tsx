@@ -3,13 +3,14 @@ import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import SaveIcon from '@mui/icons-material/Save'
 import { NEW_PROVIDER_ID } from '../../domain/constants'
+import { isProviderDraftDirty } from '../../domain/settingsDirty'
 import { ProviderConfigEditor } from '../components/ProviderConfigEditor'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { SortableList } from '../components/SortableList'
 import { resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
-import { SettingsHeading, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { providerProtocolLabel } from './modelItemSelectors'
 
 type ProvidersSettingsPanelProps = {
@@ -43,6 +44,7 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
       }
     : null
   const editorProvider = selectedProvider || draftProvider
+  const dirty = isProviderDraftDirty(selectedProvider, draft, isNewDraft)
   // controller 就地修改 providers 数组（unshift / 改字段），数组引用不会变化；
   // 编号清单必须每次渲染直接从当前数组派生，不能以引用作为记忆化依据。
   const providerIds = providers.map((provider: any) => String(provider?.id || '').trim()).filter(Boolean)
@@ -58,7 +60,9 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
           <SettingsHeading title="供应商管理" description="维护供应商的连接信息与已登记的模型。" />
           <Button startIcon={<AddIcon />} variant="text" onClick={() => controller.actions.createProvider()} disabled={loading}>新建供应商</Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveProvider()} disabled={loading || !editorProvider}>保存</Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveProvider()} disabled={loading || !editorProvider}>保存</Button>
+          </SettingsSaveBadge>
           <MoreActionsMenu
             disabled={loading || !selectedProvider}
             items={[{

@@ -6,12 +6,13 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import SaveIcon from '@mui/icons-material/Save'
 import { resolveModelGroupStrategySelection, type ModelGroupStrategyOption } from '../../domain/modelGroupStrategies'
 import { resolveCapabilitySelection, type CapabilityOption } from '../../domain/providerCapabilities'
+import { isModelGroupsDirty } from '../../domain/settingsDirty'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { SortableList } from '../components/SortableList'
 import { resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
-import { SettingsHeading, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 type ModelGroupsSettingsPanelProps = {
   controller: any
@@ -31,6 +32,7 @@ export function ModelGroupsSettingsPanel(props: ModelGroupsSettingsPanelProps) {
   const strategies: ModelGroupStrategyOption[] = Array.isArray(box.strategies) ? box.strategies : []
   const strategiesNotice = modelGroupStrategiesNotice(box)
   const busy = loading || !!box.loading || !!box.saving
+  const dirty = isModelGroupsDirty(box)
   const [selectedGroupId, setSelectedGroupId] = React.useState('')
 
   React.useEffect(() => {
@@ -61,7 +63,9 @@ export function ModelGroupsSettingsPanel(props: ModelGroupsSettingsPanelProps) {
           <SettingsHeading title="模型组" description="把已登记的供应商模型组合成对外模型入口。" />
           <Button startIcon={<RefreshIcon />} variant="text" onClick={() => controller.actions.refreshModelGroups?.(true)} disabled={busy}>{box.loading ? '刷新中…' : '刷新'}</Button>
           <Button startIcon={<AddIcon />} variant="text" onClick={createGroup} disabled={busy}>新建模型组</Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveModelGroups?.()} disabled={busy}>{box.saving ? '保存中…' : '保存'}</Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveModelGroups?.()} disabled={busy}>{box.saving ? '保存中…' : '保存'}</Button>
+          </SettingsSaveBadge>
         </Stack>
         {box.error ? <Typography variant="body2" color="error">{String(box.error || '')}</Typography> : null}
         {box.saveError ? <Typography variant="body2" color="error">{String(box.saveError || '')}</Typography> : null}

@@ -2,7 +2,8 @@ import * as React from 'react'
 import { Button, Stack, TextField, Typography } from '@mui/material'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
-import { SettingsSection } from './SettingsSurfaces'
+import { isToolWorkDirectoryDirty } from '../../domain/settingsDirty'
+import { SettingsSaveBadge, SettingsSection } from './SettingsSurfaces'
 
 type ToolWorkDirectorySectionProps = {
   controller: any
@@ -16,6 +17,7 @@ export function ToolWorkDirectorySection(props: ToolWorkDirectorySectionProps) {
   const loading = state?.loading === true
   const saving = state?.saving === true
   const error = String(state?.error || '')
+  const dirty = isToolWorkDirectoryDirty(state)
   return (
     <SettingsSection>
       <Stack spacing={1}>
@@ -30,9 +32,11 @@ export function ToolWorkDirectorySection(props: ToolWorkDirectorySectionProps) {
             <Button size="small" startIcon={<RestartAltIcon />} onClick={() => controller.actions.resetToolWorkDirectoryToDefault?.()} disabled={loading || saving}>
               恢复默认
             </Button>
-            <Button size="small" variant="contained" startIcon={<SaveIcon />} onClick={() => controller.actions.saveToolWorkDirectory?.()} disabled={loading || saving}>
-              {saving ? '保存中…' : '保存'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button size="small" variant="contained" startIcon={<SaveIcon />} onClick={() => controller.actions.saveToolWorkDirectory?.()} disabled={loading || saving}>
+                {saving ? '保存中…' : '保存'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
         <TextField

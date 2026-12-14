@@ -778,6 +778,9 @@ export function createWorkspaceManager(deps: {
         return
       }
       await refreshWorkspaces(workspaceId)
+      if (!isNew && (state.draft as any).workspaceEditorInPlace === true && text((state.draft as any).editWorkspaceId) === workspaceId) {
+        populateWorkspaceDraft(workspaceId)
+      }
       finishWorkspaceSave(state, workspaceId, isNew, false)
     } catch (e: any) {
       const outcome = await reconcileEntitySaveFailure({
@@ -795,6 +798,9 @@ export function createWorkspaceManager(deps: {
           return
         }
         await refreshWorkspaces(workspaceId).catch(() => {})
+        if (!isNew && (state.draft as any).workspaceEditorInPlace === true && text((state.draft as any).editWorkspaceId) === workspaceId) {
+          populateWorkspaceDraft(workspaceId)
+        }
         finishWorkspaceSave(state, workspaceId, isNew, true)
         return
       }
