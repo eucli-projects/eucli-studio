@@ -133,6 +133,25 @@ describe('设置面板自订阅', () => {
     expect(renders).toEqual({ providers: 2, groups: 1 })
   })
 
+  it('工具并行上限地址只刷新会话面板，不惊动其他面板', () => {
+    const state = createBaseState()
+    const { controller, uiCore } = createController(state)
+    const renders = { session: 0, providers: 0 }
+
+    act(() => {
+      root.render(
+        <>
+          <SettingsPanelHost controller={controller} tab="session" render={() => { renders.session += 1; return null }} />
+          <SettingsPanelHost controller={controller} tab="providers" render={() => { renders.providers += 1; return null }} />
+        </>,
+      )
+    })
+    expect(renders).toEqual({ session: 1, providers: 1 })
+
+    act(() => uiCore.emitScope(refreshScopes.entities('toolParallelLimitConfig')))
+    expect(renders).toEqual({ session: 2, providers: 1 })
+  })
+
   it('供应商新建后列表立即显示，不依赖父级 memo 重建', () => {
     const state = createBaseState()
     state.data.settings.providers.push({ id: 'p1', name: '供应商甲', protocol: 'openai', baseUrl: 'http://a' })

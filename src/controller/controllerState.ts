@@ -4,6 +4,7 @@ import { defaultModelRequestConfigState } from './modelRequestConfig'
 import { defaultRequestRecordsState } from './requestRecords'
 import { defaultRelaySettingsState } from './relaySettingsController'
 import { defaultToolAutoAsyncConfigState } from './toolAutoAsyncConfig'
+import { defaultToolParallelLimitConfigState } from './toolParallelLimitConfig'
 import { defaultToolWorkDirectoryState } from './toolWorkDirectory'
 import { emptyRoleToolPolicy } from '../domain/toolPolicy'
 import type { HookPromptLibrary } from '../domain/hookPrompt'
@@ -30,6 +31,7 @@ export function createInitialControllerState() {
     modelRequestConfig: defaultModelRequestConfigState(),
     conversationImageConfig: defaultConversationImageConfigState(),
     toolAutoAsyncConfig: defaultToolAutoAsyncConfigState(),
+    toolParallelLimitConfig: defaultToolParallelLimitConfigState(),
     requestRecords: defaultRequestRecordsState(),
     relaySettings: defaultRelaySettingsState(),
     chatSettings: { savingByTarget: {} as Record<string, any> },

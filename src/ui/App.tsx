@@ -236,6 +236,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     if (page === 'settings') {
       setSettingsVisited(true)
       void controller?.actions?.refreshRelayKeys?.(false)
+      void controller?.actions?.refreshToolParallelLimitConfig?.(false)
     }
   }, [page, controller])
 

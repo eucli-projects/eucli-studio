@@ -11,6 +11,10 @@ export function createModelActions(deps: {
   setToolAutoAsyncConfigDraft: (field: any, value: any) => any
   resetToolAutoAsyncConfigDraftToDefaults: () => any
   saveToolAutoAsyncConfig: () => any
+  refreshToolParallelLimitConfig: (force: boolean) => any
+  setToolParallelLimitConfigDraft: (field: any, value: any) => any
+  resetToolParallelLimitConfigDraftToDefaults: () => any
+  saveToolParallelLimitConfig: () => any
   refreshModelGroups: (force: boolean) => any
   saveModelGroups: () => any
   moveModelGroup: (activeId: any, overId: any, position: any) => any
@@ -38,6 +42,10 @@ export function createModelActions(deps: {
     setToolAutoAsyncConfigDraft,
     resetToolAutoAsyncConfigDraftToDefaults,
     saveToolAutoAsyncConfig,
+    refreshToolParallelLimitConfig,
+    setToolParallelLimitConfigDraft,
+    resetToolParallelLimitConfigDraftToDefaults,
+    saveToolParallelLimitConfig,
     refreshModelGroups,
     saveModelGroups,
     moveModelGroup,
@@ -66,6 +74,10 @@ export function createModelActions(deps: {
     setToolAutoAsyncConfigDraft: (field: any, value: any) => setToolAutoAsyncConfigDraft(field, value),
     resetToolAutoAsyncConfigDraftToDefaults: () => resetToolAutoAsyncConfigDraftToDefaults(),
     saveToolAutoAsyncConfig: () => saveToolAutoAsyncConfig(),
+    refreshToolParallelLimitConfig: (force: any) => refreshToolParallelLimitConfig(!!force),
+    setToolParallelLimitConfigDraft: (field: any, value: any) => setToolParallelLimitConfigDraft(field, value),
+    resetToolParallelLimitConfigDraftToDefaults: () => resetToolParallelLimitConfigDraftToDefaults(),
+    saveToolParallelLimitConfig: () => saveToolParallelLimitConfig(),
     refreshModelGroups: (force: any) => refreshModelGroups(!!force),
     saveModelGroups: () => saveModelGroups(),
     moveModelGroup: (activeId: any, overId: any, position: any) => moveModelGroup(activeId, overId, position),
