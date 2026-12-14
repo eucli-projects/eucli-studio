@@ -34,7 +34,20 @@ describe('message timing normalization', () => {
 
     expect(message.modelDurationMs).toBe(0)
     expect(message.firstTokenMs).toBe(0)
+    expect(message.toolDurationMs).toBe(0)
     expect(message.parts[0].durationMs).toBe(0)
+  })
+
+  it('preserves toolDurationMs on async_tool_result messages without touching modelDurationMs', () => {
+    const message = normalizeChatMessage({
+      id: 'async-1',
+      type: 'async_tool_result',
+      content: 'done',
+      toolDurationMs: 42300,
+    })
+
+    expect(message.toolDurationMs).toBe(42300)
+    expect(message.modelDurationMs).toBe(0)
   })
 })
 

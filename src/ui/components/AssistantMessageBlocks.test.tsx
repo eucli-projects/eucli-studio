@@ -381,3 +381,53 @@ describe('工具权限信息', () => {
     expect(document.body.textContent).toContain('tool is allowed by role whitelist')
   })
 })
+
+describe('工具卡片耗时展示（同步 / 自动转异步 / 显式异步 / 极短耗时）', () => {
+  it('自动转异步卡片显示转异步前实际运行的时长', () => {
+    const el = renderWithParts([
+      {
+        id: 'p-auto-async',
+        type: 'tool',
+        callId: 'c-auto-async',
+        toolName: 'shell_command',
+        state: 'async_pending',
+        input: { command: 'long-task' },
+        result: { id: 'r-auto-async', status: 'success', content: 'accepted', durationMs: 15_000 },
+      },
+    ])
+    expect(el.textContent).toContain('已转异步 · 成功')
+    expect(el.textContent).toContain('15.0 秒')
+  })
+
+  it('显式异步受理卡片无同步执行耗时时不虚构秒数', () => {
+    const el = renderWithParts([
+      {
+        id: 'p-explicit-async',
+        type: 'tool',
+        callId: 'c-explicit-async',
+        toolName: 'shell_command',
+        state: 'async_pending',
+        input: { command: 'bg-task' },
+        result: { id: 'r-explicit-async', status: 'success', content: 'accepted', durationMs: 0 },
+      },
+    ])
+    expect(el.textContent).toContain('已转异步 · 成功')
+    expect(el.textContent).not.toContain('秒')
+  })
+
+  it('不到 0.1 秒的真实工具执行耗时直接显示 0 秒', () => {
+    const el = renderWithParts([
+      {
+        id: 'p-fast',
+        type: 'tool',
+        callId: 'c-fast',
+        toolName: 'file_reader',
+        state: 'completed',
+        input: { path: 'a.txt' },
+        result: { id: 'r-fast', status: 'success', content: 'ok', durationMs: 35 },
+      },
+    ])
+    expect(el.textContent).toContain('0 秒')
+    expect(el.textContent).not.toContain('0.0 秒')
+  })
+})

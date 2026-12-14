@@ -3,8 +3,9 @@ import { ensureChatBranch, normalizeBranchId, setChatBranchHeadMid } from '../do
 import { beginAssistantRun, checkpointAssistantRun, finishAssistantRun, hasSettledAssistantToolParts } from '../domain/assistantRunState'
 import { chatMetaFromChat, chatMetaShapeKey } from '../domain/chatMeta'
 import { writeChatListProjection } from '../domain/chatListProjection'
-import { appendChatMessage, ensureChatMessages } from '../domain/chatMessageCollection'
+import { appendChatMessage, ensureChatMessages, replaceChatMessageById } from '../domain/chatMessageCollection'
 import { writeChatMessageFields, type ChatMessageFields } from '../domain/chatMessageFields'
+import { resolveTextOutputDurationMs } from '../domain/messageTiming'
 import { markRuntimeMessageInFlight } from '../domain/runtimeMessageMarker'
 import { CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT, normalizeChatMessage, normalizeMessageParentMid, normalizeMessageParts } from '../domain/message'
 import { CHAT_DEFAULT_BRANCH_ID } from '../domain/constants'
@@ -219,6 +220,32 @@ function restorePartLiveOutputs(partsRaw: unknown, liveOutputs: Map<string, any>
   })
 }
 
+function requestModelEqual(left: any, right: any): boolean {
+  if (!left && !right) return true
+  if (!left || !right) return false
+  return (
+    String(left.providerId || '') === String(right.providerId || '') &&
+    String(left.providerName || '') === String(right.providerName || '') &&
+    String(left.modelId || '') === String(right.modelId || '')
+  )
+}
+
+// hasMessageMetaFactsChanged 判断一条已存在消息的底部元信息事实是否发生变化：
+// 只有在模型、缓存率、上下文、首字、输出耗时、总耗时或工具耗时真正更新时才替换对象引用，
+// 既避免流式高频增量击穿 MessageRow memo，也避免原地修改导致元信息卡在旧值或问号上。
+function hasMessageMetaFactsChanged(before: any, after: any): boolean {
+  if (!before || !after) return false
+  return (
+    Number(before.modelDurationMs || 0) !== Number(after.modelDurationMs || 0) ||
+    Number(before.firstTokenMs || 0) !== Number(after.firstTokenMs || 0) ||
+    Number(before.toolDurationMs || 0) !== Number(after.toolDurationMs || 0) ||
+    before.cacheRate !== after.cacheRate ||
+    Number(before.contextTokens || 0) !== Number(after.contextTokens || 0) ||
+    !requestModelEqual(before.requestModel, after.requestModel) ||
+    resolveTextOutputDurationMs(before) !== resolveTextOutputDurationMs(after)
+  )
+}
+
   // applyRunStateEvent 只接受「生命周期事件」的载荷，且运行身份只来自信封。
   // 载荷必须自证是本次运行的状态快照（payload.id === runId），否则一律拒绝：
   // 消息 id / 工具计划 id 永远不可能再被写成运行身份。
@@ -306,6 +333,7 @@ function restorePartLiveOutputs(partsRaw: unknown, liveOutputs: Map<string, any>
 
     let message = chat.messages.find((item: any) => String(item?.id || '').trim() === messageId) || null
     const isNewMessage = !message
+    const metaFactsChanged = !isNewMessage && hasMessageMetaFactsChanged(message, incomingMessage)
     if (!message) {
       message = incomingMessage
       // 运行期独占标记：消息已进入前台生成，后台快照尚未确认。
@@ -337,6 +365,10 @@ function restorePartLiveOutputs(partsRaw: unknown, liveOutputs: Map<string, any>
         beginAssistantRun(message, { generationId: runId, stream: !!payload.stream, resetContent: false, startedAt: Number(message.createdAt || eventTime) || eventTime })
         checkpointAssistantRun(message, message.content, message.updatedAt)
       }
+    }
+    if (metaFactsChanged) {
+      message = { ...message }
+      replaceChatMessageById(chat, messageId, message)
     }
 
     if (terminalStatus) {
@@ -409,6 +441,7 @@ function restorePartLiveOutputs(partsRaw: unknown, liveOutputs: Map<string, any>
     // 异步工具返回消息不在该内容区渲染，必须让整个会话页重渲染。
     const needsSessionRescope =
       isNewMessage ||
+      metaFactsChanged ||
       isTerminalEbRunStatus(payload.status) ||
       messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
     if (needsSessionRescope) {
