@@ -40,6 +40,10 @@ export const AI_CHAT_DIRECT_METHOD = {
   imageWrite: 'aiChat.imageWrite',
   imageDelete: 'aiChat.imageDelete',
   imagePick: 'aiChat.imagePick',
+  // 性能观测日志：纯本地写盘与状态查询，独立于业务端。
+  perfLogAppend: 'aiChat.perfLog.append',
+  perfLogStatus: 'aiChat.perfLog.status',
+  perfLogClear: 'aiChat.perfLog.clear',
 } as const
 
 // AI 微服务标识：与 backend-go assistServiceSpecs 的 key 一一对应。

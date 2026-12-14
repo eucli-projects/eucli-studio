@@ -281,6 +281,27 @@ describe('客户端偏好保存/重载·设置往返', () => {
     expect(data.settings.branchTree.dir).toBe('tb')
   })
 
+  it('重启后 perfLog 设置往返保持', async () => {
+    const { storage } = await saveMutation((settings) => {
+      settings.perfLog = {
+        enabled: true,
+        sensitivity: 'sensitive',
+        maxTotalMb: 128,
+        maxFiles: 40,
+        maxAgeDays: 14,
+      }
+    })
+
+    const data = await reloadAfterSave(storage)
+    expect(data.settings.perfLog).toEqual({
+      enabled: true,
+      sensitivity: 'sensitive',
+      maxTotalMb: 128,
+      maxFiles: 40,
+      maxAgeDays: 14,
+    })
+  })
+
   it('重启后 aiServices 的非 assist 本地键仍存在', async () => {
     const { storage } = await saveMutation((settings) => {
       settings.aiServices.localOnly = { enabled: true }

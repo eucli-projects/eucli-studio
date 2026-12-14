@@ -91,6 +91,26 @@ export type YieldHandle = {
 
 export type YieldToMain = () => YieldHandle
 
+export type ScheduledTimeoutHandle = {
+  cancel: () => void
+}
+
+// 受控延迟调度原语：把原生定时器的调用点收口在调度底层，
+// 上层模块（如批量缓冲、让出队列）通过句柄取消，避免散落裸调 setTimeout。
+export function scheduleTimeoutTask(run: () => void, delayMs: number): ScheduledTimeoutHandle {
+  let cancelled = false
+  const timer = setTimeout(() => {
+    if (!cancelled) run()
+  }, delayMs)
+  return {
+    cancel: () => {
+      if (cancelled) return
+      cancelled = true
+      clearTimeout(timer)
+    },
+  }
+}
+
 export function yieldToMain(): YieldHandle {
   const scheduler = (globalThis as typeof globalThis & SchedulerHost).scheduler
   if (scheduler && typeof scheduler.yield === 'function') {
@@ -99,9 +119,9 @@ export function yieldToMain(): YieldHandle {
 
   let cancelTimer = () => {}
   const promise = new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, 0)
+    const task = scheduleTimeoutTask(resolve, 0)
     cancelTimer = () => {
-      clearTimeout(timer)
+      task.cancel()
       resolve()
     }
   })

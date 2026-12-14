@@ -77,6 +77,12 @@ func methodTimeoutClass(method string, envelope ebRequest) timeoutClass {
 	case "aiChat.assistConfig.set":
 		// assist 配置写入是后台动作：只写 box，不阻塞交互读。
 		return timeoutClassBackground
+	case "aiChat.perfLog.status", "aiChat.perfLog.clear":
+		// 查状态与清空都是用户点击出来的动作：必须快速返回，不能等后台预算。
+		return timeoutClassInteraction
+	case "aiChat.perfLog.append":
+		// 追加写盘是后台动作：观测不该跟交互请求抢预算。
+		return timeoutClassBackground
 	case "aiChat.netRequest", "eucli.eb.request":
 		return ebTimeoutClass(envelope)
 	default:

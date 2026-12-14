@@ -298,6 +298,11 @@ func classifyRequest(method string, peek requestPeek) dispatchIntent {
 	case "aiChat.setActiveChat":
 		// 偏好命令写客户端投影配置：与 meta 写共用一把序列门。
 		return dispatchIntent{lane: laneLocal, sequenceKey: storageSequencePrefix + "meta/index"}
+	case "aiChat.perfLog.append", "aiChat.perfLog.status", "aiChat.perfLog.clear":
+		// 性能观测日志只落本机数据目录：纯本地磁盘动作。
+		// 它恰恰是用来观测拥塞的，绝不能进 remote 道跟 box 请求抢名额；
+		// 同一文件的写入由 perfLogStore 自己的互斥串行，不需要额外的序列门。
+		return dispatchIntent{lane: laneLocal}
 	case "aiChat.assistConfig.set":
 		// 写入 e-b 的 assist 端点：按 service 串行，不同服务之间互不排队。
 		return dispatchIntent{lane: laneRemote, sequenceKey: assistSequencePrefix + peek.AssistService}

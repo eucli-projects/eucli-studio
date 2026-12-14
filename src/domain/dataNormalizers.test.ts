@@ -82,3 +82,31 @@ describe('normalizeData · 透明聊天背景派生', () => {
     expect(data.settings.transparentChatBg).toBe(false)
   })
 })
+
+describe('normalizeData · 性能日志设置', () => {
+  it('缺失时写入领域默认值', () => {
+    const data = normalizeWithSettings({})
+
+    expect(data.settings.perfLog).toEqual({
+      enabled: false,
+      sensitivity: 'standard',
+      maxTotalMb: 256,
+      maxFiles: 120,
+      maxAgeDays: 30,
+    })
+  })
+
+  it('非法值收敛到合法区间，开关只认严格 true', () => {
+    const data = normalizeWithSettings({
+      perfLog: { enabled: 'yes', sensitivity: 'ultra', maxTotalMb: 10, maxFiles: 99999, maxAgeDays: 3 },
+    })
+
+    expect(data.settings.perfLog).toEqual({
+      enabled: false,
+      sensitivity: 'standard',
+      maxTotalMb: 64,
+      maxFiles: 1000,
+      maxAgeDays: 3,
+    })
+  })
+})

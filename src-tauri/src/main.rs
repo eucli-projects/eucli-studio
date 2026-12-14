@@ -9,6 +9,7 @@ mod external_link_guard;
 mod fw_window;
 mod launch_config;
 mod native_dialog;
+mod perf_log_dir;
 mod shutdown;
 mod single_instance;
 mod standalone_tray;
@@ -195,7 +196,8 @@ fn main() {
             exit_app,
             app_ready,
             fw_initial_command,
-            fw_launch_info
+            fw_launch_info,
+            perf_log_dir::open_perf_log_dir
         ])
         .setup(move |app| {
             fw_window::create_main_window(app.handle(), Some(&webview_data_dir))?;

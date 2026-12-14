@@ -10,6 +10,9 @@ import { installNotifyDiagnostics } from '../diagnostics/notify.diagnostics'
 import { installSessionDiagnostics } from '../diagnostics/session.diagnostics'
 import { installSmokeDiagnostics } from '../diagnostics/smoke.diagnostics'
 import { installDeskDragDiagnostics } from '../diagnostics/deskDrag.diagnostics'
+import { createPerfLogClient } from '../runtime/perf/perfLogClient'
+import { readDevicePixelRatio, readHardwareConcurrency, readPlatform } from '../runtime/perf/perfLogContext'
+import { createPerfLogService, type PerfLogService } from '../runtime/perf/perfLogService'
 import { normalizeArtifactCandidateList, normalizeArtifactInstallationList, normalizeStudioBootstrap, type ArtifactCandidateList, type ArtifactInstallationList, type StudioBootstrap } from '../domain/release'
 
 type BackendEndpoint = {
@@ -42,6 +45,7 @@ export async function readStudioDevEndpoint(): Promise<StudioDevEndpoint> {
 export type AiChatAppRuntime = {
   controller: AiChatController
   bootstrap: StudioBootstrap
+  perfLog: PerfLogService
   getEucliBoxConfig: () => Promise<EucliBoxConfig>
   setEucliBoxConfig: (config: EucliBoxConfigInput) => Promise<EucliBoxConfig>
   getBootstrap: () => Promise<StudioBootstrap>
@@ -83,9 +87,29 @@ export async function createAiChatAppRuntime(options: AiChatAppHostOptions): Pro
   installNotifyDiagnostics({ controller })
   installDeskDragDiagnostics({ controller })
 
+  // 性能日志生命周期挂在宿主运行时上：响应 settings / appData 域变更启停采样，
+  // 落盘复用直连通道，打开目录由受控 Tauri 适配层统一转发。
+  const perfLog = createPerfLogService({
+    controller,
+    client: createPerfLogClient((method, params, invokeOptions) => directClient.invoke(method, params, invokeOptions)),
+    metadata: {
+      appVersion: bootstrap.clientVersion,
+      platform: readPlatform(),
+      devicePixelRatio: readDevicePixelRatio(),
+      hardwareConcurrency: readHardwareConcurrency(),
+    },
+    openDir: async () => {
+      if (!isTauriRuntime()) {
+        throw new Error('当前宿主不支持直接打开本机目录，请复制上方日志目录路径手动打开')
+      }
+      await invoke('open_perf_log_dir')
+    },
+  })
+
   return {
     controller,
     bootstrap,
+    perfLog,
     getEucliBoxConfig: () => directClient.invoke<EucliBoxConfig>('eucli.config.get'),
     setEucliBoxConfig: (config) => directClient.invoke<EucliBoxConfig>('eucli.config.set', config),
     getBootstrap: async () => normalizeStudioBootstrap(await directClient.invoke('studio.bootstrap')),
@@ -93,6 +117,7 @@ export async function createAiChatAppRuntime(options: AiChatAppHostOptions): Pro
     listArtifactInstallations: async () => normalizeArtifactInstallationList(await directClient.invoke('artifacts.installations')),
     dispose() {
       try {
+        perfLog.dispose()
         if ((window as any)[EUCLI_STUDIO_CONTROLLER_KEY] === controller) {
           delete (window as any)[EUCLI_STUDIO_CONTROLLER_KEY]
         }
