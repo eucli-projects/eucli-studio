@@ -7,6 +7,8 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
 import SaveIcon from '@mui/icons-material/Save'
 import type { ReleaseSource, ReleaseSourceProvider, SourceOutcome } from '../../domain/release'
+import { isSourceEditDirty } from '../../domain/settingsDirty'
+import { SettingsSaveBadge } from './SettingsSurfaces'
 
 type SourcePatch = { newName?: string; newKind?: ReleaseSourceProvider; newPath?: string; newIndexUrl?: string }
 
@@ -173,9 +175,11 @@ export function SourceManagerDialog(props: SourceManagerDialogProps) {
                         sx={{ flex: 1 }}
                       />
                       <Stack direction="row" spacing={0.5}>
-                        <Button size="small" variant="contained" startIcon={<SaveIcon />} disabled={busy} onClick={() => void submitEdit()}>
-                          保存
-                        </Button>
+                        <SettingsSaveBadge dirty={isSourceEditDirty(editing, editValue, source)}>
+                          <Button size="small" variant="contained" startIcon={<SaveIcon />} disabled={busy} onClick={() => void submitEdit()}>
+                            保存
+                          </Button>
+                        </SettingsSaveBadge>
                         <Button size="small" variant="text" disabled={busy} onClick={() => setEditing(null)}>
                           取消
                         </Button>

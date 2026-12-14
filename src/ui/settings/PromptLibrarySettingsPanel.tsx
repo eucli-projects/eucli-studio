@@ -54,7 +54,7 @@ import {
 import { moveListItemById } from '../../domain/listOrdering'
 import { resolveSortMovePosition, type SortableDropConfig } from '../components/SortableDnd'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
-import { SettingsSurface } from './SettingsSurfaces'
+import { SettingsSaveBadge, SettingsSurface } from './SettingsSurfaces'
 import { FillTextarea } from '../components/FillTextarea'
 import { PromptLibrarySidebar } from './PromptLibrarySidebar'
 import { PromptFolderPicker } from './PromptFolderPicker'
@@ -748,19 +748,18 @@ export function PromptLibrarySettingsPanel(props: PromptLibrarySettingsPanelProp
                       onChange={(event) => updateDraft({ name: event.target.value })}
                       sx={{ flex: 1 }}
                     />
-                    <Button
-                      variant="contained"
-                      size="small"
-                      disableElevation
-                      startIcon={<SaveIcon />}
-                      onClick={() => void savePrompt()}
-                      disabled={loading}
-                    >
-                      保存
-                      {isDirty ? (
-                        <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.main', ml: 0.75 }} />
-                      ) : null}
-                    </Button>
+                    <SettingsSaveBadge dirty={isDirty}>
+                      <Button
+                        variant="contained"
+                        size="small"
+                        disableElevation
+                        startIcon={<SaveIcon />}
+                        onClick={() => void savePrompt()}
+                        disabled={loading}
+                      >
+                        保存
+                      </Button>
+                    </SettingsSaveBadge>
                     {/* 收藏只留图标：省下的横向空间归名称输入框。 */}
                     <IconButton
                       size="small"

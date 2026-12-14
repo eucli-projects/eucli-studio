@@ -5,8 +5,9 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import HourglassBottomIcon from '@mui/icons-material/HourglassBottom'
 import { TOOL_AUTO_ASYNC_TIMEOUT_LIMITS } from '../../controller/toolAutoAsyncConfig'
+import { isToolAutoAsyncConfigDirty } from '../../domain/settingsDirty'
 import { useEvent } from '../hooks/useEvent'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 // SessionToolAutoAsyncSection 是「会话设置 - 同步工具自动转异步」分区：
 // 开关与时长上限都由业务端持有与校验，这里只编辑草稿并提交。
@@ -16,6 +17,7 @@ export function SessionToolAutoAsyncSection(props: { controller: any; loading: b
   const draft = box.draft && typeof box.draft === 'object' ? box.draft : {}
   const value = box.value && typeof box.value === 'object' ? box.value : {}
   const busy = loading || !!box.loading || !!box.saving
+  const dirty = isToolAutoAsyncConfigDirty(box)
   const enabled = draft.enabled !== false
 
   React.useEffect(() => {
@@ -51,9 +53,11 @@ export function SessionToolAutoAsyncSection(props: { controller: any; loading: b
             <Button startIcon={<RestartAltIcon />} variant="text" color="inherit" onClick={reset} disabled={busy}>
               默认值
             </Button>
-            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
-              {box.saving ? '保存中…' : '保存'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
+                {box.saving ? '保存中…' : '保存'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
 
@@ -93,7 +97,6 @@ export function SessionToolAutoAsyncSection(props: { controller: any; loading: b
               </Box>
               <TextField
                 size="small"
-                label="秒"
                 type="number"
                 value={String(draft.timeoutSeconds ?? '')}
                 onChange={(event) => setDraft('timeoutSeconds', event.target.value)}
@@ -101,6 +104,7 @@ export function SessionToolAutoAsyncSection(props: { controller: any; loading: b
                   min: TOOL_AUTO_ASYNC_TIMEOUT_LIMITS.minSeconds,
                   max: TOOL_AUTO_ASYNC_TIMEOUT_LIMITS.maxSeconds,
                   step: 1,
+                  'aria-label': '时长上限（秒）',
                 }}
                 InputProps={{ endAdornment: <InputAdornment position="end">秒</InputAdornment> }}
                 disabled={busy || !enabled}

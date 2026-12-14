@@ -11,8 +11,10 @@ import {
   type WallpaperPreset,
   type WallpaperView,
 } from '../../domain/wallpaper'
+import { isWallpaperViewDirty } from '../../domain/settingsDirty'
 import { useEvent } from '../hooks/useEvent'
 import { useWallpaperImage } from '../wallpaper/useWallpaperImage'
+import { SettingsSaveBadge } from './SettingsSurfaces'
 
 type DragState = {
   pointerId: number
@@ -176,9 +178,11 @@ export function WallpaperViewEditorDialog(props: { controller: any; open: boolea
         <Button variant="text" color="inherit" onClick={onClose}>
           取消
         </Button>
-        <Button variant="contained" onClick={save} disabled={!preset}>
-          保存
-        </Button>
+        <SettingsSaveBadge dirty={!!preset && isWallpaperViewDirty(preset.view, view)}>
+          <Button variant="contained" onClick={save} disabled={!preset}>
+            保存
+          </Button>
+        </SettingsSaveBadge>
       </DialogActions>
     </DependableDialog>
   )

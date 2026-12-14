@@ -5,8 +5,9 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import ImageIcon from '@mui/icons-material/Image'
 import { CONVERSATION_IMAGE_LIMITS } from '../../controller/conversationImageConfig'
+import { isConversationImageConfigDirty } from '../../domain/settingsDirty'
 import { useEvent } from '../hooks/useEvent'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 // SessionConversationImageSection 是「会话设置 - 会话图片」分区：
 // 只作用于发往模型的请求体，不改变聊天展示；配置事实与校验都在业务端。
@@ -15,6 +16,7 @@ export function SessionConversationImageSection(props: { controller: any; loadin
   const box = conversationImageConfig && typeof conversationImageConfig === 'object' ? conversationImageConfig : {}
   const draft = box.draft && typeof box.draft === 'object' ? box.draft : {}
   const busy = loading || !!box.loading || !!box.saving
+  const dirty = isConversationImageConfigDirty(box)
   const multiVersionEnabled = draft.multiVersionEnabled !== false
   const originalBudgetEnabled = multiVersionEnabled && draft.originalBudgetEnabled !== false
   const historyBudgetEnabled = multiVersionEnabled && draft.historyBudgetEnabled !== false
@@ -46,9 +48,11 @@ export function SessionConversationImageSection(props: { controller: any; loadin
             <Button startIcon={<RestartAltIcon />} variant="text" color="inherit" onClick={reset} disabled={busy}>
               默认值
             </Button>
-            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
-              {box.saving ? '保存中…' : '保存'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
+                {box.saving ? '保存中…' : '保存'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
 
@@ -88,11 +92,15 @@ export function SessionConversationImageSection(props: { controller: any; loadin
               </Box>
               <TextField
                 size="small"
-                label="张"
                 type="number"
                 value={String(draft.originalBudgetCount ?? '')}
                 onChange={(event) => setDraft('originalBudgetCount', event.target.value)}
-                inputProps={{ min: CONVERSATION_IMAGE_LIMITS.originalBudget.min, max: CONVERSATION_IMAGE_LIMITS.originalBudget.max, step: 1 }}
+                inputProps={{
+                  min: CONVERSATION_IMAGE_LIMITS.originalBudget.min,
+                  max: CONVERSATION_IMAGE_LIMITS.originalBudget.max,
+                  step: 1,
+                  'aria-label': '原图预算（张）',
+                }}
                 InputProps={{ endAdornment: <InputAdornment position="end">张</InputAdornment> }}
                 disabled={busy || !originalBudgetEnabled}
                 sx={{ width: { xs: '100%', sm: 180 } }}
@@ -119,11 +127,15 @@ export function SessionConversationImageSection(props: { controller: any; loadin
               </Box>
               <TextField
                 size="small"
-                label="张"
                 type="number"
                 value={String(draft.historyBudgetCount ?? '')}
                 onChange={(event) => setDraft('historyBudgetCount', event.target.value)}
-                inputProps={{ min: CONVERSATION_IMAGE_LIMITS.historyBudget.min, max: CONVERSATION_IMAGE_LIMITS.historyBudget.max, step: 1 }}
+                inputProps={{
+                  min: CONVERSATION_IMAGE_LIMITS.historyBudget.min,
+                  max: CONVERSATION_IMAGE_LIMITS.historyBudget.max,
+                  step: 1,
+                  'aria-label': '历史图片预算（张）',
+                }}
                 InputProps={{ endAdornment: <InputAdornment position="end">张</InputAdornment> }}
                 disabled={busy || !historyBudgetEnabled}
                 sx={{ width: { xs: '100%', sm: 180 } }}

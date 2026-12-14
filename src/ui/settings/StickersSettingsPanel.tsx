@@ -20,7 +20,7 @@ import { DependableDialog } from '../components/DependableOverlay'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { SortableList } from '../components/SortableList'
 import { resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
-import { SettingsHeading, SettingsListItem, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsListItem, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
 import { StickerInlineImage } from '../components/MessageMedia'
@@ -394,9 +394,11 @@ export function StickersSettingsPanel(props: { controller: any; loading: boolean
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRename({ open: false, oldName: '', nextName: '' })}>取消</Button>
-          <Button variant="contained" onClick={onConfirmRename} disabled={!String(rename.nextName || '').trim() || loading}>
-            保存
-          </Button>
+          <SettingsSaveBadge dirty={String(rename.nextName || '').trim() !== String(rename.oldName || '').trim()}>
+            <Button variant="contained" onClick={onConfirmRename} disabled={!String(rename.nextName || '').trim() || loading}>
+              保存
+            </Button>
+          </SettingsSaveBadge>
         </DialogActions>
       </DependableDialog>
     </>

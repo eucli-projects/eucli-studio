@@ -25,7 +25,8 @@ import { moveListItemById } from '../../domain/listOrdering'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
-import { SettingsHeading, SettingsListItem, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { isHookPromptLibraryDirty } from '../../domain/settingsDirty'
+import { SettingsHeading, SettingsListItem, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 
 type HookPromptsSettingsPanelProps = {
   controller: any
@@ -178,6 +179,7 @@ export function HookPromptsSettingsPanel(props: HookPromptsSettingsPanelProps) {
   }
 
   const canSave = !busy && !saving && !invalidPresetName
+  const dirty = isHookPromptLibraryDirty(sourceLibrary, draft)
 
   return (
     <SettingsSurface sx={{ height: '100%' }}>
@@ -186,7 +188,9 @@ export function HookPromptsSettingsPanel(props: HookPromptsSettingsPanelProps) {
           <SettingsHeading title="hook 提示词" description="预设保存在业务端；聊天里只选择一个当前要用的预设。" />
           <Button startIcon={<RefreshIcon />} variant="text" onClick={() => controller.actions.refreshHookPromptLibrary?.(true)} disabled={busy || saving}>{hookPrompts?.loading ? '刷新中…' : '刷新'}</Button>
           <Button startIcon={<AddIcon />} variant="text" onClick={createPreset} disabled={busy || saving}>新建预设</Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={saveDraft} disabled={!canSave}>{saving ? '保存中…' : '保存'}</Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={saveDraft} disabled={!canSave}>{saving ? '保存中…' : '保存'}</Button>
+          </SettingsSaveBadge>
         </Stack>
 
         {hookPrompts?.error ? <Typography variant="body2" color="error">{String(hookPrompts.error || '')}</Typography> : null}

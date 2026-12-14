@@ -5,8 +5,9 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import MapIcon from '@mui/icons-material/Map'
 import { MODEL_REQUEST_TIMEOUT_LIMITS } from '../../controller/modelRequestConfig'
+import { isModelRequestConfigDirty } from '../../domain/settingsDirty'
 import { useEvent } from '../hooks/useEvent'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { colorMixVar } from '../colorThemeStyles'
 
 // SessionRequestTimeoutSection 是「会话设置 - 请求超时」分区：
@@ -17,6 +18,7 @@ export function SessionRequestTimeoutSection(props: { controller: any; loading: 
   const draft = box.draft && typeof box.draft === 'object' ? box.draft : {}
   const value = box.value && typeof box.value === 'object' ? box.value : {}
   const busy = loading || !!box.loading || !!box.saving
+  const dirty = isModelRequestConfigDirty(box)
 
   React.useEffect(() => {
     controller.actions.refreshModelRequestConfig?.(false)
@@ -45,9 +47,11 @@ export function SessionRequestTimeoutSection(props: { controller: any; loading: 
             <Button startIcon={<RestartAltIcon />} variant="text" color="inherit" onClick={reset} disabled={busy}>
               默认值
             </Button>
-            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
-              {box.saving ? '保存中…' : '保存'}
-            </Button>
+            <SettingsSaveBadge dirty={dirty}>
+              <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy}>
+                {box.saving ? '保存中…' : '保存'}
+              </Button>
+            </SettingsSaveBadge>
           </Stack>
         </Stack>
 
@@ -126,11 +130,15 @@ function TimeoutField(props: {
         </Box>
         <TextField
           size="small"
-          label="秒"
           type="number"
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
-          inputProps={{ min: Math.round(props.minMs / 1000), max: Math.round(props.maxMs / 1000), step: 1 }}
+          inputProps={{
+            min: Math.round(props.minMs / 1000),
+            max: Math.round(props.maxMs / 1000),
+            step: 1,
+            'aria-label': `${props.label}（秒）`,
+          }}
           InputProps={{ endAdornment: <InputAdornment position="end">秒</InputAdornment> }}
           disabled={props.disabled}
           sx={{ width: { xs: '100%', sm: 180 } }}

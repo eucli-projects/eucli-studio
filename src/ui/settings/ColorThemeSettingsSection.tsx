@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Box, Button, DialogActions, DialogContent, DialogTitle, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { Box, Button, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import AddIcon from '@mui/icons-material/Add'
 import SaveIcon from '@mui/icons-material/Save'
@@ -13,7 +13,7 @@ import {
 } from '../../domain/colorTheme'
 import { ColorThemeSwatchGrid } from './ColorThemeSwatchGrid'
 import { CustomScrollArea } from '../components/CustomScrollArea'
-import { SettingsPill, SettingsSection } from './SettingsSurfaces'
+import { SettingsPill, SettingsSaveBadge, SettingsSection } from './SettingsSurfaces'
 
 const BUILTIN_PRESET_IDS = new Set(COLOR_THEME_BUILTIN_PRESETS.map((preset) => preset.id))
 
@@ -131,7 +131,7 @@ export function ColorThemeSettingsSection(props: { controller: any; loading: boo
               />
               <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
                 <SettingsPill>{selected.mode === 'dark' ? '深色' : '浅色'}</SettingsPill>
-                <Box sx={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+                <SettingsSaveBadge dirty={dirty}>
                   <Button
                     startIcon={<SaveIcon />}
                     variant="contained"
@@ -141,24 +141,7 @@ export function ColorThemeSettingsSection(props: { controller: any; loading: boo
                   >
                     {dirty ? '保存' : '已保存'}
                   </Button>
-                  {dirty ? (
-                    <Tooltip title="有未保存的修改">
-                      <Box
-                        sx={{
-                          position: 'absolute',
-                          top: -3,
-                          right: -3,
-                          width: 8,
-                          height: 8,
-                          borderRadius: '50%',
-                          bgcolor: 'warning.main',
-                          boxShadow: '0 0 0 2px var(--studio-field)',
-                          pointerEvents: 'none',
-                        }}
-                      />
-                    </Tooltip>
-                  ) : null}
-                </Box>
+                </SettingsSaveBadge>
               </Stack>
             </Stack>
 

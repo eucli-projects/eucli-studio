@@ -7,10 +7,11 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import StorefrontIcon from '@mui/icons-material/Storefront'
 import { hostingLabel, pluginStatusLabel, systemPluginLocatorId, type SystemPluginDetail } from '../../domain/systemPlugin'
 import { compatibilityRangeText, artifactStatusLabels, isArtifactBusy, type ReleaseArtifactIdentity, type ReleaseCandidatesView } from '../../domain/release'
+import { isSystemPluginConfigDirty } from '../../domain/settingsDirty'
 import { ConfigFieldsForm } from './ConfigFieldsForm'
 import { cloneConfigObject, removeConfigValueAtPath, setConfigValueAtPath } from '../../domain/toolConfigDraft'
 import { ArtifactStoreDialog } from './ArtifactStoreDialog'
-import { SettingsHeading, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { SortableList } from '../components/SortableList'
 import { resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
@@ -86,6 +87,7 @@ export function SystemPluginSettingsPanel(props: SystemPluginSettingsPanelProps)
     setLocalError('')
     await controller.actions.saveSystemPluginConfig?.(selectedPlugin.id, { userConfig: configDraft, placeholderNameOverrides: nameOverrides })
   }
+  const dirty = isSystemPluginConfigDirty(selectedPlugin, configDraft, nameOverrides)
 
   const pluginItems = Array.isArray(systemPlugins?.items) ? systemPlugins.items : []
   const pluginQueryText = pluginQuery.trim().toLowerCase()
@@ -109,7 +111,9 @@ export function SystemPluginSettingsPanel(props: SystemPluginSettingsPanelProps)
           <Button startIcon={<FileUploadOutlinedIcon />} variant="outlined" onClick={() => void controller.actions.importSystemPluginPackage?.()}>导入安装包</Button>
           <Button startIcon={<FolderOutlinedIcon />} variant="outlined" onClick={() => void controller.actions.importSystemPluginFolder?.()}>导入文件夹</Button>
           <Button startIcon={<RefreshIcon />} variant="text" onClick={() => controller.actions.refreshSystemPlugins?.(true)} disabled={busy}>{systemPlugins?.loading ? '刷新中…' : '刷新'}</Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy || unavailable || !selectedPlugin?.id}>{systemPlugins?.saving ? '保存中…' : '保存设置'}</Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={save} disabled={busy || unavailable || !selectedPlugin?.id}>{systemPlugins?.saving ? '保存中…' : '保存设置'}</Button>
+          </SettingsSaveBadge>
         </Stack>
         {systemPlugins?.error ? <Typography variant="body2" color="error">{String(systemPlugins.error || '')}</Typography> : null}
         {systemPlugins?.detailError ? <Typography variant="body2" color="error">{String(systemPlugins.detailError || '')}</Typography> : null}

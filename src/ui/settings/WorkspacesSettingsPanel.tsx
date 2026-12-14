@@ -4,10 +4,11 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import SaveIcon from '@mui/icons-material/Save'
 import * as React from 'react'
 import { NEW_WORKSPACE_ID } from '../../domain/constants'
+import { isWorkspaceDraftDirty } from '../../domain/settingsDirty'
 import { WorkspaceEditorForm } from '../dialogs/workspaceEditor/WorkspaceEditorForm'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
-import { SettingsHeading, SettingsPill, SettingsSection, SettingsSurface } from './SettingsSurfaces'
+import { SettingsHeading, SettingsPill, SettingsSaveBadge, SettingsSection, SettingsSurface } from './SettingsSurfaces'
 import { SortableItem, SortableRoot, SortableSection, resolveSortMovePosition, type SortMovePosition } from '../components/SortableDnd'
 import { useSortableClickGuard } from '../components/useSortableClickGuard'
 import { workspaceUnavailableDirectoryCount } from '../../domain/workspaceHealth'
@@ -47,6 +48,7 @@ export function WorkspacesSettingsPanel(props: WorkspacesSettingsPanelProps) {
   const editingNewWorkspace = editorInPlace && editingWorkspaceId === NEW_WORKSPACE_ID
   const editorOpen = editorInPlace && (!!editingWorkspace || editingNewWorkspace)
   const editingIsActive = !!editingWorkspaceId && activeTargetKind === 'workspace' && editingWorkspaceId === activeWorkspaceId
+  const dirty = editorOpen && isWorkspaceDraftDirty(editingWorkspace, draft, editingNewWorkspace)
 
   return (
     <SettingsSurface sx={{ height: '100%' }}>
@@ -56,9 +58,11 @@ export function WorkspacesSettingsPanel(props: WorkspacesSettingsPanelProps) {
           <Button startIcon={<AddIcon />} variant="text" onClick={() => controller.actions.createWorkspaceInPlace?.()} disabled={loading}>
             新建工作区
           </Button>
-          <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveWorkspace?.()} disabled={loading || !editorOpen}>
-            保存
-          </Button>
+          <SettingsSaveBadge dirty={dirty}>
+            <Button startIcon={<SaveIcon />} variant="contained" onClick={() => controller.actions.saveWorkspace?.()} disabled={loading || !editorOpen}>
+              保存
+            </Button>
+          </SettingsSaveBadge>
         </Stack>
 
         <Stack direction="row" spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>

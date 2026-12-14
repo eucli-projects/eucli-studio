@@ -1,9 +1,9 @@
-import { Box, Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Stack, TextField, Typography } from '@mui/material'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import SaveIcon from '@mui/icons-material/Save'
 import type { PlaceholderFolder, PlaceholderItem } from '../../domain/placeholder'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
-import { SettingsPill, SettingsSection } from './SettingsSurfaces'
+import { SettingsPill, SettingsSaveBadge, SettingsSection } from './SettingsSurfaces'
 
 // 值输入区最低高度按原设定翻倍（行数 5 → 10），插件提示块保持同高。
 const PLACEHOLDER_VALUE_MIN_ROWS = 10
@@ -43,14 +43,9 @@ export function PlaceholderEditor(props: PlaceholderEditorProps) {
       <Stack spacing={1}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
           <TextField size="small" label="名字" value={item.name} onChange={(e) => onRename(e.target.value)} sx={{ flex: 1 }} disabled={disabled} />
-          <Box sx={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+          <SettingsSaveBadge dirty={!!dirty}>
             <Button startIcon={<SaveIcon />} variant="contained" size="small" onClick={onSave} disabled={disabled || !text(item.name)}>{saving ? '保存中…' : '保存'}</Button>
-            {dirty ? (
-              <Tooltip title="有未保存的修改">
-                <Box sx={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main', boxShadow: '0 0 0 2px var(--studio-field)', pointerEvents: 'none' }} />
-              </Tooltip>
-            ) : null}
-          </Box>
+          </SettingsSaveBadge>
           <MoreActionsMenu
             disabled={disabled}
             items={[{
