@@ -28,8 +28,10 @@ import { AccessSettingsPanel } from './AccessSettingsPanel'
 import { ApiRelaySettingsPanel } from './ApiRelaySettingsPanel'
 import { ProvidersSettingsPanel } from './ProvidersSettingsPanel'
 import { RequestRecordsSettingsPanel } from './RequestRecordsSettingsPanel'
+import { PerfLogSettingsSection } from './PerfLogSettingsSection'
 import { isTransparentChatBg } from '../../domain/wallpaper'
 import type { ReleaseCandidatesViews, StudioBootstrap } from '../../domain/release'
+import type { PerfLogService } from '../../runtime/perf/perfLogService'
 
 // tab 为 'auto' 时表示尚未由用户点选，按导航排序解析出当前分类；其余情况为用户显式指定。
 export type SettingsTabSelection = SettingsTabValue | 'auto'
@@ -37,6 +39,7 @@ export type SettingsTabSelection = SettingsTabValue | 'auto'
 type PluginSettingsPageProps = {
   controller: any
   bootstrap?: StudioBootstrap
+  perfLog?: PerfLogService
   releaseViews: ReleaseCandidatesViews
   onReleaseRefresh: (kind?: string) => Promise<void> | void
   tab: SettingsTabSelection
@@ -46,7 +49,7 @@ type PluginSettingsPageProps = {
 }
 
 export function PluginSettingsPage(props: PluginSettingsPageProps) {
-  const { controller, bootstrap, releaseViews, onReleaseRefresh, tab, onTabChange, dataDirectory, eucliBoxConnection } = props
+  const { controller, bootstrap, perfLog, releaseViews, onReleaseRefresh, tab, onTabChange, dataDirectory, eucliBoxConnection } = props
 
   // 壳层只订阅导航排序与透明背景这类全局设置；实体数据由各面板宿主自行订阅。
   useScopedUiVersions(controller, SETTINGS_PAGE_CHROME_REFRESH_SCOPES)
@@ -67,6 +70,9 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
       controller?.actions?.refreshAccessPorts?.(true)
       controller?.actions?.refreshRelayKeys?.(true)
       controller?.actions?.refreshModelGroups?.(false)
+    }
+    if (nextTab === 'perfLog') {
+      void perfLog?.refreshStatus?.()
     }
   })
 
@@ -131,6 +137,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (value === 'requestRecords') return <RequestRecordsSettingsPanel controller={controller} active={activeTab === 'requestRecords'} loading={state.loading} requestRecords={state.requestRecords} requestRecordViewOptions={state.requestRecordViewOptions} />
     if (value === 'stickers') return <StickersSettingsPanel controller={controller} loading={state.loading} data={state.data} />
     if (value === 'services') return <AiServicesSettingsPanel controller={controller} loading={state.loading} data={state.data} providers={state.providers} modelGroups={state.modelGroups} />
+    if (value === 'perfLog') return <PerfLogSettingsSection controller={controller} service={perfLog} />
     return <ProvidersSettingsPanel controller={controller} loading={state.loading} providers={state.providers} draft={state.draft} models={state.models} providerCapabilities={state.providerCapabilities} />
   }
 

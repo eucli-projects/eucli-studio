@@ -23,6 +23,9 @@ type service struct {
 	runtime           *runtimeStore
 	hub               *eventHub
 	capabilities      *boxCapabilityProbe
+	// perfLog 自持性能观测日志的目录与保留策略：
+	// 观测数据的存储边界与业务状态无关，不摊在 service 上。
+	perfLog           *perfLogStore
 	connectionMu      sync.RWMutex
 	connectionState   *runtimeBootstrap
 	connectionChanged chan struct{}
@@ -38,6 +41,7 @@ func newService(config *configStore, release clientRelease, hub *eventHub) (*ser
 	service := &service{
 		config: config, release: release, eb: eb, projection: newProjectionService(config, eb), runtime: newRuntimeStore(), hub: hub,
 		capabilities:      newBoxCapabilityProbe(),
+		perfLog:           newPerfLogStore(config.dataDir()),
 		connectionChanged: make(chan struct{}, 1),
 	}
 	eb.setConnectionProvider(service.currentBoxConnection)
@@ -66,6 +70,10 @@ func (s *service) dispatch(ctx context.Context, method string, params json.RawMe
 	}
 	// 客户端状态读写只依赖本地数据，先于业务连接检查处理。
 	if handled, result, err := s.handleClientStateStorage(method, params); handled {
+		return result, err
+	}
+	// 性能观测日志同样只依赖本地数据目录：连不上业务端时它才是唯一可用的观测。
+	if handled, result, err := s.handlePerfLog(method, params); handled {
 		return result, err
 	}
 	switch method {

@@ -11,6 +11,7 @@ import { createAiChatAppRuntime, isTauriRuntime, readStudioDevEndpoint, type AiC
 import { EucliBoxConnectionOverlay } from './EucliBoxConnectionOverlay'
 import { useReleaseStore } from './useReleaseStore'
 import type { StudioBootstrap } from '../domain/release'
+import type { PerfLogService } from '../runtime/perf/perfLogService'
 
 type DataDirStatus = {
   dataDir: string
@@ -82,6 +83,8 @@ export function App() {
   const [toast, setToast] = React.useState<ToastMessage | null>(null)
   const [launchInfo, setLaunchInfo] = React.useState<FwLaunchInfo>({ launched: false, standalone: true, mode: 'standalone' })
   const [runtimeBootstrap, setRuntimeBootstrap] = React.useState<StudioBootstrap | null>(null)
+  // 性能日志服务随运行时换代：重连 / 切换数据目录后旧通道已失效，必须同步替换。
+  const [perfLogService, setPerfLogService] = React.useState<PerfLogService | null>(null)
   const runtimeRef = React.useRef<AiChatAppRuntime | null>(null)
   const runtimeVersionRef = React.useRef(0)
   const mountedRef = React.useRef(false)
@@ -110,7 +113,8 @@ export function App() {
     runtimeRef.current?.dispose()
     runtimeRef.current = null
     setController(null)
-      setRuntimeBootstrap(null)
+    setRuntimeBootstrap(null)
+    setPerfLogService(null)
     if (isCancelled()) return null
     const runtime = await createAiChatAppRuntime({
       showToast,
@@ -123,6 +127,7 @@ export function App() {
     runtimeRef.current = runtime
     setController(runtime.controller)
     setRuntimeBootstrap(runtime.bootstrap)
+    setPerfLogService(runtime.perfLog)
     setBootStatus('ready')
     setBootError('')
     return runtime
@@ -287,6 +292,7 @@ export function App() {
           <AiChatApp
             controller={controller}
             bootstrap={runtimeBootstrap}
+            perfLog={perfLogService ?? undefined}
             dataDirectory={{
               status: dataDirStatus,
               busy: dataDirBusy,

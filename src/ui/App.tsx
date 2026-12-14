@@ -52,6 +52,7 @@ import { SessionMessagePage } from './components/SessionMessagePage'
 import type { AiChatDataDirectory } from './settings/DataSettingsPanel'
 import type { AiChatEucliBoxConnection } from './settings/EbSettingsPanel'
 import { PluginSettingsPage, type SettingsTabSelection } from './settings/PluginSettingsPage'
+import type { PerfLogService } from '../runtime/perf/perfLogService'
 import { formatModelRefDisplayText, normalizeModelRef } from '../domain/modelRefUtils'
 import { roleDefaultModelRef } from '../domain/roleModelCandidates'
 import { activeChatTargetKey, resolveActiveChatNav } from '../domain/chatNavigation'
@@ -178,9 +179,9 @@ type ChatWorkspaceShellProps = {
 // 绝不订阅 session / chatList / runCards / navigation 等高频流式与导航地址。
 // AI 思考、流式输出、工具调用、内核落盘同步与切会话期间，本组件与 ShellFrame、
 // 预挂载设置页及 8 个应用级常驻弹窗均保持严格零唤醒。
-export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap; dataDirectory?: AiChatDataDirectory; eucliBoxConnection?: AiChatEucliBoxConnection; windowControls?: AiChatWindowControls; releaseViews: ReleaseCandidatesViews; onReleaseRefresh: (kind?: string) => Promise<void> | void }) {
+export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap; perfLog?: PerfLogService; dataDirectory?: AiChatDataDirectory; eucliBoxConnection?: AiChatEucliBoxConnection; windowControls?: AiChatWindowControls; releaseViews: ReleaseCandidatesViews; onReleaseRefresh: (kind?: string) => Promise<void> | void }) {
   useRenderProbe('appRoot')
-  const { controller, bootstrap, dataDirectory, eucliBoxConnection, windowControls, releaseViews, onReleaseRefresh } = props
+  const { controller, bootstrap, perfLog, dataDirectory, eucliBoxConnection, windowControls, releaseViews, onReleaseRefresh } = props
   const s = controller.getState()
   const data = s.data
   // App 根不再订阅全局版本，也不订阅任何高频流式地址：每类壳层变化都由显式低频地址驱动。
@@ -237,8 +238,9 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
       setSettingsVisited(true)
       void controller?.actions?.refreshRelayKeys?.(false)
       void controller?.actions?.refreshToolParallelLimitConfig?.(false)
+      void perfLog?.refreshStatus?.()
     }
-  }, [page, controller])
+  }, [page, controller, perfLog])
 
   // 首次引导：由客户端本地记忆决定是否弹出「工具默认工作目录」引导；
   // 它只影响体验，工具的实际落点始终由内核配置决定。
@@ -265,6 +267,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     <PluginSettingsPage
       controller={controller}
       bootstrap={bootstrap}
+      perfLog={perfLog}
       releaseViews={releaseViews}
       onReleaseRefresh={onReleaseRefresh}
       tab={settingsTab}
@@ -275,6 +278,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   ), [
     controller,
     bootstrap,
+    perfLog,
     releaseViews,
     onReleaseRefresh,
     settingsTab,

@@ -36,6 +36,22 @@ export type FrameSlicedQueueRun = {
   done: Promise<FrameBudgetEndReason>
 }
 
+// 受控帧循环调度原语：集中封装原生 requestAnimationFrame / cancelAnimationFrame。
+// 在没有真实帧循环的宿主（node / worker）里静默返回 0，绝不用 setTimeout 伪造帧节拍。
+export function hasAnimationFrameLoop(): boolean {
+  return typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function'
+}
+
+export function scheduleAnimationFrame(callback: (timestampMs: number) => void): number {
+  if (!hasAnimationFrameLoop()) return 0
+  return requestAnimationFrame(callback)
+}
+
+export function cancelScheduledAnimationFrame(handle: number): void {
+  if (!hasAnimationFrameLoop()) return
+  cancelAnimationFrame(handle)
+}
+
 export function runFrameSlicedQueue<T>(options: FrameSlicedQueueOptions<T>): FrameSlicedQueueRun {
   const estimator = createFrameLengthEstimator()
   const waitForMain = options.yieldToMain ?? defaultYieldToMain
@@ -51,13 +67,13 @@ export function runFrameSlicedQueue<T>(options: FrameSlicedQueueOptions<T>): Fra
         resolve(false)
         return
       }
-      const frame = requestAnimationFrame((timestamp) => {
+      const frame = scheduleAnimationFrame((timestamp) => {
         pendingFrameCancel = null
         estimator.sample(timestamp)
         resolve(!cancelled)
       })
       pendingFrameCancel = () => {
-        cancelAnimationFrame(frame)
+        cancelScheduledAnimationFrame(frame)
         pendingFrameCancel = null
         resolve(false)
       }

@@ -63,6 +63,7 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
   apiRelay: [APP_DATA, entity('relaySettings'), entity('accessSettings'), entity('providers'), entity('modelGroups')],
   requestRecords: [APP_DATA, entity('requestRecords'), SETTINGS],
   data: [APP_DATA],
+  perfLog: [APP_DATA, SETTINGS],
 }
 
 // 设置页完整地址并集：用于契约测试与诊断，不用于面板订阅。

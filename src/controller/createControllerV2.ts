@@ -88,6 +88,7 @@ import { createSystemPluginController } from './systemPluginController'
 import { createChatSessionSettingsBridge } from './chatSessionSettingsBridge'
 import { createControllerBootstrap } from './controllerBootstrap'
 import { createAppearanceActions } from './actions/appearanceActions'
+import { createPerfLogActions } from './actions/perfLogActions'
 import { createRequestRecordViewActions } from './actions/requestRecordViewActions'
 import { createAiServiceActions } from './actions/aiServiceActions'
 import { createStickerActions } from './actions/stickerActions'
@@ -1277,6 +1278,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   // 20. ACTIONS — complete controller.actions object
   // ============================================================
   const appearanceActions = createAppearanceActions({ state, emit: emitSettings, emitScope, saveMeta: savePreferences, showToast: api.ui?.showToast, currentRenderSafetyPolicy })
+  const perfLogActions = createPerfLogActions({ state, emitScope, saveMeta: savePreferences, showToast: api.ui?.showToast })
   const requestRecordViewActions = createRequestRecordViewActions({ state, emitScope, saveMeta: savePreferences })
   const aiServiceActionSet = createAiServiceActions({
     state,
@@ -1526,6 +1528,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     emit,
     hydrateSessionIndexScopes: (scopes: SessionIndexScope[]) => hydrateSessionIndexScopes(scopes),
     ...appearanceActions,
+    ...perfLogActions,
     ...deskActions,
     ...deskActions,
     ...chatNavigationActions,

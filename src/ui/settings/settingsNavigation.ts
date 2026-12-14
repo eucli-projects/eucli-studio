@@ -35,6 +35,7 @@ const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   apiRelay: 'AI API 中转服务器',
   requestRecords: '请求记录',
   data: '客户端数据',
+  perfLog: '性能日志',
 }
 
 const ALL_SETTINGS_NAVIGATION_ITEMS: SettingsNavigationItem[] = SETTINGS_NAVIGATION_VALUES.map((value) => ({

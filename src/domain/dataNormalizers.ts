@@ -58,6 +58,7 @@ import {
 } from './composerAppearance'
 import { normalizeComposerToolsLayout } from './composerToolsLayout'
 import { normalizeRequestRecordViewOptions } from './requestRecordViewOptions'
+import { normalizePerfLogSettings } from './perfLog'
 import { normalizeSettingsNavOrder } from './settingsNavigation'
 import { normalizeSessionFacts } from './sessionFacts'
 import { parseWorkspaceRoleTargetId } from './workspaceRoleTarget'
@@ -228,6 +229,7 @@ export function normalizeData(raw: any) {
   ;(d.settings as any).workProcessInnerScrollChainingEnabled = normalizeWorkProcessInnerScrollChainingEnabled((d.settings as any).workProcessInnerScrollChainingEnabled)
   ;(d.settings as any).messageOffscreenSkipEnabled = normalizeMessageOffscreenSkipEnabled((d.settings as any).messageOffscreenSkipEnabled)
   ;(d.settings as any).sessionKeepAliveLimit = normalizeSessionKeepAliveLimit((d.settings as any).sessionKeepAliveLimit)
+  ;(d.settings as any).perfLog = normalizePerfLogSettings((d.settings as any).perfLog)
   ;(d.settings as any).wallpaper = normalizeWallpaperSettings((d.settings as any).wallpaper)
   // 透明背景只由壁纸开关派生；持久化字段是派生快照，动作层不再双写。
   d.settings.transparentChatBg = isTransparentChatBg(d.settings)

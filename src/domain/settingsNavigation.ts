@@ -23,6 +23,7 @@ export type SettingsTabValue =
   | 'apiRelay'
   | 'requestRecords'
   | 'data'
+  | 'perfLog'
 
 export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'tools',
@@ -46,6 +47,7 @@ export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'apiRelay',
   'requestRecords',
   'data',
+  'perfLog',
 ]
 
 const SETTINGS_NAVIGATION_VALUE_SET: ReadonlySet<string> = new Set(SETTINGS_NAVIGATION_VALUES)
