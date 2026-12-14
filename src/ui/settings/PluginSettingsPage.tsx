@@ -60,6 +60,9 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
 
   const handleTabChange = useEvent((nextTab: SettingsTabValue) => {
     onTabChange(nextTab)
+    if (nextTab === 'session') {
+      controller?.actions?.refreshToolParallelLimitConfig?.(false)
+    }
     if (nextTab === 'apiRelay') {
       controller?.actions?.refreshAccessPorts?.(true)
       controller?.actions?.refreshRelayKeys?.(true)
@@ -79,7 +82,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     }
 
     if (value === 'appearance') return <AppearanceSettingsPanel controller={controller} loading={state.loading} data={state.data} draft={state.draft} />
-    if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} toolAutoAsyncConfig={state.toolAutoAsyncConfig} />
+    if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} toolAutoAsyncConfig={state.toolAutoAsyncConfig} toolParallelLimitConfig={state.toolParallelLimitConfig} />
     if (value === 'data') return <DataSettingsPanel dataDirectory={dataDirectory} loading={state.loading} />
     if (value === 'groups') return (
       <GroupsSettingsPanel

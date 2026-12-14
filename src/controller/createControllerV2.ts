@@ -75,6 +75,7 @@ import { createInstallSourceClient } from './installSourceClient'
 import { createModelRequestConfigController } from './modelRequestConfig'
 import { createConversationImageConfigController } from './conversationImageConfig'
 import { createToolAutoAsyncConfigController } from './toolAutoAsyncConfig'
+import { createToolParallelLimitConfigController } from './toolParallelLimitConfig'
 import { createRequestRecordsController } from './requestRecords'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { loadWorkspaceSession } from './workspaceBridge'
@@ -889,6 +890,19 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   })
   const { refreshToolAutoAsyncConfig, setToolAutoAsyncConfigDraft, resetToolAutoAsyncConfigDraftToDefaults, saveToolAutoAsyncConfig } = toolAutoAsyncConfigController
 
+  const toolParallelLimitConfigController = createToolParallelLimitConfigController({
+    getState: () => state,
+    netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
+    emitScope,
+    showToast: api.ui?.showToast,
+  })
+  const {
+    refreshToolParallelLimitConfig,
+    setToolParallelLimitConfigDraft,
+    resetToolParallelLimitConfigDraftToDefaults,
+    saveToolParallelLimitConfig,
+  } = toolParallelLimitConfigController
+
   const requestRecordsController = createRequestRecordsController({
     getState: () => state,
     netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
@@ -1395,6 +1409,10 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     setToolAutoAsyncConfigDraft,
     resetToolAutoAsyncConfigDraftToDefaults,
     saveToolAutoAsyncConfig,
+    refreshToolParallelLimitConfig,
+    setToolParallelLimitConfigDraft,
+    resetToolParallelLimitConfigDraftToDefaults,
+    saveToolParallelLimitConfig,
     refreshModelGroups,
     saveModelGroups,
     moveModelGroup,
