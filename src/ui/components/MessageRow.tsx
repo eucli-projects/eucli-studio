@@ -7,7 +7,12 @@ import { EntityAvatar } from './avatar/EntityAvatar'
 import { isAssistantGenerating } from '../../domain/assistantRunState'
 import { messageVisibleText } from '../../domain/chatMessageDisplay'
 import { chatMessageMaterialKind, isAsyncToolResultMessage, isCompressionSummaryMessage, isSystemControlMessage } from '../../domain/message'
-import { resolveReplyDurationMs } from '../../domain/messageTiming'
+import {
+  resolveFirstTokenDurationMs,
+  resolveModelDurationMs,
+  resolveTextOutputDurationMs,
+  resolveToolResultDurationMs,
+} from '../../domain/messageTiming'
 import { buildAssistantMetaLine, buildUserMetaLine } from '../../domain/messageMetaLine'
 import { formatRequestModelText } from '../../domain/modelRefUtils'
 import type { MessageMutationOperation } from '../../domain/messageMutationConflicts'
@@ -16,7 +21,7 @@ import { AssistantErrorNotice } from './AssistantErrorNotice'
 import { LiveAssistantBody } from './LiveAssistantBody'
 import { MessageRowActionBar } from './MessageRowActionBar'
 import { RefImageThumb, StickerText } from './MessageMedia'
-import { formatDurationMs, formatFirstTokenMs } from '../utils/time'
+import { formatDurationMs, formatFirstTokenMs, formatModelDurationMs, formatOutputDurationMs } from '../utils/time'
 import { useRenderProbe } from '../../diagnostics/renderProbe'
 
 type MessageRole = 'user' | 'assistant'
@@ -250,6 +255,7 @@ function MessageRowImpl(props: MessageRowProps) {
     const asyncSummary = content.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || '异步工具返回'
     const summary = isAsyncToolResult ? asyncSummary : count ? `${count}项：${pairs.join('，')}${count > 3 ? '…' : ''}` : pairs.length ? pairs.join('，') : '工具结果'
     const time = controller.fmtTime(Number(m?.createdAt || 0))
+    const asyncToolDurationText = isAsyncToolResult ? formatDurationMs(resolveToolResultDurationMs(m)) : ''
     const label = isAsyncToolResult ? '异步工具返回' : '工具返回'
     const contextRole: MessageRole = isAsyncToolResult ? 'assistant' : 'user'
 
@@ -292,7 +298,7 @@ function MessageRowImpl(props: MessageRowProps) {
             sx={{ mb: 0.5, cursor: isEditing ? 'default' : 'pointer', userSelect: 'none' }}
           >
             <StorageIcon sx={{ fontSize: 18, color: 'var(--studio-text-secondary)' }} />
-            <Typography variant="body2" sx={{ fontWeight: 900 }}>
+            <Typography variant="body2" sx={{ fontWeight: 900, flexShrink: 0 }} noWrap>
               {label}
             </Typography>
             {summary ? (
@@ -301,6 +307,11 @@ function MessageRowImpl(props: MessageRowProps) {
               </Typography>
             ) : null}
             <Box sx={{ flex: 1 }} />
+            {asyncToolDurationText ? (
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }} noWrap>
+                {asyncToolDurationText}
+              </Typography>
+            ) : null}
             <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
               {isToolExpanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
             </Box>
@@ -376,11 +387,12 @@ function MessageRowImpl(props: MessageRowProps) {
   const roleAvatarImage = String((speakerRole as any)?.avatarImage || '')
   // 消息头模型文本：保持请求侧引用的原样，实际发出去的模型在底部元信息行展示。
   const roleModelText = !isUser ? formatModelRefText((m as any)?.modelRef) : ''
-  const replyDurationText = !isUser ? formatDurationMs(resolveReplyDurationMs(m)) : ''
-  const firstTokenText = !isUser ? formatFirstTokenMs((m as any)?.firstTokenMs) : ''
+  const firstTokenText = !isUser ? formatFirstTokenMs(resolveFirstTokenDurationMs(m)) : ''
+  const outputDurationText = !isUser ? formatOutputDurationMs(resolveTextOutputDurationMs(m)) : ''
+  const totalDurationText = !isUser ? formatModelDurationMs(resolveModelDurationMs(m)) : ''
   const time = controller.fmtTime(Number(m?.createdAt || 0))
   // 元信息行在操作按钮左侧：用户消息是「上下文 · 时间」，
-  // AI 消息是「供应商/模型id · 缓存率 · 上下文 · 首字 · 时间 · 耗时」。
+  // AI 消息是「供应商/模型id · 缓存率 · 上下文 · 首字 · 时间 · 输出耗时 · 总耗时」。
   const actionMetaText = isUser
     ? buildUserMetaLine({ contextTokens: (m as any)?.contextTokens, timeText: time })
     : buildAssistantMetaLine({
@@ -389,7 +401,8 @@ function MessageRowImpl(props: MessageRowProps) {
         contextTokens: (m as any)?.contextTokens,
         firstTokenText,
         timeText: time,
-        durationText: replyDurationText,
+        outputDurationText,
+        totalDurationText,
       })
   const imgPaths = isUser ? (Array.isArray(m?.images) ? m.images : []) : []
   // toolImgPaths 是工具产物图：独立于工具卡片的附件块。

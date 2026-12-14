@@ -6,11 +6,13 @@ export function numericTimeValue(value: unknown) {
   return isFinite(parsed) && parsed > 0 ? parsed : 0
 }
 
-// formatDurationMs 把毫秒耗时格式化为人类可读的分秒：不足一分钟保留一位小数秒，
-// 超过一分钟显示「X 分 Y 秒」，超过一小时显示「X 小时 Y 分」。
+// formatDurationMs 把毫秒耗时格式化为人类可读的分秒：
+// 非正数视为无真值返回空串；不足 0.1 秒直接显示「0 秒」；
+// 0.1 秒至不足一分钟保留一位小数秒；超过一分钟显示「X 分 Y 秒」；超过一小时显示「X 小时 Y 分」。
 export function formatDurationMs(value: unknown) {
   const ms = Number(value)
   if (!isFinite(ms) || ms <= 0) return ''
+  if (ms < 100) return '0 秒'
   if (ms < 60_000) return `${(Math.floor(ms / 100) / 10).toFixed(1)} 秒`
   if (ms < 3_600_000) {
     const minutes = Math.floor(ms / 60_000)
@@ -26,16 +28,26 @@ export function formatDurationMs(value: unknown) {
 
 // formatFirstTokenMs 展示已落定的首字等待；没有真值时不占位。
 export function formatFirstTokenMs(value: unknown) {
-  const ms = Number(value)
-  if (!isFinite(ms) || ms <= 0) return ''
-  const text = formatDurationMs(ms)
+  const text = formatDurationMs(value)
   return text ? `首字 ${text}` : ''
 }
 
-// formatFirstTokenWaitMs 展示运行中的首字等待：计时刚起步时也给出 0.0 秒，
+// formatOutputDurationMs 展示正文输出跨度；没有真值时不占位。
+export function formatOutputDurationMs(value: unknown) {
+  const text = formatDurationMs(value)
+  return text ? `输出 ${text}` : ''
+}
+
+// formatModelDurationMs 展示本轮模型调用总耗时；没有真值时不占位。
+export function formatModelDurationMs(value: unknown) {
+  const text = formatDurationMs(value)
+  return text ? `总耗时 ${text}` : ''
+}
+
+// formatFirstTokenWaitMs 展示运行中的首字等待：不足 0.1 秒直接显示「首字 0 秒」，
 // 让秒表从发起那一刻起就有读数。
 export function formatFirstTokenWaitMs(value: unknown) {
   const ms = Number(value)
   if (!isFinite(ms) || ms < 0) return ''
-  return `首字 ${formatDurationMs(ms) || '0.0 秒'}`
+  return `首字 ${formatDurationMs(ms) || '0 秒'}`
 }

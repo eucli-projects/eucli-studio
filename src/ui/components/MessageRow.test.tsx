@@ -144,18 +144,91 @@ describe('MessageRow 操作按钮按需渲染', () => {
     expect(host!.querySelector('button[aria-label="删除消息"]')).toBeNull()
   })
 
-  it('AI 消息的元信息行并排显示缓存率、上下文、时间与耗时', () => {
-    const withTruth = renderRow({
+  it('AI 消息的元信息行分开显示输出耗时与总耗时，无事实时不做跨字段兜底', () => {
+    const withBoth = renderRow({
       mid: 'a-1',
-      message: assistantMessage({ cacheRate: 0.857, contextTokens: 32000, modelDurationMs: 12500 }),
+      message: assistantMessage({
+        cacheRate: 0.857,
+        contextTokens: 32000,
+        firstTokenMs: 890,
+        modelDurationMs: 12500,
+        parts: [{ id: 'p-text', type: 'text', text: '回复', durationMs: 2400 }],
+      }),
     })
-    expect(withTruth.bar?.textContent).toContain('85.7% · 32k · t2000 · 12.5 秒')
+    expect(withBoth.bar?.textContent).toContain('85.7% · 32k · 首字 0.8 秒 · t2000 · 输出 2.4 秒 · 总耗时 12.5 秒')
     act(() => root.unmount())
     root = null
     host!.remove()
 
-    const withoutTruth = renderRow({ mid: 'a-1', message: assistantMessage() })
+    const totalOnly = renderRow({
+      mid: 'a-2',
+      message: assistantMessage({
+        id: 'a-2',
+        cacheRate: 0.996,
+        contextTokens: 451000,
+        modelDurationMs: 14200,
+      }),
+    })
+    expect(totalOnly.bar?.textContent).toContain('99.6% · 451k · t2000 · 总耗时 14.2 秒')
+    expect(totalOnly.bar?.textContent).not.toContain('输出')
+    act(() => root.unmount())
+    root = null
+    host!.remove()
+
+    const subDecisecond = renderRow({
+      mid: 'a-3',
+      message: assistantMessage({
+        id: 'a-3',
+        firstTokenMs: 40,
+        modelDurationMs: 80,
+        parts: [{ id: 'p-text', type: 'text', text: '快', durationMs: 35 }],
+      }),
+    })
+    expect(subDecisecond.bar?.textContent).toContain('首字 0 秒 · t2000 · 输出 0 秒 · 总耗时 0 秒')
+    act(() => root.unmount())
+    root = null
+    host!.remove()
+
+    const withoutTruth = renderRow({ mid: 'a-4', message: assistantMessage({ id: 'a-4' }) })
     expect(withoutTruth.bar?.textContent).toContain('? · ? · t2000')
+    expect(withoutTruth.bar?.textContent).not.toContain('输出')
+    expect(withoutTruth.bar?.textContent).not.toContain('总耗时')
+  })
+
+  it('异步工具返回卡片有真实耗时时在标题行显示耗时，无耗时时不显示', () => {
+    const withDuration = renderRow({
+      mid: 'async-1',
+      message: {
+        id: 'async-1',
+        role: 'assistant',
+        type: 'async_tool_result',
+        content: 'Task: task-1\nStatus: success',
+        toolDurationMs: 42300,
+        createdAt: 3000,
+        updatedAt: 3000,
+      },
+    })
+    expect(withDuration.row.textContent).toContain('异步工具返回')
+    expect(withDuration.row.textContent).toContain('42.3 秒')
+    expect(withDuration.row.textContent).toContain('t3000')
+    act(() => root.unmount())
+    root = null
+    host!.remove()
+
+    const withoutDuration = renderRow({
+      mid: 'async-2',
+      message: {
+        id: 'async-2',
+        role: 'assistant',
+        type: 'async_tool_result',
+        content: 'Task: task-2\nStatus: success',
+        toolDurationMs: 0,
+        createdAt: 4000,
+        updatedAt: 4000,
+      },
+    })
+    expect(withoutDuration.row.textContent).toContain('异步工具返回')
+    expect(withoutDuration.row.textContent).not.toContain('秒')
   })
 
   it('用户消息的元信息行显示发出去那一刻的上下文与时间', () => {

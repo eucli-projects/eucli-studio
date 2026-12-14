@@ -98,6 +98,7 @@ export function normalizeChatMessage(input: any, options?: { activeBranchId?: un
     toolImages,
     tokenEstimate: normalizeMessageTokenEstimate((m as any).tokenEstimate),
     modelDurationMs: normalizeDurationMs((m as any).modelDurationMs),
+    toolDurationMs: normalizeDurationMs((m as any).toolDurationMs),
     firstTokenMs: normalizeDurationMs((m as any).firstTokenMs),
     contextTokens: normalizeMessageContextTokens((m as any).contextTokens),
     ...normalizeMessageGroup(m),

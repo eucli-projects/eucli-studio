@@ -27,7 +27,7 @@ describe('AssistantReplyPendingIndicator', () => {
   it('counts the first token wait from the run start', () => {
     const startedAt = Date.now()
     act(() => root.render(<AssistantReplyPendingIndicator startedAtMs={startedAt} />))
-    expect(host.textContent).toContain('首字 0.0 秒')
+    expect(host.textContent).toContain('首字 0 秒')
 
     act(() => {
       vi.advanceTimersByTime(320)
