@@ -43,6 +43,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-desktop-silent` | `node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs` | 完整静默实机档桌面验收 |
 | `atom-bench-render` | `node bench/run-bench.mjs` | 真实 Chromium 渲染基准 |
 | `atom-test-perf` | `pnpm run test:perf` | 性能基准测试 |
+| `ci-status` | `gh run list --limit 5` | 查看最近 5 次云端 CI 运行状态 |
+| `ci-watch` | `gh run watch --interval 30 --exit-status` | 以 30 秒间隔轮询云端 CI 并透传退出码 |
 
 ### 自由叠层封装
 
@@ -62,6 +64,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
 | `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、Rust、测试数据与密钥扫描自测） |
 | `node scripts/run-eucli-actions.mjs package` | 正式编译并装配 Windows 商店基础成品包（zip） |
+| `node scripts/run-eucli-actions.mjs ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
+| `node scripts/run-eucli-actions.mjs ci-watch` | 以 30 秒间隔轮询云端 CI 并透传退出码（`gh run watch --interval 30 --exit-status`） |
 | `eucli-run run eucli-studio verify-fast` | 本地快速闭环：静态检查 + 属性单测 + 轻量界面验收 |
 | `eucli-run run eucli-studio verify-all` | 本地整仓全量验收：静态 + 全部单测 + 界面快检 + 测试数据真机 + 桌面静默实机 |
 
@@ -96,12 +100,13 @@ git switch -c feat/your-feature
 # 2. 本地改完后推分支，自动触发云端 Windows CI 全检与打包
 #    推送 feat/**、fix/**、chore/**、ci/** 会自动触发工作流
 git push -u origin feat/your-feature
-gh run watch
+node scripts/run-eucli-actions.mjs ci-status
+node scripts/run-eucli-actions.mjs ci-watch # 等价于 gh run watch --interval 30 --exit-status
 
 # 3. 确认云端全绿后发起 PR 合入 main 并删除分支
 gh pr create --base main --head feat/your-feature
 ```
 
-<!-- edm-dep: eucli-run.json @ 64fa0cfb4f75 -->
+<!-- edm-dep: eucli-run.json @ 121982cb67ab -->
 <!-- edm-dep: package.json @ 2957cc6d3ca4 -->
 <!-- edm-dep: fw-app.json @ 5a4ff2b1a44b -->
