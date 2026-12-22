@@ -49,4 +49,4 @@ eucli-run run eucli-studio verify-fast
 
 封装统一由零依赖执行器 `scripts/run-eucli-actions.mjs` 按动作名串行编排，支持封装嵌套调用、循环引用拦截与失败退出码透传；依赖 `eucli-inst` 租约的界面与静默实机验收（`verify-ui-fast`、`atom-inst-testdata`、`atom-desktop-silent`）维持本地运行边界，其余静态校验、单测与打包均已在 `.github/workflows/ci.yml` 中接入 Windows 云端 CI。
 
-<!-- edm-dep: eucli-run.json @ 64fa0cfb4f75 -->
+<!-- edm-dep: eucli-run.json @ 121982cb67ab -->
