@@ -20,7 +20,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 ## 自动化验证：底层原子与自由叠层封装
 
-仓根 `eucli-run.json` 把验证拆成两层：底层 `atom-*` 原子可单独直调，上层 `verify-*` 薄封装只按动作名串行编排，支持任意多层嵌套。原子清单、零污染保护策略与封装定义见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)；测试数据生成器的用法、预设与双实例联调见 [.dev-tools/eucli-testdata/README.md](../.dev-tools/eucli-testdata/README.md)；仓库级长期开发工具总览见 [.dev-tools/README.md](../.dev-tools/README.md)。
+仓根 `eucli-run.json` 把验证拆成两层：底层 `atom-*` 原子可单独直调，上层 `verify-*` 薄封装只按动作名串行编排，支持任意多层嵌套；重型入口（`verify-all`、`verify-instances`）默认由 [.dev-tools/ci-route/README.md](../.dev-tools/ci-route/README.md) 路由至 GitHub Actions 云端 CI，并完整保留 `verify-all-local` 与 `verify-instances-local` 作为纯本机兜底。原子清单、零污染保护策略与封装定义见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)；测试数据生成器的用法、预设与双实例联调见 [.dev-tools/eucli-testdata/README.md](../.dev-tools/eucli-testdata/README.md)；仓库级长期开发工具总览见 [.dev-tools/README.md](../.dev-tools/README.md)。
 
 ### 底层原子与直调动作
 
@@ -37,6 +37,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-test-testdata` | `node --test ".dev-tools/eucli-testdata/tests/**/*.test.mjs" ".dev-tools/general-verification-tools/verify-testdata/**/*.test.mjs"` | 测试数据生成器与 `verify-testdata` 辅助断言单测 |
 | `atom-test-secret-scan` | `node --test ".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs"` | 密钥扫描原子的参数解析、可执行文件定位与真实 `gitleaks` 负向反证单测 |
 | `atom-test-localinst` | `node --test ".dev-tools/common/localinst/**/*.test.mjs" ".dev-tools/general-verification-tools/verify-isolation/**/*.test.mjs"` | 仓内自隔离底座 `localinst` 与 `verify-isolation` 辅助函数单测 |
+| `atom-test-ci-route` | `node --test ".dev-tools/ci-route/**/*.test.mjs"` | 重型验证默认云端 CI 路由器离线单测（防递归、脏工作区/未推送拦截、复用与触发） |
 | `atom-verify-isolation` | `node .dev-tools/general-verification-tools/verify-isolation/run.mjs` | 完整隔离自检：同机双实例并发隔离、数据目录锁冲突、端口冲突、参数优先级与停机清零 |
 | `atom-inst-testdata` | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` | 测试数据真机验收：仓内 `localinst` 自隔离会话、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收 |
 | `testdata-list` | `node .dev-tools/eucli-testdata/cli.mjs list` | 列出测试数据生成器当前挂载的全部预设与主题 |
@@ -52,12 +53,14 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` | 全部单测（含测试数据、密钥扫描与自隔离底座单测）与属性测试 |
+| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（默认本机） |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` | 全部单测（含测试数据、密钥扫描、自隔离底座与 `ci-route` 离线单测）与属性测试（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量档界面验收与随机交互探索 |
-| `verify-instances` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 真实自隔离多实例验收：隔离自检、测试数据真机、轻量界面与静默桌面实机 |
-| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速闭环（内部嵌套调用 `verify-static`） |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-instances` | 整仓完整验收（静态 + 全量单测 + 全链路真机实测） |
+| `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 全量真机实例验收（未提交/未推送时拦截并提示） |
+| `verify-instances-local` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 纯本机兜底与 Windows 云端 CI 实际执行的真实自隔离多实例验收 |
+| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速闭环（内部嵌套调用 `verify-static`，默认本机） |
+| `verify-all` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 整仓全量验收（复用已有结果或按 30 秒间隔接管） |
+| `verify-all-local` | `verify-static` → `verify-unit` → `verify-instances-local` | 纯本机兜底的整仓完整验收（静态 + 全量单测 + 全链路真机实测） |
 
 在仓库根可直接通过仓库内置的零依赖动作执行器或 `eucli-run` 运行（与 GitHub Actions 云端 CI 共享同一入口，失败即停并透传退出码）：
 
@@ -65,12 +68,15 @@ pnpm run apps:version:check  # 校验版本号一致性
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
 | `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、Rust、测试数据与密钥扫描自测） |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、Rust、测试数据、密钥扫描、`localinst` 与 `ci-route` 自测） |
+| `node scripts/run-eucli-actions.mjs verify-instances` | 默认路由到云端 CI 执行全量真机实例验收 |
+| `node scripts/run-eucli-actions.mjs verify-instances-local` | 纯本机兜底：全量真机实例验收（隔离自检 + 测试数据真机 + 轻量界面 + 静默桌面） |
 | `node scripts/run-eucli-actions.mjs package` | 正式编译并装配 Windows 商店基础成品包（zip） |
 | `node scripts/run-eucli-actions.mjs ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `node scripts/run-eucli-actions.mjs ci-watch` | 以 30 秒间隔轮询云端 CI 并透传退出码（`gh run watch --interval 30 --exit-status`） |
 | `eucli-run run eucli-studio verify-fast` | 本地快速闭环：静态检查 + 属性单测 + 轻量界面验收 |
-| `eucli-run run eucli-studio verify-all` | 本地整仓全量验收：静态 + 全部单测 + 界面快检 + 测试数据真机 + 桌面静默实机 |
+| `eucli-run run eucli-studio verify-all` | 默认路由到云端 CI 执行整仓全量验收 |
+| `eucli-run run eucli-studio verify-all-local` | 纯本机兜底：整仓全量验收（`verify-static` → `verify-unit` → `verify-instances-local`） |
 
 ### 属性测试
 
@@ -89,7 +95,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测与属性测试，含 `atom-test-localinst`）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances`（Windows 真机自隔离验证：双实例隔离自检、测试数据真机、轻量界面与静默桌面实机），并上传 14 天构建产物 `eucli-studio-windows`。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测与属性测试，含 `atom-test-localinst` 与 `atom-test-ci-route`）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（`runner.os == 'Windows'`，执行双实例隔离自检、测试数据真机、轻量界面与静默桌面实机，避免触发 `ci-route` 防递归守卫），并上传 14 天构建产物 `eucli-studio-windows`。
 - **零外部租约依赖**：全部真实实例验收基于仓内 `.dev-tools/common/localinst/` 零依赖底座与原生 CDP，在本地与 GitHub Actions `windows-latest` 上使用同一入口。
 
 推荐日常协作流程：
