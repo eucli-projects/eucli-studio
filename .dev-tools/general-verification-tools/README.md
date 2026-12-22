@@ -57,4 +57,4 @@ eucli-run run eucli-studio verify-fast
 
 封装统一由零依赖执行器 `scripts/run-eucli-actions.mjs` 按动作名串行编排，支持封装嵌套调用、循环引用拦截与失败退出码透传；`verify-static`、`verify-unit`、`package` 与 `verify-instances-local` 均已接入 `.github/workflows/ci.yml` 的 Windows 云端 CI，重型入口 `verify-all` 与 `verify-instances` 默认由 [`.dev-tools/ci-route`](../ci-route/README.md) 路由到云端执行。
 
-<!-- edm-dep: eucli-run.json @ 3f225646949c -->
+<!-- edm-dep: eucli-run.json @ d03f0cdfcbc0 -->
