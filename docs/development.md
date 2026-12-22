@@ -110,6 +110,6 @@ node scripts/run-eucli-actions.mjs ci-watch # 等价于 gh run watch --interval 
 gh pr create --base main --head feat/your-feature
 ```
 
-<!-- edm-dep: eucli-run.json @ 121982cb67ab -->
-<!-- edm-dep: package.json @ 2957cc6d3ca4 -->
+<!-- edm-dep: eucli-run.json @ 3f225646949c -->
+<!-- edm-dep: package.json @ 95d3a3e15d26 -->
 <!-- edm-dep: fw-app.json @ 5a4ff2b1a44b -->
