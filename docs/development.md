@@ -36,11 +36,13 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-test-property` | `pnpm run test:property` | `fast-check` 领域纯函数属性测试 |
 | `atom-test-testdata` | `node --test ".dev-tools/eucli-testdata/tests/**/*.test.mjs" ".dev-tools/general-verification-tools/verify-testdata/**/*.test.mjs"` | 测试数据生成器与 `verify-testdata` 辅助断言单测 |
 | `atom-test-secret-scan` | `node --test ".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs"` | 密钥扫描原子的参数解析、可执行文件定位与真实 `gitleaks` 负向反证单测 |
-| `atom-inst-testdata` | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` | 测试数据真机验收：真实 `eucli-inst` 租约、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收 |
+| `atom-test-localinst` | `node --test ".dev-tools/common/localinst/**/*.test.mjs" ".dev-tools/general-verification-tools/verify-isolation/**/*.test.mjs"` | 仓内自隔离底座 `localinst` 与 `verify-isolation` 辅助函数单测 |
+| `atom-verify-isolation` | `node .dev-tools/general-verification-tools/verify-isolation/run.mjs` | 完整隔离自检：同机双实例并发隔离、数据目录锁冲突、端口冲突、参数优先级与停机清零 |
+| `atom-inst-testdata` | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` | 测试数据真机验收：仓内 `localinst` 自隔离会话、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收 |
 | `testdata-list` | `node .dev-tools/eucli-testdata/cli.mjs list` | 列出测试数据生成器当前挂载的全部预设与主题 |
-| `atom-ui-light` | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` | 轻量档界面自动化验收 |
-| `atom-ui-property` | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` | 界面随机交互属性探索 |
-| `atom-desktop-silent` | `node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs` | 完整静默实机档桌面验收 |
+| `atom-ui-light` | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` | 轻量档界面自动化验收（原生 CDP） |
+| `atom-ui-property` | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` | 界面随机交互属性探索（原生 CDP） |
+| `atom-desktop-silent` | `node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs` | 完整静默实机档桌面验收（原生 WebView2 CDP） |
 | `atom-bench-render` | `node bench/run-bench.mjs` | 真实 Chromium 渲染基准 |
 | `atom-test-perf` | `pnpm run test:perf` | 性能基准测试 |
 | `ci-status` | `gh run list --limit 5` | 查看最近 5 次云端 CI 运行状态 |
@@ -51,10 +53,11 @@ pnpm run apps:version:check  # 校验版本号一致性
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` | 全部单测（含测试数据与密钥扫描单测）与属性测试 |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` | 全部单测（含测试数据、密钥扫描与自隔离底座单测）与属性测试 |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量档界面验收与随机交互探索 |
+| `verify-instances` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 真实自隔离多实例验收：隔离自检、测试数据真机、轻量界面与静默桌面实机 |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速闭环（内部嵌套调用 `verify-static`） |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-desktop-silent` | 整仓完整验收（含测试数据真机端到端） |
+| `verify-all` | `verify-static` → `verify-unit` → `verify-instances` | 整仓完整验收（静态 + 全量单测 + 全链路真机实测） |
 
 在仓库根可直接通过仓库内置的零依赖动作执行器或 `eucli-run` 运行（与 GitHub Actions 云端 CI 共享同一入口，失败即停并透传退出码）：
 
@@ -77,8 +80,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 | 档位 | 原子 | 拉起方式 | 验证重点 |
 | --- | --- | --- | --- |
-| 轻量档 | `atom-ui-light` | 隔离 Vite 开发服务器 + 真实 Go 本地侧车 + 无头 `playwright-cli` | 秒级界面交互、启动握手与配置落盘回环 |
-| 完整静默实机档 | `atom-desktop-silent` | 真实 Tauri 桌面客户端 + 同级本地侧车 + 真机 WebView2 CDP | 静默隐藏、Tauri 运行时、真实侧车握手与退出后进程树/端口回收 |
+| 轻量档 | `atom-ui-light` | 隔离 Vite 开发服务器 + 真实 Go 本地侧车 + 无头 Chromium/Edge 原生 CDP | 秒级界面交互、启动握手与配置落盘回环 |
+| 完整静默实机档 | `atom-desktop-silent` | 真实 Tauri 桌面客户端 + 同级本地侧车 + 真机 WebView2 原生 CDP | 静默隐藏、Tauri 运行时、真实侧车握手与退出后进程树/端口回收 |
 
 两档互补：轻量档覆盖高频界面回归，完整档覆盖桌面外壳与真机协议接入。
 
@@ -86,8 +89,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测与属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包，并上传 14 天构建产物 `eucli-studio-windows`）。
-- **暂留本地边界**：依赖 `eucli-inst` 租约的界面与静默实机验收（`verify-ui-fast`、`atom-inst-testdata`、`atom-desktop-silent`）暂维持本地执行，不强塞进云端 CI。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测与属性测试，含 `atom-test-localinst`）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances`（Windows 真机自隔离验证：双实例隔离自检、测试数据真机、轻量界面与静默桌面实机），并上传 14 天构建产物 `eucli-studio-windows`。
+- **零外部租约依赖**：全部真实实例验收基于仓内 `.dev-tools/common/localinst/` 零依赖底座与原生 CDP，在本地与 GitHub Actions `windows-latest` 上使用同一入口。
 
 推荐日常协作流程：
 
