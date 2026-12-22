@@ -31,7 +31,7 @@ export function isTauriRuntime(): boolean {
 }
 
 // 仅由浏览器开发模式（import.meta.env.DEV && !isTauriRuntime()）调用。
-// 返回 eucli-inst 轻量快检档注入的侧车地址、会话令牌与隔离数据目录。
+// 返回轻量快检档（scripts/dev-web-harness.mjs）注入的侧车地址、会话令牌与隔离数据目录。
 export async function readStudioDevEndpoint(): Promise<StudioDevEndpoint> {
   const response = await fetch('/__studio_dev_endpoint', { cache: 'no-store' })
   if (!response.ok) throw new Error(`读取开发桥接端点失败：HTTP ${response.status}`)

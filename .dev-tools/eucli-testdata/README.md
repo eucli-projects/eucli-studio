@@ -94,45 +94,34 @@ node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-stress" -
 node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-legacy" --topics corrupt-and-legacy --json
 ```
 
-## 双实例联调：接入 eucli-box 的 studio-showcase 租约
+## 双实例联调：接入隔离运行的 eucli-box 实例
 
-目标：把 eucli-box 仓库中名为 `studio-showcase` 的演示租约实例，通过 `--box-url` / `--box-key` 接入 eucli-studio 的测试数据目录，让本地侧车按真实连接身份启动。
+目标：把本地隔离启动的 `eucli-box` 实例，通过 `--box-url` / `--box-key` 接入 `eucli-studio` 的测试数据目录，让本地侧车按真实连接身份启动。
 
-**第 1 步：在 eucli-box 仓库准备并拉起 `studio-showcase` 租约**
-
-```powershell
-# 1.1 申请命名租约（profile=verify 使用可复现的隔离画像）
-eucli-inst --json lease acquire --repo <eucli-box 仓库根> --profile verify --name studio-showcase `
-  --var box_exe=<eucli-box.exe 路径> --var key=<占位钥匙>
-
-# 1.2 清空平台渲染的启动画像后灌入演示数据（先移除 <dirs.data>/service-profile.json）
-go -C .dev-tools run ./eucli-testdata generate --out <dirs.data> --preset studio-showcase --json
-
-# 1.3 用生成器输出的 accessKey 拉起 eucli-box，并读取 api 端口
-eucli-inst --json up --repo . --profile verify --name studio-showcase `
-  --var box_exe=<eucli-box.exe 路径> --var key=<生成器输出的 accessKey>
-eucli-inst --json inspect studio-showcase
-```
-
-记下 `inspect` 返回的 `data.ports.api` 与生成器输出的 `accessKey`，后续分别作为 `--box-url` 的端口与 `--box-key`。
-
-**第 2 步：在 eucli-studio 仓库把测试数据指向该实例并托管启动**
+**第 1 步：准备并拉起隔离 `eucli-box` 实例**
 
 ```powershell
-# 2.1 申请 eucli-studio 命名租约
-eucli-inst --json lease acquire --repo <eucli-studio 仓库根> --name studio-web `
-  --var backend_exe=<eucli-studio-backend.exe 路径>
+# 1.1 在独立临时目录生成 studio-showcase 演示数据并记下输出的 accessKey
+$boxData = Join-Path $env:TEMP "eucli-box-showcase"
+go -C <eucli-box 仓库根>\.dev-tools run ./eucli-testdata generate --out $boxData --preset studio-showcase --json
 
-# 2.2 向租约数据目录灌入连接就绪数据（地址与 Key 来自第 1 步）
-node .dev-tools/eucli-testdata/cli.mjs generate --out <studio 租约 dirs.data> --preset connected-ready `
-  --box-url http://127.0.0.1:<ports.api> --box-key <accessKey> --json
-
-# 2.3 拉起 eucli-studio 轻量托管实例
-eucli-inst --json up --repo <eucli-studio 仓库根> --name studio-web `
-  --var backend_exe=<eucli-studio-backend.exe 路径>
+# 1.2 以独立数据目录与动态/显式端口拉起 eucli-box，记下监听端口与 accessKey
 ```
 
-需要复现「用户主动断连」时，把 2.2 的预设换成 `disconnected`：地址与 Key 保留，`eucliBoxDisconnected` 置为 `true`。联调结束后依次执行 `eucli-inst down <租约名>` 与 `eucli-inst lease release <租约名>` 回收两个实例。
+**第 2 步：为 `eucli-studio` 生成测试数据并以隔离参数启动**
+
+```powershell
+# 2.1 向独立的 studio 数据目录灌入连接就绪数据（地址与 Key 来自第 1 步）
+$studioData = Join-Path $env:TEMP "eucli-studio-showcase"
+node .dev-tools/eucli-testdata/cli.mjs generate --out $studioData --preset connected-ready `
+  --box-url http://127.0.0.1:<box端口> --box-key <accessKey> --json
+
+# 2.2 拉起隔离的轻量开发桥接（或直接以 --instance / --data-dir 启动桌面端）
+node scripts/dev-web-harness.mjs --web-port 19131 --data-dir $studioData --temp-dir "$env:TEMP\eucli-studio-showcase-tmp" `
+  --backend-exe <eucli-studio-backend.exe 路径>
+```
+
+需要复现「用户主动断连」时，把 2.1 的预设换成 `disconnected`：地址与 Key 保留，`eucliBoxDisconnected` 置为 `true`。联调结束后停止两个进程并删除各自临时目录即可。
 
 ## 数据契约来源
 
@@ -261,4 +250,4 @@ node .dev-tools/eucli-testdata/cli.mjs list --json
 node .dev-tools/general-verification-tools/verify-testdata/run.mjs
 ```
 
-单测覆盖受保护路径守卫、完整生命周期、确定性、非生成器目录反证、版本不匹配拒绝、`standaloneRaw` 约束、PNG 合法性、4 套封装与 6 颗主题清单及叠加去重；`verify-testdata` 覆盖真实 `eucli-inst` 租约、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收。
+单测覆盖受保护路径守卫、完整生命周期、确定性、非生成器目录反证、版本不匹配拒绝、`standaloneRaw` 约束、PNG 合法性、4 套封装与 6 颗主题清单及叠加去重；`verify-testdata` 覆盖仓内 `localinst` 自隔离会话、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收。

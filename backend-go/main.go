@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 )
 
@@ -19,19 +18,24 @@ func main() {
 }
 
 func run() error {
-	token := strings.TrimSpace(os.Getenv("FW_APP_SESSION_TOKEN"))
-	if token == "" {
-		return errors.New("eucli-studio backend missing FW_APP_SESSION_TOKEN")
+	cfg, err := parseRuntimeConfig(os.Args[1:], os.LookupEnv)
+	if err != nil {
+		return err
 	}
-	dataDir := strings.TrimSpace(os.Getenv("FW_APP_DATA_DIR"))
-	if err := ensureDataContract(dataDir); err != nil {
+	dirLock, err := acquireDataDirLock(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dirLock.Close() }()
+
+	if err := ensureDataContract(cfg.DataDir); err != nil {
 		return err
 	}
 	release, err := loadClientRelease(os.Getenv(clientReleaseEnvironment))
 	if err != nil {
 		return err
 	}
-	store, err := newConfigStore(dataDir)
+	store, err := newConfigStore(cfg.DataDir)
 	if err != nil {
 		return err
 	}
@@ -43,5 +47,5 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go newEventBridge(svc, hub).run(ctx)
-	return newDirectServer(token, svc, hub).listenAndServe(ctx)
+	return newDirectServer(cfg.Token, svc, hub).listenAndServe(ctx, cfg.Port)
 }

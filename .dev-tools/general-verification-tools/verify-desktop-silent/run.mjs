@@ -1,1094 +1,590 @@
 #!/usr/bin/env node
-// 完整静默实机档桌面验收原子（verify-desktop-silent）。
+// verify-desktop-silent：eucli-studio 完整静默实机档桌面验收原子（零外部依赖原生 CDP + 仓内自隔离会话）。
 //
-// 外层：定位桌面应用包，经 eucli-inst 托管静默拉起真实 Tauri 客户端，
-//       结束后核验本次租约的进程树彻底回收与 CDP 端口关闭。
-// 内层：在租约上下文中通过真机 WebView2 CDP 完成 CDP 就绪、静默窗口、
-//       驱动工具接入、Tauri 运行时与真实本地侧车联调、控制台与证据留存。
-//
-// 只在仓库根运行外层；内层由 eucli-inst 负责以租约环境变量拉起。
-
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import crypto from 'node:crypto'
+// 复制已装配应用到临时隔离目录，通过 CLI 参数（--instance / --data-dir / --cdp-port / --fw-launched --fw-action hide）
+// 与毒化 WEBVIEW2_USER_DATA_FOLDER 拉起静默桌面副本，通过原生 CDP 与 Win32 进程/窗口探针核验：
+//   1. WebView2 CDP 端点与页面目标就绪；
+//   2. Win32 顶层可见应用窗口为 0（静默隐藏硬验收）；
+//   3. WebView2 --user-data-dir 严格位于 <dataDir>/webview2 且毒化目录未被创建；
+//   4. single-instance.json 收口于 <dataDir>/single-instance.json，哨兵主目录零越界；
+//   5. window.__TAURI_INTERNALS__ 与真实 Go 侧车握手就绪（#eucliConnectTitle / .releaseFacts 版本 / 表单可交互），
+//      0 console.error / 0 未捕获异常；
+//   6. 停止后残留进程清零、CDP 端口关闭、源码工作区零污染。
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import net from 'node:net'
-import process from 'node:process'
 import path from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import {
+  attachPageTarget,
+  captureScreenshot,
+  collectDiagnostics,
+  createSession,
+  evaluate,
+  fetchJson,
+  isWithin,
+  listPageTargets,
+  processesMentioning,
+  reserveLoopbackPort,
+  runCleanPowerShell,
+  waitForCondition,
+} from '../../common/localinst/index.mjs'
 
-const SCRIPT_PATH = fileURLToPath(import.meta.url)
-const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..')
-const MANIFEST_PATH = 'launch/eucli-inst-desktop.toml'
+const IS_WINDOWS = process.platform === 'win32'
+
 const APP_EXE_NAME = 'eucli-studio-app.exe'
 const BACKEND_EXE_NAME = 'eucli-studio-backend.exe'
-const REPORT_MARKER = '__EUCLI_VERIFY_DESKTOP_SILENT_REPORT__ '
-const REPORT_FILE = 'verify-desktop-silent.report.json'
-const SCREENSHOT_FILE = 'desktop-silent.png'
-const TAURI_WINDOW_CLASS = 'Tauri Window'
+const REPORT_NAME = 'verify-desktop-silent.report.json'
+const SCREENSHOT_NAME = 'desktop-silent.png'
+const APP_DIR_CANDIDATES = [
+  'dist-app/v5-windows/package',
+  'dist-app/v5-windows-dev/package',
+]
+const APP_PAGE_URL_PREFIXES = ['http://tauri.localhost', 'http://127.0.0.1']
+const INFRA_WINDOW_CLASSES = ['Tao Thread Event Target', 'IME', 'MSCTFIME UI']
 
-const CDP_LIST_TIMEOUT_MS = 20000
-const SILENT_WINDOW_TIMEOUT_MS = 3000
-const RUNTIME_TIMEOUT_MS = 25000
-const POLL_INTERVAL_MS = 500
-const CLEANUP_GRACE_MS = 5000
+const HELP_TEXT = `完整静默实机档桌面验收（verify-desktop-silent）
 
-// Tao 在 Windows 上会创建不属于用户界面的基础设施窗口，不能算作应用窗口。
-const INFRASTRUCTURE_WINDOW_CLASSES = new Set(['Tao Thread Event Target', 'IME', 'MSCTFIME UI'])
+用法：
+  node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs [选项]
 
-class ToolError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message)
-    this.name = 'ToolError'
-    this.exitCode = exitCode
-  }
-}
-
-function log(message) {
-  process.stderr.write(`[verify-desktop-silent] ${message}\n`)
-}
-
-function sleep(ms) {
-  return new Promise(resolve => {
-    setTimeout(resolve, ms)
-  })
-}
-
-function isFile(filePath) {
-  try {
-    return fs.statSync(filePath).isFile()
-  } catch {
-    return false
-  }
-}
-
-function isDirectory(dirPath) {
-  try {
-    return fs.statSync(dirPath).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-function requiredEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new ToolError(`缺少必需环境变量 ${name}，请通过 eucli-inst run 托管执行内层。`)
-  return value
-}
-
-function parsePort(raw, name) {
-  const port = Number(String(raw || '').trim())
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new ToolError(`环境变量 ${name} 不是合法端口：${raw}`)
-  }
-  return port
-}
-
-async function fetchJson(url, timeoutMs = 5000) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
-  if (!response.ok) throw new Error(`GET ${url} 返回 HTTP ${response.status}`)
-  return response.json()
-}
-
-function isAppPageUrl(url) {
-  return url.startsWith('http://tauri.localhost') || url.startsWith('http://127.0.0.1')
-}
-
-function extractInnerReport(output) {
-  const lines = output.split(/\r?\n/)
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const at = lines[index].indexOf(REPORT_MARKER)
-    if (at === -1) continue
-    const raw = lines[index].slice(at + REPORT_MARKER.length).trim()
-    if (!raw) continue
-    try {
-      return JSON.parse(raw)
-    } catch {
-      continue
-    }
-  }
-  return null
-}
+选项：
+  --app-dir <dir>      指定已装配的应用目录（需同时包含 ${APP_EXE_NAME} 与 ${BACKEND_EXE_NAME}）
+  --build-if-missing   缺省应用包不存在时执行 pnpm run build:app:dev
+  -h, --help           显示本帮助
+`
 
 function parseArgs(argv) {
-  const options = { inner: false, buildIfMissing: false, appDir: null }
+  const options = { appDir: '', buildIfMissing: false, help: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
-    if (arg === '--inner') {
-      options.inner = true
-    } else if (arg === '--build-if-missing') {
+    if (arg === '--build-if-missing') {
       options.buildIfMissing = true
-    } else if (arg === '--app-dir') {
+      continue
+    }
+    if (arg === '--app-dir') {
       const value = argv[index + 1]
-      if (!value) throw new ToolError('--app-dir 需要一个目录参数。')
+      if (!value || value.startsWith('-')) throw new Error('参数 --app-dir 缺少取值')
       options.appDir = value
       index += 1
-    } else if (arg.startsWith('--app-dir=')) {
-      const value = arg.slice('--app-dir='.length)
-      if (!value) throw new ToolError('--app-dir 需要一个目录参数。')
-      options.appDir = value
-    } else {
-      throw new ToolError(`未知参数：${arg}\n用法：node ${path.relative(process.cwd(), SCRIPT_PATH)} [--app-dir <dir>] [--build-if-missing]`)
+      continue
     }
+    if (arg.startsWith('--app-dir=')) {
+      const value = arg.slice('--app-dir='.length)
+      if (!value) throw new Error('参数 --app-dir 缺少取值')
+      options.appDir = value
+      continue
+    }
+    if (arg === '-h' || arg === '--help') {
+      options.help = true
+      continue
+    }
+    throw new Error(`未知参数：${arg}；使用 --help 查看用法`)
   }
   return options
 }
 
-// ---------------------------------------------------------------------------
-// 外层：应用包发现与 eucli-inst 托管
-// ---------------------------------------------------------------------------
-
-function hasAppPackage(dir) {
-  return isDirectory(dir) && isFile(path.join(dir, APP_EXE_NAME)) && isFile(path.join(dir, BACKEND_EXE_NAME))
+function isAppPageUrl(url) {
+  return APP_PAGE_URL_PREFIXES.some((prefix) => String(url ?? '').startsWith(prefix))
 }
 
-function resolveAppDir(options) {
-  if (options.appDir !== null) {
-    const dir = path.resolve(process.cwd(), options.appDir)
-    if (!hasAppPackage(dir)) {
-      throw new ToolError(
-        `桌面应用包目录不可用：${dir}\n` +
-        `该目录必须同时包含 ${APP_EXE_NAME} 与 ${BACKEND_EXE_NAME}。`
-      )
-    }
-    return dir
-  }
-
-  const stablePackage = path.join(REPO_ROOT, 'dist-app', 'v5-windows', 'package')
-  const devPackage = path.join(REPO_ROOT, 'dist-app', 'v5-windows-dev', 'package')
-  if (hasAppPackage(stablePackage)) return stablePackage
-  if (hasAppPackage(devPackage)) return devPackage
-
-  if (options.buildIfMissing) {
-    log('未发现桌面应用包，执行 pnpm run build:app:dev ...')
-    const built = spawnSync('pnpm', ['run', 'build:app:dev'], {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-      windowsHide: true,
-    })
-    if (built.status !== 0) {
-      throw new ToolError(`pnpm run build:app:dev 失败（退出码 ${built.status ?? 'null'}）。`)
-    }
-    if (hasAppPackage(devPackage)) return devPackage
-    throw new ToolError(`已执行 pnpm run build:app:dev，但未找到桌面应用包：${devPackage}`)
-  }
-
-  throw new ToolError(
-    '未找到可用的桌面应用包。\n' +
-    '请先执行 pnpm run build:app（正式档）或 pnpm run build:app:dev（开发档），' +
-    '或附加 --build-if-missing 让本工具自动构建开发档。\n' +
-    `已查找：\n- ${stablePackage}\n- ${devPackage}`
+function hasAppPackage(dir) {
+  return (
+    fs.existsSync(dir) &&
+    fs.statSync(dir).isDirectory() &&
+    fs.existsSync(path.join(dir, APP_EXE_NAME)) &&
+    fs.existsSync(path.join(dir, BACKEND_EXE_NAME))
   )
 }
 
-function eucliInstCommand() {
-  return process.platform === 'win32' ? 'eucli-inst.exe' : 'eucli-inst'
-}
-
-async function runOuter(options) {
-  const appDir = resolveAppDir(options)
-  log(`桌面应用包：${appDir}`)
-
-  const args = [
-    'run',
-    '--manifest', MANIFEST_PATH,
-    '--var', `app_dir=${appDir}`,
-    '--',
-    process.execPath, SCRIPT_PATH, '--inner',
-  ]
-  log(`托管命令：${eucliInstCommand()} ${args.join(' ')}`)
-
-  const child = spawn(eucliInstCommand(), args, {
-    cwd: REPO_ROOT,
-    stdio: ['inherit', 'pipe', 'inherit'],
-    windowsHide: true,
-  })
-
-  let output = ''
-  child.stdout.setEncoding('utf8')
-  child.stdout.on('data', chunk => {
-    output += chunk
-    process.stdout.write(chunk)
-  })
-
-  let exit
-  try {
-    exit = await new Promise((resolve, reject) => {
-      child.once('error', reject)
-      child.once('exit', (code, signal) => resolve({ code, signal }))
-    })
-  } catch (error) {
-    throw new ToolError(`无法启动 eucli-inst：${error.message}`)
-  }
-
-  if (exit.code !== 0) {
-    const code = typeof exit.code === 'number' && exit.code > 0 ? exit.code : 1
-    throw new ToolError(`eucli-inst 托管运行失败（退出码 ${exit.code ?? 'null'}，信号 ${exit.signal ?? 'null'}）。`, code)
-  }
-
-  const report = extractInnerReport(output)
-  if (!report) {
-    throw new ToolError('eucli-inst 运行结束但未找到内层验收报告标记，无法继续核验进程树与端口。')
-  }
-  if (!/protect:\s*clean/.test(output)) {
-    throw new ToolError('eucli-inst 输出中未出现 protect: clean，零污染保护未通过。')
-  }
-  if (!report.leaseTempDir || !report.leaseDataDir || !report.cdpPort) {
-    throw new ToolError(`内层验收报告缺少 leaseTempDir、leaseDataDir 或 cdpPort：${JSON.stringify(report)}`)
-  }
-
-  const residualProcesses = await waitForLeaseProcessesCleared(report.leaseTempDir, report.leaseDataDir)
-  if (residualProcesses.length > 0) {
-    throw new ToolError(
-      '退出后仍有本次租约的残留进程：\n' +
-      residualProcesses.map(item => `- pid=${item.pid} name=${item.name} path=${item.path || '(unknown)'}`).join('\n')
+function runPnpmScript(script) {
+  const args = ['run', script]
+  if (IS_WINDOWS) {
+    return spawnSync(
+      process.env.ComSpec || 'cmd.exe',
+      ['/d', '/s', '/c', ['pnpm', ...args].join(' ')],
+      { cwd: REPO_ROOT, stdio: 'inherit', windowsHide: true },
     )
   }
-  log('进程树清零：0 个本次租约残留进程。')
-
-  const cdpPortOpen = await isTcpPortOpen(report.cdpPort)
-  if (cdpPortOpen) {
-    throw new ToolError(`CDP 端口 ${report.cdpPort} 在退出后仍可建立 TCP 连接，端口未关闭。`)
-  }
-  log(`CDP 端口关闭：127.0.0.1:${report.cdpPort} 无法建连。`)
-
-  const summary = {
-    ok: true,
-    appDir,
-    leaseId: report.leaseId || '',
-    leaseTempDir: report.leaseTempDir,
-    cdpPort: report.cdpPort,
-    mainWindowHandle: report.silentWindow ? report.silentWindow.mainWindowHandle : null,
-    visibleAppWindowCount: report.silentWindow ? report.silentWindow.visibleAppWindowCount : null,
-    driver: report.driver || '',
-    protect: 'clean',
-    residualProcesses: 0,
-    cdpPortClosed: true,
-  }
-  process.stdout.write(`\n[verify-desktop-silent] 验收通过：${JSON.stringify(summary)}\n`)
+  return spawnSync('pnpm', args, { cwd: REPO_ROOT, stdio: 'inherit' })
 }
 
-// ---------------------------------------------------------------------------
-// 外层：进程树与端口核验
-// ---------------------------------------------------------------------------
-
-const PROCESS_PROBE_SCRIPT = `
-$tempRoot = $env:EUCLI_VERIFY_TEMP_DIR
-$dataRoot = $env:EUCLI_VERIFY_DATA_DIR
-if (-not $tempRoot) { ConvertTo-Json -InputObject @() -Compress; exit 0 }
-$appPrefix = $tempRoot.TrimEnd('\\') + '\\app\\'
-$items = @(Get-CimInstance Win32_Process | Where-Object {
-  ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($appPrefix, [StringComparison]::OrdinalIgnoreCase)) -or
-  ($_.CommandLine -and $dataRoot -and $_.CommandLine.IndexOf($dataRoot, [StringComparison]::OrdinalIgnoreCase) -ge 0)
-} | ForEach-Object {
-  [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name; path = $_.ExecutablePath }
-})
-ConvertTo-Json -InputObject $items -Compress
-`
-
-function queryLeaseProcesses(leaseTempDir, leaseDataDir) {
-  if (process.platform !== 'win32') return []
-  let stdout
-  try {
-    stdout = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PROCESS_PROBE_SCRIPT], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 30000,
-      env: {
-        ...process.env,
-        EUCLI_VERIFY_TEMP_DIR: leaseTempDir || '',
-        EUCLI_VERIFY_DATA_DIR: leaseDataDir || '',
-      },
-    })
-  } catch (error) {
-    throw new ToolError(`查询本次租约进程失败：${error.message}`)
-  }
-  const raw = stdout.trim()
-  if (!raw) return []
-  let parsed
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    throw new ToolError(`进程查询输出不是合法 JSON：${raw}`)
-  }
-  return Array.isArray(parsed) ? parsed : [parsed]
-}
-
-async function waitForLeaseProcessesCleared(leaseTempDir, leaseDataDir) {
-  const deadline = Date.now() + CLEANUP_GRACE_MS
-  let residuals = queryLeaseProcesses(leaseTempDir, leaseDataDir)
-  while (residuals.length > 0 && Date.now() < deadline) {
-    await sleep(500)
-    residuals = queryLeaseProcesses(leaseTempDir, leaseDataDir)
-  }
-  return residuals
-}
-
-function isTcpPortOpen(port) {
-  return new Promise(resolve => {
-    const socket = net.connect({ host: '127.0.0.1', port })
-    let settled = false
-    const finish = open => {
-      if (settled) return
-      settled = true
-      socket.destroy()
-      resolve(open)
+export function resolveAppDir(options) {
+  if (options.appDir) {
+    const candidate = path.resolve(options.appDir)
+    if (!hasAppPackage(candidate)) {
+      throw new Error(`--app-dir 未同时包含 ${APP_EXE_NAME} 与 ${BACKEND_EXE_NAME}：${candidate}`)
     }
-    socket.setTimeout(1500)
-    socket.once('connect', () => finish(true))
-    socket.once('timeout', () => finish(false))
-    socket.once('error', () => finish(false))
-  })
-}
-
-// ---------------------------------------------------------------------------
-// 内层：环境与 CDP
-// ---------------------------------------------------------------------------
-
-function readInnerEnv() {
-  return {
-    cdpPort: parsePort(process.env.EUCLI_INST_PORT_CDP, 'EUCLI_INST_PORT_CDP'),
-    dataDir: requiredEnv('EUCLI_INST_DATA_DIR'),
-    tempDir: requiredEnv('EUCLI_INST_TEMP_DIR'),
-    evidenceDir: requiredEnv('EUCLI_INST_EVIDENCE_DIR'),
-    leaseId: String(process.env.EUCLI_INST_LEASE_ID || '').trim(),
+    return candidate
   }
-}
-
-async function verifyCdpEndpoint(cdpPort) {
-  let version
-  try {
-    version = await fetchJson(`http://127.0.0.1:${cdpPort}/json/version`)
-  } catch (error) {
-    throw new ToolError(`无法读取 CDP /json/version：${error.message}`)
+  const candidates = APP_DIR_CANDIDATES.map((rel) => path.join(REPO_ROOT, rel))
+  for (const candidate of candidates) {
+    if (hasAppPackage(candidate)) return candidate
   }
-  const browser = String(version.Browser || '').trim()
-  const webSocketDebuggerUrl = String(version.webSocketDebuggerUrl || '').trim()
-  if (!browser || !webSocketDebuggerUrl) {
-    throw new ToolError(`CDP /json/version 缺少 Browser 或 webSocketDebuggerUrl：${JSON.stringify(version)}`)
-  }
-
-  const deadline = Date.now() + CDP_LIST_TIMEOUT_MS
-  let targets = []
-  let pageTarget = null
-  let lastListError = null
-  while (Date.now() <= deadline) {
-    try {
-      const listed = await fetchJson(`http://127.0.0.1:${cdpPort}/json/list`)
-      lastListError = null
-      targets = Array.isArray(listed) ? listed : []
-      pageTarget = targets.find(target => target && target.type === 'page' && isAppPageUrl(String(target.url || ''))) || null
-      if (pageTarget) break
-    } catch (error) {
-      lastListError = error
-    }
-    await sleep(250)
-  }
-  if (!pageTarget) {
-    throw new ToolError(
-      `${CDP_LIST_TIMEOUT_MS / 1000} 秒内未找到类型为 page 且指向应用源的 CDP 目标。` +
-      `当前目标：${JSON.stringify(targets.map(target => ({ type: target.type, url: target.url })))}` +
-      `；最后错误：${lastListError ? lastListError.message : '(无)'}`
+  if (!options.buildIfMissing) {
+    throw new Error(
+      `未找到应用包（已探测：${APP_DIR_CANDIDATES.join('、')}）；请先执行 pnpm run build:app:dev 或传入 --build-if-missing`,
     )
   }
-
-  return {
-    browser,
-    webSocketDebuggerUrl,
-    pageTarget: {
-      id: String(pageTarget.id || ''),
-      title: String(pageTarget.title || ''),
-      url: String(pageTarget.url || ''),
-    },
-    targets: targets.map(target => ({ type: target.type, url: target.url })),
+  process.stdout.write('[verify-desktop-silent] 应用包缺失，执行 pnpm run build:app:dev\n')
+  const build = runPnpmScript('build:app:dev')
+  if (build.error) throw new Error(`无法启动 pnpm：${build.error.message}`)
+  if (build.status !== 0) throw new Error(`pnpm run build:app:dev 失败（退出码 ${build.status}）`)
+  for (const candidate of candidates) {
+    if (hasAppPackage(candidate)) return candidate
   }
+  throw new Error(`构建完成但仍未找到应用包：${APP_DIR_CANDIDATES.join('、')}`)
 }
 
-// ---------------------------------------------------------------------------
-// 内层：静默隐藏窗口硬验收
-// ---------------------------------------------------------------------------
-
-const WINDOW_PROBE_SCRIPT = `
-$tempRoot = $env:EUCLI_VERIFY_TEMP_DIR
-if (-not $tempRoot) { Write-Output '{"found":false,"error":"missing temp dir"}'; exit 0 }
-$appPrefix = $tempRoot.TrimEnd('\\') + '\\app\\'
-$proc = Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -eq 'eucli-studio-app.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($appPrefix, [StringComparison]::OrdinalIgnoreCase)
-} | Select-Object -First 1
-if ($null -eq $proc) { Write-Output '{"found":false,"alive":false}'; exit 0 }
-$process = Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue
-if (-not $process) { Write-Output '{"found":false,"alive":false,"exited":true}'; exit 0 }
-Add-Type -TypeDefinition @"
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class EucliWindowProbe {
-  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
-  [DllImport("user32.dll")] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
-  public static string[] Describe(uint pid) {
-    var rows = new List<string>();
-    EnumWindows((hWnd, lParam) => {
-      uint windowPid;
-      GetWindowThreadProcessId(hWnd, out windowPid);
-      if (windowPid == pid) {
-        var name = new StringBuilder(256);
-        GetClassName(hWnd, name, 256);
-        rows.Add(hWnd.ToInt64() + "|" + IsWindowVisible(hWnd) + "|" + GetWindowTextLength(hWnd) + "|" + name.ToString());
-      }
-      return true;
-    }, IntPtr.Zero);
-    return rows.ToArray();
-  }
-}
-"@
-$rows = [EucliWindowProbe]::Describe([uint32]$proc.ProcessId)
-$windows = @()
-foreach ($row in $rows) {
-  $parts = $row.Split([char]124)
-  $windows += [pscustomobject]@{
-    handle = [long]$parts[0]
-    visible = [bool]::Parse($parts[1])
-    titleLength = [int]$parts[2]
-    className = $parts[3]
-  }
-}
-$mainHandle = [long]$process.MainWindowHandle
-$payload = [pscustomobject]@{
-  found = $true
-  alive = $true
-  pid = [int]$proc.ProcessId
-  mainWindowHandle = $mainHandle
-  mainWindowHandleZero = ($mainHandle -eq 0)
-  windows = $windows
-}
-ConvertTo-Json -InputObject $payload -Compress -Depth 4
-`
-
-function querySilentWindow(tempDir) {
-  let stdout
-  try {
-    stdout = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOW_PROBE_SCRIPT], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 30000,
-      env: { ...process.env, EUCLI_VERIFY_TEMP_DIR: tempDir },
-    })
-  } catch (error) {
-    throw new ToolError(`查询静默窗口失败：${error.message}`)
-  }
-  try {
-    return JSON.parse(stdout.trim())
-  } catch {
-    throw new ToolError(`静默窗口探针输出不是合法 JSON：${stdout.trim()}`)
-  }
-}
-
-function decorateSilentWindow(probe) {
-  const windows = Array.isArray(probe.windows) ? probe.windows : []
-  const visibleWindows = windows.filter(item => item.visible === true)
-  const visibleAppWindows = visibleWindows.filter(item => !INFRASTRUCTURE_WINDOW_CLASSES.has(String(item.className || '')))
-  const tauriWindows = windows.filter(item => String(item.className || '') === TAURI_WINDOW_CLASS)
-  const mainWindow = windows.find(item => item.handle === probe.mainWindowHandle)
-  return {
-    ...probe,
-    windows,
-    windowsEnumerable: windows.length > 0,
-    visibleWindowCount: visibleWindows.length,
-    visibleAppWindowCount: visibleAppWindows.length,
-    tauriWindowCount: tauriWindows.length,
-    tauriWindowVisible: tauriWindows.some(item => item.visible === true),
-    mainWindowClass: mainWindow ? String(mainWindow.className || '') : '',
-    mainWindowIsInfrastructure: mainWindow ? INFRASTRUCTURE_WINDOW_CLASSES.has(String(mainWindow.className || '')) : false,
-  }
-}
-
-async function verifySilentWindow(tempDir) {
-  if (process.platform !== 'win32') {
-    throw new ToolError('静默隐藏窗口硬验收目前只支持 Windows。')
-  }
-  const startedAt = Date.now()
-  let probe = decorateSilentWindow(querySilentWindow(tempDir))
-  // 同桌面下窗口可能略晚于 CDP 就绪登记；跨桌面运行时窗口不可枚举，
-  // 此时以 Get-Process 的 MainWindowHandle 作为权威信号。
-  while (
-    (!probe.found || !probe.alive || (probe.windows.length === 0 && probe.mainWindowHandleZero)) &&
-    Date.now() - startedAt < SILENT_WINDOW_TIMEOUT_MS
-  ) {
-    await sleep(POLL_INTERVAL_MS)
-    probe = decorateSilentWindow(querySilentWindow(tempDir))
-  }
-  probe.probeWaitMs = Date.now() - startedAt
-  if (!probe.found || !probe.alive) {
-    throw new ToolError(`未找到运行中的 ${APP_EXE_NAME} 进程（应位于 ${path.join(tempDir, 'app')}）：${JSON.stringify(probe)}`)
-  }
-  if (probe.visibleAppWindowCount > 0 || probe.tauriWindowVisible) {
-    throw new ToolError(`检测到可见应用窗口，静默隐藏未生效：${JSON.stringify(probe)}`)
-  }
-  if (!probe.mainWindowHandleZero && !probe.mainWindowIsInfrastructure) {
-    throw new ToolError(
-      `MainWindowHandle=${probe.mainWindowHandle} 指向非基础设施窗口（class=${probe.mainWindowClass || 'unknown'}），` +
-      `静默隐藏状态不成立：${JSON.stringify(probe)}`
-    )
-  }
-  return probe
-}
-
-// ---------------------------------------------------------------------------
-// 内层：浏览器驱动工具
-// ---------------------------------------------------------------------------
-
-function quoteWindowsArg(value) {
-  const text = String(value)
-  if (text && !/[\s"&|<>^()]/.test(text)) return text
-  return `"${text.replace(/"/g, '\\"')}"`
-}
-
-function runCli(command, args, options = {}) {
-  const { cwd, timeout = 30000, env } = options
-  const result = process.platform === 'win32'
-    ? spawnSync([command, ...args].map(quoteWindowsArg).join(' '), {
-      cwd,
-      timeout,
-      encoding: 'utf8',
-      windowsHide: true,
-      shell: true,
-      env: env || process.env,
-    })
-    : spawnSync(command, args, {
-      cwd,
-      timeout,
-      encoding: 'utf8',
-      windowsHide: true,
-      env: env || process.env,
-    })
-  const stdout = result.stdout || ''
-  const stderr = result.stderr || ''
-  return {
-    status: result.status,
-    signal: result.signal,
-    error: result.error,
-    stdout,
-    stderr,
-    combined: `${stdout}${stderr}`.trim(),
-  }
-}
-
-function parsePlaywrightJson(result, label) {
-  if (result.status !== 0) {
-    throw new Error(`${label} 失败（status=${result.status ?? 'null'}）：${result.combined || '(no output)'}`)
-  }
-  try {
-    return JSON.parse(result.stdout)
-  } catch {
-    throw new Error(`${label} 输出不是 JSON：${result.stdout.slice(0, 500)}`)
-  }
-}
-
-function createPlaywrightDriver(cdpPort, evidenceDir, sessionName) {
-  const run = (args, timeout) => runCli('playwright-cli', args, { cwd: evidenceDir, timeout })
-  let attached = false
-
-  return {
-    name: 'playwright-cli',
-    session: sessionName,
-    async attach() {
-      const first = run([`-s=${sessionName}`, 'attach', '--cdp', `http://127.0.0.1:${cdpPort}`])
-      if (first.status === 0) {
-        attached = true
-        return
-      }
-      // 会话残留时先分离再重试一次，避免旧会话名阻塞本次租约。
-      run([`-s=${sessionName}`, 'detach'], 15000)
-      const second = run([`-s=${sessionName}`, 'attach', '--cdp', `http://127.0.0.1:${cdpPort}`])
-      if (second.status !== 0) {
-        throw new Error(`playwright-cli attach 失败：${second.combined || first.combined}`)
-      }
-      attached = true
-    },
-    async evaluate(source) {
-      const payload = parsePlaywrightJson(run([`-s=${sessionName}`, 'eval', source, '--json']), 'playwright-cli eval')
-      const raw = payload.result
-      if (typeof raw === 'string') {
-        try {
-          return JSON.parse(raw)
-        } catch {
-          return raw
-        }
-      }
-      return raw
-    },
-    async consoleErrors() {
-      const payload = parsePlaywrightJson(run([`-s=${sessionName}`, 'console', 'error', '--json']), 'playwright-cli console')
-      const text = String(payload.result || '').trim()
-      const match = text.match(/Errors:\s*(\d+)/)
-      if (match && Number(match[1]) === 0) return []
-      if (/Total messages:\s*0\b/.test(text)) return []
-      return text ? [text] : []
-    },
-    async screenshot(filePath) {
-      const result = run([`-s=${sessionName}`, 'screenshot', `--filename=${filePath}`], 30000)
-      if (result.status !== 0) {
-        throw new Error(`playwright-cli screenshot 失败：${result.combined || '(no output)'}`)
-      }
-    },
-    async dispose() {
-      if (!attached) return
-      attached = false
-      const result = run([`-s=${sessionName}`, 'detach'], 15000)
-      if (result.status !== 0) {
-        log(`playwright-cli detach 未成功（会话 ${sessionName}）：${result.combined}`)
-      }
-    },
-  }
-}
-
-function createChromeDevtoolsDriver(cdpPort, evidenceDir, sessionId) {
-  const browserUrl = `http://127.0.0.1:${cdpPort}`
-  const probeFile = path.join(evidenceDir, '.chrome-devtools-probe.json')
-  const run = (args, timeout) => runCli('chrome-devtools', [...args, '--sessionId', sessionId], { cwd: evidenceDir, timeout })
-  let pageId = null
-  let started = false
-
-  function runJson(args, label) {
-    const result = run(args, 60000)
-    if (result.status !== 0) {
-      throw new Error(`${label} 失败（status=${result.status ?? 'null'}）：${result.combined || '(no output)'}`)
-    }
-    try {
-      return JSON.parse(result.stdout)
-    } catch {
-      throw new Error(`${label} 输出不是 JSON：${result.stdout.slice(0, 500)}`)
-    }
-  }
-
-  return {
-    name: 'chrome-devtools',
-    async attach() {
-      const startedResult = run(['start', '--browserUrl', browserUrl], 60000)
-      started = true
-      if (startedResult.status !== 0) {
-        throw new Error(`chrome-devtools start 失败：${startedResult.combined || '(no output)'}`)
-      }
-      const listed = runJson(['list_pages', '--output-format', 'json'], 'chrome-devtools list_pages')
-      const pages = Array.isArray(listed.pages) ? listed.pages : []
-      const page = pages.find(item => item && isAppPageUrl(String(item.url || '')))
-      if (!page) {
-        throw new Error(`chrome-devtools 未找到应用页面目标：${JSON.stringify(pages.map(item => item.url))}`)
-      }
-      pageId = page.id
-    },
-    async evaluate(source) {
-      try {
-        fs.rmSync(probeFile, { force: true })
-      } catch {
-        // 探针文件不存在时无需处理。
-      }
-      run(['evaluate_script', source, '--pageId', String(pageId), '--filePath', probeFile, '--waitForStableDom=false'], 60000)
-      if (!isFile(probeFile)) throw new Error('chrome-devtools evaluate_script 未生成结果文件。')
-      const raw = fs.readFileSync(probeFile, 'utf8')
-      fs.rmSync(probeFile, { force: true })
-      try {
-        return JSON.parse(raw)
-      } catch {
-        return raw
-      }
-    },
-    async consoleErrors() {
-      const listed = runJson(['list_console_messages', String(pageId), '--types', 'error', '--output-format', 'json'], 'chrome-devtools list_console_messages')
-      const messages = Array.isArray(listed.consoleMessages) ? listed.consoleMessages : []
-      return messages.filter(item => item && String(item.type || '') === 'error').map(item => String(item.text || item.message || JSON.stringify(item)))
-    },
-    async screenshot(filePath) {
-      const result = run(['take_screenshot', String(pageId), '--filePath', filePath], 30000)
-      if (result.status !== 0) {
-        throw new Error(`chrome-devtools take_screenshot 失败：${result.combined || '(no output)'}`)
-      }
-    },
-    async dispose() {
-      if (!started) return
-      started = false
-      const result = run(['stop'], 30000)
-      if (result.status !== 0) {
-        log(`chrome-devtools stop 未成功：${result.combined}`)
-      }
-    },
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 内层：真机运行时断言
-// ---------------------------------------------------------------------------
-
-// 驱动工具经 cmd.exe 传参，探针函数必须保持单行且不含 shell 元字符。
-const INSTALL_ERROR_LISTENER_FN = "() => { window.__eucliVerifyDesktopErrors = []; window.addEventListener('error', event => { window.__eucliVerifyDesktopErrors.push(String(event.message ? event.message : 'error')) }); window.addEventListener('unhandledrejection', event => { const reason = event.reason; const message = reason ? (reason.message ? reason.message : String(reason)) : 'unhandledrejection'; window.__eucliVerifyDesktopErrors.push(message) }); return true }"
-
-const PROBE_DOM_FN = "() => { const titleNode = document.querySelector('#eucliConnectTitle'); const releaseNode = document.querySelector('.releaseFacts'); const formNode = document.querySelector('.eucliConnectForm'); const urlNode = document.querySelector('#eucliBoxUrl'); const keyNode = document.querySelector('#eucliBoxKey'); const issueNode = document.querySelector('.eucliConnectIssue[role=alert]'); const loadingNode = document.querySelector('.eucliConnectLoading'); return { tauriInternals: typeof window.__TAURI_INTERNALS__, title: titleNode ? titleNode.textContent.trim() : '', releaseText: releaseNode ? releaseNode.textContent.trim() : '', formPresent: !!formNode, urlPresent: !!urlNode, keyPresent: !!keyNode, urlDisabled: urlNode ? urlNode.disabled : null, keyDisabled: keyNode ? keyNode.disabled : null, loading: !!loadingNode, issue: issueNode ? issueNode.textContent.trim() : '', href: String(location.href) } }"
-
-const READ_UNCAUGHT_ERRORS_FN = "() => { const list = window.__eucliVerifyDesktopErrors; return Array.isArray(list) ? list.slice(0, 20) : null }"
-
-function readExpectedClientVersion(tempDir) {
-  // 优先读取被测运行副本自带的 fw-app.json，保证版本断言针对实际桌面应用包。
+function readExpectedClientVersion(runDir) {
   const candidates = [
-    path.join(tempDir, 'app', 'fw-app.json'),
+    path.join(runDir, 'fw-app.json'),
     path.join(REPO_ROOT, 'src-tauri', 'tauri.conf.json'),
     path.join(REPO_ROOT, 'package.json'),
   ]
-  const failures = []
   for (const file of candidates) {
     try {
       const version = String(JSON.parse(fs.readFileSync(file, 'utf8')).version || '').trim()
       if (version) return version
-      failures.push(`${file} 缺少 version`)
-    } catch (error) {
-      failures.push(`${file}：${error.message}`)
+    } catch {
+      // Try next candidate.
     }
   }
-  throw new ToolError(`无法确定被测桌面应用的客户端版本：\n${failures.join('\n')}`)
+  throw new Error('无法确定被测桌面应用的客户端版本')
 }
 
-function domReady(probe, expectedVersion) {
-  if (!probe || probe.tauriInternals !== 'object') return false
-  if (!String(probe.title || '').includes('连接 eucli-box')) return false
-  if (!String(probe.releaseText || '').includes(expectedVersion)) return false
-  if (!probe.formPresent || !probe.urlPresent || !probe.keyPresent) return false
-  if (probe.urlDisabled !== false || probe.keyDisabled !== false) return false
-  if (probe.loading) return false
-  return true
+const WINDOW_PROBE_SCRIPT = String.raw`
+$appDir = $env:VERIFY_DESKTOP_APP_DIR
+$expectedWebviewDir = $env:VERIFY_DESKTOP_WEBVIEW_DIR
+$poisonWebviewDir = $env:VERIFY_DESKTOP_POISON_WEBVIEW_DIR
+$exeName = $env:VERIFY_DESKTOP_EXE_NAME
+
+function Test-PathUnder([string]$candidate, [string]$baseDir) {
+    if ([string]::IsNullOrWhiteSpace($candidate) -or [string]::IsNullOrWhiteSpace($baseDir)) { return $false }
+    $normCandidate = $candidate.TrimEnd('\', '/')
+    $normBase = $baseDir.TrimEnd('\', '/')
+    if ($normCandidate.Equals($normBase, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    return $normCandidate.StartsWith($normBase + '\', [System.StringComparison]::OrdinalIgnoreCase) -or $normCandidate.StartsWith($normBase + '/', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
-async function waitForRuntime(driver, expectedVersion) {
-  const deadline = Date.now() + RUNTIME_TIMEOUT_MS
-  let lastProbe = null
-  let lastError = null
-  while (Date.now() <= deadline) {
-    try {
-      lastProbe = await driver.evaluate(PROBE_DOM_FN)
-      lastError = null
-      if (domReady(lastProbe, expectedVersion)) return lastProbe
-    } catch (error) {
-      lastError = error
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class StudioSilentWindowProbe {
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    public static string ClassNameOf(long handle) {
+        if (handle == 0) return "";
+        var name = new StringBuilder(256);
+        GetClassName(new IntPtr(handle), name, name.Capacity);
+        return name.ToString();
     }
-    await sleep(POLL_INTERVAL_MS)
-  }
-  throw new ToolError(
-    `${RUNTIME_TIMEOUT_MS / 1000} 秒内未达到真机 Tauri 运行时断言条件。\n` +
-    `最后探针：${JSON.stringify(lastProbe)}\n` +
-    `最后错误：${lastError ? lastError.message : '(无)'}`
+
+    public static List<Dictionary<string, object>> Collect(uint[] pids) {
+        var targets = new HashSet<uint>(pids);
+        var result = new List<Dictionary<string, object>>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (!targets.Contains(pid)) return true;
+            var className = new StringBuilder(256);
+            GetClassName(hWnd, className, className.Capacity);
+            var title = new StringBuilder(256);
+            GetWindowText(hWnd, title, title.Capacity);
+            result.Add(new Dictionary<string, object> {
+                { "pid", pid },
+                { "className", className.ToString() },
+                { "title", title.ToString() },
+                { "visible", IsWindowVisible(hWnd) },
+                { "handle", hWnd.ToInt64() }
+            });
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+}
+'@
+
+$appProcesses = @(Get-CimInstance Win32_Process -Filter "Name = '$exeName'" | Where-Object {
+    $_.ExecutablePath -and $_.ExecutablePath.StartsWith($appDir, [System.StringComparison]::OrdinalIgnoreCase)
+})
+$pids = [uint32[]]@($appProcesses | ForEach-Object { [uint32]$_.ProcessId })
+$windows = if ($pids.Count -gt 0) { @([StudioSilentWindowProbe]::Collect($pids)) } else { @() }
+$infraClasses = @('Tao Thread Event Target', 'IME', 'MSCTFIME UI')
+$visibleAppWindows = @($windows | Where-Object { $_.visible -and ($infraClasses -notcontains $_.className) })
+$tauriWindows = @($windows | Where-Object { $_.className -eq 'Tauri Window' })
+$tauriVisible = @($tauriWindows | Where-Object { $_.visible })
+
+$mainWindowHandles = @()
+if ($pids.Count -gt 0) {
+    foreach ($proc in @(Get-Process -Id $pids -ErrorAction SilentlyContinue)) {
+        $handle = $proc.MainWindowHandle
+        $className = ''
+        if ($handle -ne [IntPtr]::Zero) { $className = [StudioSilentWindowProbe]::ClassNameOf($handle.ToInt64()) }
+        $mainWindowHandles += [pscustomobject]@{ pid = $proc.Id; handle = $handle.ToInt64(); className = $className }
+    }
+}
+
+$webviewProcesses = @()
+foreach ($proc in @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'")) {
+    $commandLine = [string]$proc.CommandLine
+    $userDataDirs = @()
+    if ($commandLine) {
+        foreach ($match in [regex]::Matches($commandLine, '--user-data-dir=(?:"([^"]+)"|(\S+))')) {
+            if ($match.Groups[1].Success) { $userDataDirs += $match.Groups[1].Value }
+            elseif ($match.Groups[2].Success) { $userDataDirs += $match.Groups[2].Value }
+        }
+    }
+    $usesExpectedWebviewDir = $false
+    $usesPoisonWebviewDir = [bool]($commandLine -and $poisonWebviewDir -and $commandLine.IndexOf($poisonWebviewDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    foreach ($dir in $userDataDirs) {
+        if (Test-PathUnder $dir $expectedWebviewDir) { $usesExpectedWebviewDir = $true }
+        if (Test-PathUnder $dir $poisonWebviewDir) { $usesPoisonWebviewDir = $true }
+    }
+    $webviewProcesses += [pscustomobject]@{
+        pid = $proc.ProcessId
+        userDataDirs = $userDataDirs
+        usesExpectedWebviewDir = $usesExpectedWebviewDir
+        usesPoisonWebviewDir = $usesPoisonWebviewDir
+        commandLine = $commandLine
+    }
+}
+
+[pscustomobject]@{
+    processCount = $appProcesses.Count
+    pids = $pids
+    windows = $windows
+    visibleAppWindowCount = $visibleAppWindows.Count
+    tauriWindowCount = $tauriWindows.Count
+    tauriWindowVisibleCount = $tauriVisible.Count
+    mainWindowHandles = $mainWindowHandles
+    webviewProcessCount = $webviewProcesses.Count
+    leaseUserDataDirProcessCount = @($webviewProcesses | Where-Object { $_.usesExpectedWebviewDir }).Count
+    poisonUserDataDirProcessCount = @($webviewProcesses | Where-Object { $_.usesPoisonWebviewDir }).Count
+} | ConvertTo-Json -Depth 8 -Compress
+`
+
+function runWindowProbe(appDir, expectedWebviewDir, poisonWebviewDir) {
+  const stdout = runCleanPowerShell(WINDOW_PROBE_SCRIPT, {
+    timeoutMs: 120_000,
+    extraEnv: {
+      VERIFY_DESKTOP_APP_DIR: appDir,
+      VERIFY_DESKTOP_WEBVIEW_DIR: expectedWebviewDir,
+      VERIFY_DESKTOP_POISON_WEBVIEW_DIR: poisonWebviewDir,
+      VERIFY_DESKTOP_EXE_NAME: APP_EXE_NAME,
+    },
+  })
+  return JSON.parse(stdout)
+}
+
+function checkMainWindowHandles(mainWindowHandles) {
+  if (!Array.isArray(mainWindowHandles) || mainWindowHandles.length === 0) return false
+  return mainWindowHandles.every(
+    (item) =>
+      Number(item?.handle ?? 0) === 0 ||
+      INFRA_WINDOW_CLASSES.includes(String(item?.className ?? '')),
   )
 }
 
-function verifyRuntimeProbe(probe, expectedVersion) {
-  if (!probe || probe.tauriInternals !== 'object') {
-    throw new ToolError(`window.__TAURI_INTERNALS__ 类型不是 object：${JSON.stringify(probe)}`)
-  }
-  if (!String(probe.title || '').includes('连接 eucli-box')) {
-    throw new ToolError(`#eucliConnectTitle 未渲染「连接 eucli-box」：${JSON.stringify(probe.title)}`)
-  }
-  if (!String(probe.releaseText || '').includes(expectedVersion)) {
-    throw new ToolError(`.releaseFacts 未渲染真实客户端版本 ${expectedVersion}：${JSON.stringify(probe.releaseText)}`)
-  }
-  if (!probe.formPresent || !probe.urlPresent || !probe.keyPresent) {
-    throw new ToolError(`连接表单未完整渲染（phase 不是 form）：${JSON.stringify(probe)}`)
-  }
-  if (probe.urlDisabled !== false || probe.keyDisabled !== false) {
-    throw new ToolError(`连接表单输入框不可交互：${JSON.stringify(probe)}`)
-  }
-  if (probe.loading) {
-    throw new ToolError(`启动加载态未结束：${JSON.stringify(probe)}`)
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 内层：隔离数据目录核验
-// ---------------------------------------------------------------------------
-
-const WEBVIEW_PROBE_SCRIPT = `
-$webviewDir = $env:EUCLI_VERIFY_WEBVIEW_DIR
-$poisonDir = $env:EUCLI_VERIFY_POISON_DIR
-if (-not $webviewDir) { ConvertTo-Json -InputObject @{ expected = @(); poisoned = @() } -Compress; exit 0 }
-$procs = @(Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine
-})
-$expected = @($procs | Where-Object {
-  $_.CommandLine.IndexOf($webviewDir, [StringComparison]::OrdinalIgnoreCase) -ge 0
-} | ForEach-Object {
-  [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name }
-})
-$poisoned = @()
-if ($poisonDir) {
-  $poisoned = @($procs | Where-Object {
-    $_.CommandLine.IndexOf($poisonDir, [StringComparison]::OrdinalIgnoreCase) -ge 0
-  } | ForEach-Object {
-    [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name }
-  })
-}
-ConvertTo-Json -InputObject @{ expected = $expected; poisoned = $poisoned } -Compress -Depth 3
-`
-
-function normalizeArray(value) {
-  if (Array.isArray(value)) return value
-  return value ? [value] : []
-}
-
-function verifyIsolation(dataDir, tempDir) {
-  if (!isDirectory(dataDir)) {
-    throw new ToolError(`租约数据目录不存在：${dataDir}`)
-  }
-  const expectedWebviewDir = path.join(dataDir, 'webview2')
-  const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
-  if (!isDirectory(expectedWebviewDir)) {
-    throw new ToolError(`预期 WebView2 隔离数据目录不存在：${expectedWebviewDir}`)
-  }
-  if (fs.existsSync(poisonWebviewDir)) {
-    throw new ToolError(`检测到被污染的 WEBVIEW2_USER_DATA_FOLDER 目录已被创建：${poisonWebviewDir}`)
-  }
-  if (process.platform !== 'win32') {
-    return {
-      dataDir,
-      webviewDataDir: expectedWebviewDir,
-      poisonWebviewDir,
-      poisonWebviewDirAbsent: true,
-      webviewProcessCount: 0,
-      poisonedWebviewProcessCount: 0,
-      webviewUserDataUnderLease: false,
-    }
-  }
-  let stdout
-  try {
-    stdout = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WEBVIEW_PROBE_SCRIPT], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 30000,
-      env: {
-        ...process.env,
-        EUCLI_VERIFY_WEBVIEW_DIR: expectedWebviewDir,
-        EUCLI_VERIFY_POISON_DIR: poisonWebviewDir,
-      },
+const ENSURE_LISTENERS_EXPR = `(() => {
+  if (!Array.isArray(window.__eucliVerifyDesktopErrors)) {
+    window.__eucliVerifyDesktopErrors = []
+    window.addEventListener('error', event => {
+      window.__eucliVerifyDesktopErrors.push({ type: 'error', message: String(event.message || event.error || '') })
     })
-  } catch (error) {
-    throw new ToolError(`查询 WebView2 隔离数据目录失败：${error.message}`)
+    window.addEventListener('unhandledrejection', event => {
+      window.__eucliVerifyDesktopErrors.push({ type: 'unhandledrejection', message: String(event.reason || '') })
+    })
   }
-  const raw = stdout.trim()
-  let parsed = { expected: [], poisoned: [] }
-  if (raw) {
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      throw new ToolError(`WebView2 进程查询输出不是合法 JSON：${raw}`)
-    }
-  }
-  const expected = normalizeArray(parsed.expected)
-  const poisoned = normalizeArray(parsed.poisoned)
-  if (poisoned.length > 0) {
-    throw new ToolError(
-      `检测到 msedgewebview2.exe 使用了被污染的 WEBVIEW2_USER_DATA_FOLDER 目录（${poisonWebviewDir}）：` +
-      `${JSON.stringify(poisoned)}`
-    )
-  }
-  if (expected.length === 0) {
-    throw new ToolError(`未找到使用预期 WebView2 隔离目录的 msedgewebview2.exe 进程：${expectedWebviewDir}`)
-  }
+  return true
+})()`
+
+const PROBE_DOM_EXPR = `(() => {
+  const titleNode = document.querySelector('#eucliConnectTitle')
+  const releaseNode = document.querySelector('.releaseFacts')
+  const formNode = document.querySelector('.eucliConnectForm')
+  const urlNode = document.querySelector('#eucliBoxUrl')
+  const keyNode = document.querySelector('#eucliBoxKey')
+  const issueNode = document.querySelector('.eucliConnectIssue[role=alert]')
+  const loadingNode = document.querySelector('.eucliConnectLoading')
   return {
-    dataDir,
-    webviewDataDir: expectedWebviewDir,
-    poisonWebviewDir,
-    poisonWebviewDirAbsent: true,
-    webviewProcessCount: expected.length,
-    poisonedWebviewProcessCount: 0,
-    webviewUserDataUnderLease: true,
+    tauriInternals: typeof window.__TAURI_INTERNALS__,
+    title: titleNode ? titleNode.textContent.trim() : '',
+    releaseText: releaseNode ? releaseNode.textContent.trim() : '',
+    formPresent: Boolean(formNode),
+    urlPresent: Boolean(urlNode),
+    keyPresent: Boolean(keyNode),
+    urlDisabled: urlNode ? urlNode.disabled : null,
+    keyDisabled: keyNode ? keyNode.disabled : null,
+    loading: Boolean(loadingNode),
+    issue: issueNode ? issueNode.textContent.trim() : '',
+    href: String(location.href),
   }
+})()`
+
+function isRuntimeReady(probe, expectedVersion) {
+  return Boolean(
+    probe &&
+    probe.tauriInternals === 'object' &&
+    String(probe.title || '').includes('连接 eucli-box') &&
+    String(probe.releaseText || '').includes(expectedVersion) &&
+    probe.formPresent === true &&
+    probe.urlPresent === true &&
+    probe.keyPresent === true &&
+    probe.urlDisabled === false &&
+    probe.keyDisabled === false &&
+    probe.loading === false,
+  )
 }
 
-// ---------------------------------------------------------------------------
-// 内层：主流程
-// ---------------------------------------------------------------------------
+async function runVerification(options) {
+  if (!IS_WINDOWS) throw new Error('静默隐藏窗口验收只支持 Windows 平台')
+  const sourceAppDir = resolveAppDir(options)
+  process.stdout.write(`[verify-desktop-silent] 应用目录：${sourceAppDir}\n`)
 
-function innerSessionName(leaseId) {
-  const suffix = leaseId || `p${process.pid}`
-  return `eucli-desktop-${suffix}`.replace(/[^A-Za-z0-9_.-]/g, '-')
-}
+  const session = createSession('eucli-studio-desktop-silent', { repoRoot: REPO_ROOT })
+  let connection = null
+  let diagnostics = null
+  let keepOnFailure = false
 
-async function connectDriver(cdpPort, evidenceDir, leaseId) {
-  const sessionName = innerSessionName(leaseId)
-  const playwright = createPlaywrightDriver(cdpPort, evidenceDir, sessionName)
-  let playwrightAttachError = null
-  try {
-    await playwright.attach()
-    await playwright.evaluate(INSTALL_ERROR_LISTENER_FN)
-    return { driver: playwright, fallbackReason: '' }
-  } catch (error) {
-    playwrightAttachError = error
-    await playwright.dispose().catch(() => {})
-  }
+  const instance = `silent-${process.pid}-${Date.now().toString(36)}`
+  const runDir = path.join(session.tempDir, 'app')
+  const targetExe = path.join(runDir, APP_EXE_NAME)
+  const expectedWebviewDir = path.join(session.dataDir, 'webview2')
+  const poisonWebviewDir = path.join(session.tempDir, 'poison-webview2-env')
 
-  log(`playwright-cli 接入真机 WebView2 失败，改用 chrome-devtools：${playwrightAttachError.message}`)
-  // chrome-devtools 的 daemon 会话名只接受十六进制与连字符，按本次租约派生唯一值。
-  const chromeSessionId = crypto
-    .createHash('sha1')
-    .update(`${sessionName}-${Date.now()}-${process.pid}`)
-    .digest('hex')
-    .slice(0, 16)
-  const chromeDevtools = createChromeDevtoolsDriver(cdpPort, evidenceDir, chromeSessionId)
-  try {
-    await chromeDevtools.attach()
-    await chromeDevtools.evaluate(INSTALL_ERROR_LISTENER_FN)
-    return { driver: chromeDevtools, fallbackReason: playwrightAttachError.message }
-  } catch (error) {
-    await chromeDevtools.dispose().catch(() => {})
-    throw new ToolError(
-      `playwright-cli 与 chrome-devtools 均无法接入真机 WebView2。\n` +
-      `playwright-cli：${playwrightAttachError.message}\n` +
-      `chrome-devtools：${error.message}`
-    )
-  }
-}
-
-async function runInner() {
-  const inner = readInnerEnv()
-  fs.mkdirSync(inner.evidenceDir, { recursive: true })
-  const expectedVersion = readExpectedClientVersion(inner.tempDir)
-  const screenshotPath = path.join(inner.evidenceDir, SCREENSHOT_FILE)
   const report = {
     ok: false,
-    tool: 'verify-desktop-silent',
-    leaseId: inner.leaseId,
-    leaseTempDir: inner.tempDir,
-    leaseDataDir: inner.dataDir,
-    evidenceDir: inner.evidenceDir,
-    cdpPort: inner.cdpPort,
-    expectedClientVersion: expectedVersion,
+    sessionId: session.id,
+    instance,
+    cdpPort: null,
+    dataDir: session.dataDir,
+    appDir: runDir,
+    expectedWebviewDir,
+    poisonWebviewDir,
+    expectedClientVersion: '',
+    driver: 'native-cdp',
+    checks: {},
+    details: {},
+    consoleErrors: [],
+    uncaughtErrors: [],
+    screenshot: null,
     startedAt: new Date().toISOString(),
-    checks: [],
+    finishedAt: null,
+    error: null,
   }
 
-  let driver = null
   try {
-    const cdp = await verifyCdpEndpoint(inner.cdpPort)
-    report.cdp = { browser: cdp.browser, webSocketDebuggerUrl: cdp.webSocketDebuggerUrl, pageTarget: cdp.pageTarget, targets: cdp.targets }
-    report.checks.push({ name: 'cdpEndpoint', ok: true, detail: `${cdp.browser} -> ${cdp.pageTarget.url}` })
-    log(`CDP 就绪：Browser=${cdp.browser} 页面=${cdp.pageTarget.url}`)
+    fs.cpSync(sourceAppDir, runDir, { recursive: true })
+    const expectedVersion = readExpectedClientVersion(runDir)
+    report.expectedClientVersion = expectedVersion
 
-    const silentWindow = await verifySilentWindow(inner.tempDir)
-    report.silentWindow = silentWindow
-    report.checks.push({
-      name: 'silentWindow',
-      ok: true,
-      detail: `pid=${silentWindow.pid} mainWindowHandle=${silentWindow.mainWindowHandle} visibleAppWindowCount=${silentWindow.visibleAppWindowCount}`,
-    })
-    log(
-      `静默窗口核验：pid=${silentWindow.pid} MainWindowHandle=${silentWindow.mainWindowHandle} ` +
-      `可见应用窗口=${silentWindow.visibleAppWindowCount} 可枚举顶级窗口=${silentWindow.windows.length}`
+    const cdpPort = session.trackPort(await reserveLoopbackPort())
+    report.cdpPort = cdpPort
+
+    const desktopProc = session.spawn(
+      'desktop-silent',
+      targetExe,
+      [
+        '--instance',
+        instance,
+        '--data-dir',
+        session.dataDir,
+        '--cdp-port',
+        String(cdpPort),
+        '--fw-launched',
+        '--fw-action',
+        'hide',
+      ],
+      {
+        cwd: runDir,
+        env: session.isolatedEnv(
+          {
+            WEBVIEW2_USER_DATA_FOLDER: poisonWebviewDir,
+          },
+          { preserveUserProfile: true },
+        ),
+      },
     )
 
-    const connected = await connectDriver(inner.cdpPort, inner.evidenceDir, inner.leaseId)
-    driver = connected.driver
-    report.driver = driver.name
-    report.driverFallbackReason = connected.fallbackReason
-    report.checks.push({ name: 'driverAttach', ok: true, detail: driver.name })
-    log(`真机驱动接入成功：${driver.name}`)
-
-    const probe = await waitForRuntime(driver, expectedVersion)
-    verifyRuntimeProbe(probe, expectedVersion)
-    report.tauriRuntime = {
-      internalsType: probe.tauriInternals,
-      title: probe.title,
-      releaseText: probe.releaseText,
-      clientVersion: expectedVersion,
-      formReady: true,
-      eucliBoxIssue: probe.issue,
-      href: probe.href,
-    }
-    report.checks.push({
-      name: 'tauriRuntime',
-      ok: true,
-      detail: `__TAURI_INTERNALS__=${probe.tauriInternals} title=${probe.title} version=${expectedVersion}`,
-    })
-    log(`Tauri 运行时断言通过：标题=${probe.title} 版本=${expectedVersion} 页面=${probe.href}`)
-
-    report.isolation = verifyIsolation(inner.dataDir, inner.tempDir)
-    report.checks.push({
-      name: 'isolation',
-      ok: true,
-      detail: `WebView2 进程=${report.isolation.webviewProcessCount} WebView2 目录=${report.isolation.webviewDataDir} 污染目录未创建=true`,
-    })
-    log(
-      `隔离数据目录核验通过：WebView2 进程数=${report.isolation.webviewProcessCount} ` +
-      `目录=${report.isolation.webviewDataDir}（污染目录未创建）`
+    const cdpUrl = `http://127.0.0.1:${cdpPort}`
+    const version = await waitForCondition(
+      'WebView2 CDP /json/version',
+      async () => {
+        if (desktopProc.exited()) {
+          throw new Error(`桌面进程提前退出：\n${desktopProc.stderr() || desktopProc.stdout()}`)
+        }
+        try {
+          return await fetchJson(`${cdpUrl}/json/version`, { timeoutMs: 3_000 })
+        } catch {
+          return null
+        }
+      },
+      { timeoutMs: 60_000, intervalMs: 250 },
     )
+    report.details.cdpVersion = version
+    report.checks.cdpVersion = true
 
-    const consoleErrors = await driver.consoleErrors()
-    const uncaughtErrors = await driver.evaluate(READ_UNCAUGHT_ERRORS_FN)
-    if (!Array.isArray(uncaughtErrors)) {
-      throw new ToolError('未捕获错误监听器状态丢失（页面可能已重载），无法确认控制台无错误。')
+    const pageTarget = await waitForCondition(
+      'WebView2 页面目标',
+      async () => {
+        try {
+          const targets = await listPageTargets(cdpPort, { timeoutMs: 3_000 })
+          return targets.find((target) => isAppPageUrl(target.url)) || null
+        } catch {
+          return null
+        }
+      },
+      { timeoutMs: 60_000, intervalMs: 250 },
+    )
+    report.details.cdpPage = { id: pageTarget.id, url: pageTarget.url, title: pageTarget.title }
+    report.checks.cdpPageTarget = true
+
+    const windowProbe = runWindowProbe(runDir, expectedWebviewDir, poisonWebviewDir)
+    report.details.windowProbe = windowProbe
+    report.checks.appProcessRunning = Number(windowProbe?.processCount ?? 0) > 0
+    report.checks.noVisibleAppWindows = Number(windowProbe?.visibleAppWindowCount ?? -1) === 0
+    report.checks.tauriWindowHidden = Number(windowProbe?.tauriWindowVisibleCount ?? -1) === 0
+    report.checks.mainWindowHandleHidden = checkMainWindowHandles(windowProbe?.mainWindowHandles)
+    report.checks.webviewUserDataIsolated =
+      Number(windowProbe?.leaseUserDataDirProcessCount ?? 0) > 0 &&
+      Number(windowProbe?.poisonUserDataDirProcessCount ?? -1) === 0
+
+    connection = await attachPageTarget(pageTarget)
+    diagnostics = collectDiagnostics(connection)
+    report.checks.cdpAttached = true
+
+    await evaluate(connection, ENSURE_LISTENERS_EXPR)
+    const runtimeProbe = await waitForCondition(
+      '真机 Tauri 运行时与侧车就绪',
+      async () => {
+        const probe = await evaluate(connection, PROBE_DOM_EXPR)
+        return isRuntimeReady(probe, expectedVersion) ? probe : null
+      },
+      { timeoutMs: 60_000, intervalMs: 200 },
+    )
+    report.details.tauriRuntime = runtimeProbe
+    report.checks.tauriRuntime = true
+
+    const pageUncaught = await evaluate(
+      connection,
+      'Array.isArray(window.__eucliVerifyDesktopErrors) ? window.__eucliVerifyDesktopErrors : []',
+    )
+    report.uncaughtErrors = [...(Array.isArray(pageUncaught) ? pageUncaught : []), ...diagnostics.pageErrors]
+    report.checks.noUncaughtErrors = report.uncaughtErrors.length === 0
+
+    report.consoleErrors = diagnostics.consoleErrors.slice()
+    report.checks.noConsoleErrors = report.consoleErrors.length === 0
+
+    const singleInstancePath = path.join(session.dataDir, 'single-instance.json')
+    await waitForCondition(
+      'single-instance.json 收口于隔离数据目录',
+      () => fs.existsSync(singleInstancePath),
+      { timeoutMs: 10_000, intervalMs: 150 },
+    )
+    report.checks.singleInstanceIsolated = isWithin(session.dataDir, singleInstancePath)
+
+    const poisonExists = fs.existsSync(poisonWebviewDir)
+    report.details.webviewIsolation = {
+      expectedWebviewDir,
+      expectedWebviewDirExists: fs.existsSync(expectedWebviewDir),
+      poisonWebviewDir,
+      poisonWebviewDirExists: poisonExists,
+      leaseUserDataDirProcessCount: Number(windowProbe?.leaseUserDataDirProcessCount ?? 0),
+      poisonUserDataDirProcessCount: Number(windowProbe?.poisonUserDataDirProcessCount ?? 0),
     }
-    if (consoleErrors.length > 0 || uncaughtErrors.length > 0) {
-      throw new ToolError(
-        `页面控制台存在错误。\nconsole error：${JSON.stringify(consoleErrors)}\n` +
-        `未捕获错误：${JSON.stringify(uncaughtErrors)}`
-      )
-    }
-    report.console = { driverErrorCount: 0, uncaughtErrors: [] }
-    report.checks.push({ name: 'console', ok: true, detail: '0 errors' })
-    log('控制台检查通过：0 个错误。')
+    report.checks.poisonWebviewEnvIgnored = !poisonExists
 
     try {
-      await driver.screenshot(screenshotPath)
-      const stat = fs.statSync(screenshotPath)
-      if (!stat.isFile() || stat.size <= 1024) {
-        throw new Error(`截图文件过小：${stat.size} 字节`)
+      const bytes = await captureScreenshot(connection, path.join(session.evidenceDir, SCREENSHOT_NAME))
+      report.screenshot = { file: SCREENSHOT_NAME, ok: bytes > 0, bytes }
+    } catch (screenshotError) {
+      report.screenshot = {
+        file: SCREENSHOT_NAME,
+        ok: false,
+        bytes: 0,
+        skippedReason: `隐藏窗口下截图不可用：${String(screenshotError?.message || screenshotError)}`,
       }
-      report.screenshot = { path: screenshotPath, bytes: stat.size }
-      report.checks.push({ name: 'screenshot', ok: true, detail: `${stat.size} bytes` })
-      log(`截图留存：${screenshotPath}（${stat.size} 字节）`)
-    } catch (error) {
-      try {
-        fs.rmSync(screenshotPath, { force: true })
-      } catch {
-        // 截图文件可能从未生成，忽略清理失败。
-      }
-      report.screenshotSkippedReason = `隐藏窗口下截图不可用：${error.message}`
-      report.checks.push({ name: 'screenshot', ok: true, detail: `skipped: ${error.message}` })
-      log(`截图跳过（不掩盖其他检查）：${error.message}`)
     }
+
+    const failedChecks = Object.entries(report.checks).filter(([, value]) => value !== true)
+    if (failedChecks.length > 0) {
+      throw new Error(`验收项未通过：${failedChecks.map(([name]) => name).join('、')}`)
+    }
+
+    diagnostics.dispose()
+    diagnostics = null
+    connection.close()
+    connection = null
+
+    await session.stopAll()
+    await session.assertTrackedPortsClosed()
+
+    await waitForCondition(
+      '静默桌面残留进程清零',
+      () => {
+        const rowsApp = processesMentioning(runDir)
+        const rowsData = processesMentioning(session.dataDir)
+        return rowsApp.length === 0 && rowsData.length === 0
+      },
+      { timeoutMs: 15_000, intervalMs: 250 },
+    )
+
+    session.assertSentinelClean('verify-desktop-silent')
+    session.assertWorkspaceClean('verify-desktop-silent')
 
     report.ok = true
     report.finishedAt = new Date().toISOString()
-    const reportPath = path.join(inner.evidenceDir, REPORT_FILE)
-    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
-    return report
+    session.writeEvidenceJson(REPORT_NAME, report)
+    process.stdout.write(
+      `[verify-desktop-silent] 全部通过：session=${session.id} cdpPort=${cdpPort} version=${expectedVersion} residual=0\n`,
+    )
+    return 0
+  } catch (error) {
+    keepOnFailure = true
+    report.error = String(error?.message || error)
+    report.finishedAt = new Date().toISOString()
+    const reportPath = session.writeEvidenceJson(REPORT_NAME, report)
+    process.stderr.write(`[verify-desktop-silent] 验收失败：${report.error}\n`)
+    process.stderr.write(`[verify-desktop-silent] 留证报告：${reportPath}\n`)
+    return 1
   } finally {
-    if (driver) {
-      try {
-        await driver.dispose()
-      } catch (error) {
-        log(`驱动工具清理失败：${error.message}`)
-      }
-    }
+    diagnostics?.dispose()
+    connection?.close()
+    await session.close({ keepDir: keepOnFailure, verifyPorts: false })
   }
 }
 
-// ---------------------------------------------------------------------------
-// 入口
-// ---------------------------------------------------------------------------
-
-async function main() {
-  const options = parseArgs(process.argv.slice(2))
-  if (options.inner) {
-    const report = await runInner()
-    process.stdout.write(`\n${REPORT_MARKER}${JSON.stringify(report)}\n`)
-    return
+async function main(argv) {
+  const options = parseArgs(argv)
+  if (options.help) {
+    process.stdout.write(HELP_TEXT)
+    return 0
   }
-  await runOuter(options)
+  return await runVerification(options)
 }
 
-main().catch(error => {
-  const exitCode = error instanceof ToolError ? error.exitCode : 1
-  process.stderr.write(`[verify-desktop-silent] 错误：${error && error.message ? error.message : error}\n`)
-  process.exitCode = exitCode
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isDirectRun) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code
+    })
+    .catch((error) => {
+      process.stderr.write(`[verify-desktop-silent] ${String(error?.message || error)}\n`)
+      process.exitCode = 2
+    })
+}
