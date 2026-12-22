@@ -36,14 +36,15 @@ func newDirectServerWithLaneBudget(token string, service *service, hub *eventHub
 	return &directServer{token: token, service: service, hub: hub, laneBudget: laneBudget}
 }
 
-func (s *directServer) listenAndServe(ctx context.Context) error {
+func (s *directServer) listenAndServe(ctx context.Context, port int) error {
 	serverContext, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.service.setShutdown(cancel)
 	defer s.service.setShutdown(nil)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	bindAddr := fmt.Sprintf("127.0.0.1:%d", port)
+	listener, err := net.Listen("tcp", bindAddr)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to bind local websocket %s: %w", bindAddr, err)
 	}
 	server := &http.Server{Handler: s}
 	go func() {

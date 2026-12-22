@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type DepOptimizationConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { devServerPort } from './scripts/lib/launch-config.mjs'
+
+const ROOT_DIR = dirname(fileURLToPath(import.meta.url))
 
 type DepOptimizePlugin = NonNullable<NonNullable<DepOptimizationConfig['esbuildOptions']>['plugins']>[number]
 
@@ -84,6 +87,7 @@ function pureDecodeNamedCharacterReferenceEsbuild(): DepOptimizePlugin {
 }
 
 export default defineConfig({
+  cacheDir: process.env.EUCLI_STUDIO_VITE_CACHE_DIR || join(ROOT_DIR, 'node_modules/.vite'),
   clearScreen: false,
   plugins: [react(), pureDecodeNamedCharacterReference(), studioDevEndpoint()],
   worker: {

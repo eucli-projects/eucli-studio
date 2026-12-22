@@ -82,6 +82,9 @@ fn spawn_backend_child(
     cmd.env("FW_APP_SESSION_TOKEN", session_token);
     cmd.env("FW_APP_DATA_DIR", &data_dir);
     cmd.env("EUCLI_STUDIO_RELEASE_JSON", RELEASE_JSON);
+    if let Some(port) = crate::launch_config::current().backend_port() {
+        cmd.arg("-port").arg(port.to_string());
+    }
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::inherit());
