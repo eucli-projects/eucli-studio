@@ -8,6 +8,7 @@ import { getColorThemeColors, resolveColorThemePreview } from '../../domain/colo
 import { createStudioMuiTheme } from '../colorThemeStyles'
 import { SIDEBAR_TABS_VARIANT_OPTIONS } from '../../domain/sidebarTabs'
 import { SidebarTabsHeader } from './SidebarTabsHeader'
+import { resolveTabSx, resolveThumbSx } from './sidebarTabsSx'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -153,4 +154,29 @@ describe('侧边栏页签栏', () => {
       expect(seen).toEqual(['b'])
     },
   )
+
+  it('全部页签样式均不把主题色令牌误写在 background 简写上，且圆点指示不被裁剪', () => {
+    const paletteTokenRe = /^(primary|secondary|error|warning|info|success|text|background|action|divider)\./
+    const assertNoInvalidBackgroundToken = (obj: unknown, path: string) => {
+      if (!obj || typeof obj !== 'object') return
+      for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+        if (key === 'background' && typeof value === 'string') {
+          expect(paletteTokenRe.test(value), `${path}.${key}=${value}`).toBe(false)
+        }
+        if (value && typeof value === 'object') {
+          assertNoInvalidBackgroundToken(value, `${path}.${key}`)
+        }
+      }
+    }
+
+    for (const option of SIDEBAR_TABS_VARIANT_OPTIONS) {
+      assertNoInvalidBackgroundToken(resolveTabSx(option.value, true), `${option.value}.selected`)
+      assertNoInvalidBackgroundToken(resolveTabSx(option.value, false), `${option.value}.idle`)
+      assertNoInvalidBackgroundToken(resolveThumbSx(option.value), `${option.value}.thumb`)
+    }
+
+    const dotSelected = resolveTabSx('dot', true) as Record<string, any>
+    expect(dotSelected['&::after']?.bgcolor).toBe('primary.main')
+    expect(Number(dotSelected['&::after']?.bottom)).toBeGreaterThanOrEqual(0)
+  })
 })

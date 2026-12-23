@@ -1,35 +1,63 @@
 import { SIDEBAR_TABS_VARIANT_DEFAULT, normalizeSidebarTabsVariant, type SidebarTabsVariant } from './sidebarTabs'
 
-// 侧边栏布局：客户端内部有两个侧边栏身份 A / B。
-// A 是原有的角色 / 工作区侧边栏，B 是预留的另一侧栏；两者各自存侧别与宽度。
-// 唯一不变量：两个侧边栏必须分居窗口两侧，不能同时靠左或同时靠右。
-// 因此「侧别」不按每个栏独立保存的自由值去理解，而是由 applySidebarSide 统一裁决：
-// 指定任一侧的侧别，另一侧必然翻到对侧。
+// 侧边栏布局：客户端保留左、右两个物理侧边栏槽位（left / right）。
+// 每个槽位独立保存宽度与顶部页签样式；各个侧边栏模块（工作桌面、会话收藏夹，及未来可扩展的新模块）
+// 通过 panels 映射自由分配到 left 或 right。某个槽位没有分配任何模块时，界面自动隐藏不占空间。
+//
+// 兼容迁移：
+//   - 新版结构：{ left, right, panels }
+//   - 已发布旧版双栏结构：{ a, b }（按旧配置各自实际所在的左右侧原样继承宽度与页签样式到
+//     left / right，默认 a 靠左、b 靠右；并将工作桌面与会话收藏夹默认分配到 left）
+//   - 更早期扁平结构 / uiMode：宽度与样式带到 left，right 使用默认值。
 
-export type SidebarId = 'a' | 'b'
 export type SidebarSide = 'left' | 'right'
+export type SidebarPanelId = 'desk' | 'favorites'
 
-export type SidebarConfig = {
-  side: SidebarSide
+export type SidebarPanelDefinition = {
+  id: SidebarPanelId
+  label: string
+  defaultSide: SidebarSide
+}
+
+// 侧边栏模块注册表：未来新增侧边栏系统只需在这里登记并挂载对应面板即可，
+// 布局归一化、设置页分配行与两侧槽位渲染会自动跟上。
+export const SIDEBAR_PANEL_DEFINITIONS: readonly SidebarPanelDefinition[] = [
+  { id: 'desk', label: '工作桌面', defaultSide: 'left' },
+  { id: 'favorites', label: '会话收藏夹', defaultSide: 'left' },
+]
+
+export type SidebarSlotConfig = {
   width: number
-  /** 顶部切换栏的样式；两侧各选一份，互不影响。 */
   tabsVariant: SidebarTabsVariant
 }
 
-export type SidebarLayout = Record<SidebarId, SidebarConfig>
+export type SidebarLayout = {
+  left: SidebarSlotConfig
+  right: SidebarSlotConfig
+  panels: Record<SidebarPanelId, SidebarSide>
+}
 
 export const SIDEBAR_LAYOUT_SETTING_KEY = 'sidebarLayout'
-export const SIDEBAR_IDS: readonly SidebarId[] = ['a', 'b']
+export const SIDEBAR_SIDES: readonly SidebarSide[] = ['left', 'right']
 export const SIDEBAR_WIDTH_MIN = 200
 export const SIDEBAR_WIDTH_MAX = 560
 export const SIDEBAR_WIDTH_DEFAULT = 260
 
-export function isSidebarId(raw: unknown): raw is SidebarId {
-  return raw === 'a' || raw === 'b'
+const PANEL_ID_SET = new Set<string>(SIDEBAR_PANEL_DEFINITIONS.map((def) => def.id))
+
+export function isSidebarSide(raw: unknown): raw is SidebarSide {
+  return raw === 'left' || raw === 'right'
 }
 
-export function normalizeSidebarSide(raw: unknown): SidebarSide {
-  return String(raw ?? '').trim() === 'right' ? 'right' : 'left'
+export function isSidebarPanelId(raw: unknown): raw is SidebarPanelId {
+  return typeof raw === 'string' && PANEL_ID_SET.has(raw)
+}
+
+export function normalizeSidebarSide(raw: unknown, fallback: SidebarSide = 'left'): SidebarSide {
+  const value = String(raw ?? '').trim()
+  if (value === 'right') return 'right'
+  if (value === 'left') return 'left'
+  return fallback
 }
 
 export function normalizeSidebarWidth(raw: unknown): number {
@@ -38,39 +66,68 @@ export function normalizeSidebarWidth(raw: unknown): number {
   return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(n)))
 }
 
-export function normalizeSidebarConfig(raw: any, fallbackSide: SidebarSide): SidebarConfig {
+export function defaultSidebarSlotConfig(): SidebarSlotConfig {
+  return {
+    width: SIDEBAR_WIDTH_DEFAULT,
+    tabsVariant: SIDEBAR_TABS_VARIANT_DEFAULT,
+  }
+}
+
+export function normalizeSidebarSlotConfig(raw: any): SidebarSlotConfig {
   const box = raw && typeof raw === 'object' ? raw : {}
   return {
-    side: box.side === undefined ? fallbackSide : normalizeSidebarSide(box.side),
     width: normalizeSidebarWidth(box.width),
     tabsVariant: normalizeSidebarTabsVariant(box.tabsVariant),
   }
 }
 
-export function oppositeSidebarSide(side: SidebarSide): SidebarSide {
-  return side === 'left' ? 'right' : 'left'
+export function defaultSidebarPanels(): Record<SidebarPanelId, SidebarSide> {
+  const out = {} as Record<SidebarPanelId, SidebarSide>
+  for (const def of SIDEBAR_PANEL_DEFINITIONS) out[def.id] = def.defaultSide
+  return out
 }
 
-// 扁平形态（历史单侧栏配置）只描述一个侧别与宽度，作为 A 的初值；B 落到对侧。
-function normalizeFromFlat(box: any): SidebarLayout {
-  const a = normalizeSidebarConfig(box, 'left')
-  return {
-    a,
-    b: { side: oppositeSidebarSide(a.side), width: SIDEBAR_WIDTH_DEFAULT, tabsVariant: SIDEBAR_TABS_VARIANT_DEFAULT },
+function normalizeSidebarPanels(raw: any): Record<SidebarPanelId, SidebarSide> {
+  const box = raw && typeof raw === 'object' ? raw : {}
+  const out = {} as Record<SidebarPanelId, SidebarSide>
+  for (const def of SIDEBAR_PANEL_DEFINITIONS) {
+    out[def.id] = normalizeSidebarSide(box[def.id], def.defaultSide)
   }
+  return out
 }
 
-// 双栏形态：A 决定基准侧别，B 缺失时落到对侧；B 显式给出的侧别若与 A 相同，判定为 A 的对侧。
+// 兼容读取：优先识别新版 { left, right, panels }；
+// 其次迁移已发布旧版双栏 { a, b }（按旧配置各自实际所在的左右侧继承宽度与页签样式）；
+// 其余扁平历史配置继承到 left。
 export function normalizeSidebarLayout(raw: any): SidebarLayout {
   const box = raw && typeof raw === 'object' ? raw : {}
-  const hasIdSections = 'a' in box || 'b' in box
-  if (!hasIdSections) return normalizeFromFlat(box)
+  const hasSlotSections = 'left' in box || 'right' in box || 'panels' in box
+  if (hasSlotSections) {
+    return {
+      left: normalizeSidebarSlotConfig(box.left),
+      right: normalizeSidebarSlotConfig(box.right),
+      panels: normalizeSidebarPanels(box.panels),
+    }
+  }
 
-  const a = normalizeSidebarConfig(box.a, 'left')
-  const b = normalizeSidebarConfig(box.b, oppositeSidebarSide(a.side))
+  const hasLegacyDualSections = 'a' in box || 'b' in box
+  if (hasLegacyDualSections) {
+    const aSide = box.a && typeof box.a === 'object' ? String(box.a.side ?? '').trim() : ''
+    const bSide = box.b && typeof box.b === 'object' ? String(box.b.side ?? '').trim() : ''
+    const swapped = aSide === 'right' || (aSide !== 'left' && bSide === 'left')
+    const leftSource = swapped ? box.b : box.a
+    const rightSource = swapped ? box.a : box.b
+    return {
+      left: normalizeSidebarSlotConfig(leftSource),
+      right: normalizeSidebarSlotConfig(rightSource),
+      panels: defaultSidebarPanels(),
+    }
+  }
+
   return {
-    a,
-    b: { side: b.side === a.side ? oppositeSidebarSide(a.side) : b.side, width: b.width, tabsVariant: b.tabsVariant },
+    left: normalizeSidebarSlotConfig(box),
+    right: defaultSidebarSlotConfig(),
+    panels: defaultSidebarPanels(),
   }
 }
 
@@ -79,40 +136,62 @@ export function resolveSidebarLayout(settings: any): SidebarLayout {
   return normalizeSidebarLayout(box[SIDEBAR_LAYOUT_SETTING_KEY])
 }
 
-// 侧别裁决：把某一栏放到指定侧，另一栏自动翻到对侧，保证互斥不变量永远成立。
-export function applySidebarSide(layout: SidebarLayout, id: SidebarId, side: SidebarSide): SidebarLayout {
+// 查询某一侧当前分配到的全部模块（按注册表顺序稳定输出）。
+export function panelsOnSidebarSide(layout: SidebarLayout, side: SidebarSide): SidebarPanelId[] {
   const target = normalizeSidebarSide(side)
-  const otherId: SidebarId = id === 'a' ? 'b' : 'a'
-  return {
-    ...layout,
-    [id]: { ...layout[id], side: target },
-    [otherId]: { ...layout[otherId], side: oppositeSidebarSide(target) },
-  } as SidebarLayout
+  return SIDEBAR_PANEL_DEFINITIONS.filter((def) => layout.panels[def.id] === target).map((def) => def.id)
 }
 
-// 宽度只作用于目标栏，互不影响。
-export function applySidebarWidth(layout: SidebarLayout, id: SidebarId, width: number): SidebarLayout {
-  return { ...layout, [id]: { ...layout[id], width: normalizeSidebarWidth(width) } } as SidebarLayout
-}
-
-// 顶部切换栏样式：同样只作用于目标栏，两侧可以各选一种。
-export function applySidebarTabsVariant(layout: SidebarLayout, id: SidebarId, variant: unknown): SidebarLayout {
+// 把某个侧边栏模块分配到左或右侧槽位；模块之间互不约束，可同侧也可分居两侧。
+export function applySidebarPanelSide(
+  layout: SidebarLayout,
+  panelId: unknown,
+  side: SidebarSide,
+): SidebarLayout {
+  if (!isSidebarPanelId(panelId)) return layout
+  const target = normalizeSidebarSide(side)
+  if (layout.panels[panelId] === target) return layout
   return {
     ...layout,
-    [id]: { ...layout[id], tabsVariant: normalizeSidebarTabsVariant(variant) },
-  } as SidebarLayout
+    panels: {
+      ...layout.panels,
+      [panelId]: target,
+    },
+  }
+}
+
+// 宽度只作用于目标槽位，左右两侧互不影响。
+export function applySidebarWidth(layout: SidebarLayout, side: SidebarSide, width: number): SidebarLayout {
+  const target = normalizeSidebarSide(side)
+  return {
+    ...layout,
+    [target]: { ...layout[target], width: normalizeSidebarWidth(width) },
+  }
+}
+
+// 顶部切换栏样式：左右两侧各存一份，互不影响。
+export function applySidebarTabsVariant(
+  layout: SidebarLayout,
+  side: SidebarSide,
+  variant: unknown,
+): SidebarLayout {
+  const target = normalizeSidebarSide(side)
+  return {
+    ...layout,
+    [target]: { ...layout[target], tabsVariant: normalizeSidebarTabsVariant(variant) },
+  }
 }
 
 function legacyConfigToLayout(config: any) {
   if (!config || typeof config !== 'object') return null
   return {
-    side: config.side ?? config.sidebarSide,
     width: config.width ?? config.sidebarWidth,
+    tabsVariant: config.tabsVariant,
   }
 }
 
-// 启动归一化时调用：新配置优先；旧 uiMode 取角色模式那一份作为迁移来源，
-// 写入新键后删除旧键，之后所有读写只认新键。
+// 启动归一化时调用：自动把旧版双栏（{ a, b }）或更早的 uiMode 平滑迁移到新版槽位结构，
+// 写入新键后清除旧键，之后所有读写只认新结构。
 export function migrateSidebarLayout(settings: any): SidebarLayout {
   const box = settings && typeof settings === 'object' ? settings : {}
   const legacy = box.uiMode && typeof box.uiMode === 'object' ? box.uiMode : null

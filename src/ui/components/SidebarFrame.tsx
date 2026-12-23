@@ -2,12 +2,12 @@ import * as React from 'react'
 import { Box } from '@mui/material'
 import { colorMixVar } from '../colorThemeStyles'
 import { TOPBAR_H } from '../appConstants'
-import type { SidebarId, SidebarSide } from '../../domain/sidebarLayout'
+import type { SidebarSide } from '../../domain/sidebarLayout'
 
-// 侧边栏外壳：A / B 两个身份共用同一套位置、宽度、背景与拖拽把手。
+// 侧边栏外壳：左 / 右两个槽位共用同一套位置、宽度、背景与拖拽把手。
 // 这里只管「怎么摆」，内容通过 header 与 children 注入，不再各自维护一套外壳。
 export type SidebarFrameProps = {
-  sidebarId: SidebarId
+  sidebarId: SidebarSide
   ariaLabel: string
   side: SidebarSide
   width: number

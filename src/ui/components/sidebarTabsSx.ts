@@ -133,7 +133,7 @@ export function resolveTabSx(variant: SidebarTabsVariant, selected: boolean): Sx
         bgcolor: selected ? colorMixVar('--studio-primary', 7) : 'transparent',
         '&:hover': { bgcolor: primaryHover },
         '&::before': selected
-          ? { content: '""', position: 'absolute', left: 0, top: 5, bottom: 5, width: 3, borderRadius: 3, background: 'primary.main' }
+          ? { content: '""', position: 'absolute', left: 0, top: 5, bottom: 5, width: 3, borderRadius: 3, bgcolor: 'primary.main' }
           : undefined,
       }
 
@@ -145,11 +145,11 @@ export function resolveTabSx(variant: SidebarTabsVariant, selected: boolean): Sx
           content: '""',
           position: 'absolute',
           left: '50%',
-          bottom: -1,
+          bottom: 1,
           width: 4,
           height: 4,
           borderRadius: '50%',
-          background: 'primary.main',
+          bgcolor: 'primary.main',
           transform: selected ? 'translateX(-50%) scale(1)' : 'translateX(-50%) scale(0)',
           transition: 'transform .22s cubic-bezier(.34,1.56,.64,1)',
         },
@@ -178,7 +178,7 @@ export function resolveTabSx(variant: SidebarTabsVariant, selected: boolean): Sx
           position: 'absolute',
           inset: '0 auto 0 0',
           width: selected ? '100%' : 0,
-          background: 'primary.main',
+          bgcolor: 'primary.main',
           transition: 'width .28s cubic-bezier(.4,0,.2,1)',
           zIndex: -1,
         },
@@ -222,7 +222,7 @@ export function resolveThumbSx(variant: SidebarTabsVariant): SxProps<Theme> {
       left: 0,
       width: 0,
       borderRadius: '8px',
-      background: 'primary.main',
+      bgcolor: 'primary.main',
       boxShadow: `0 3px 8px ${colorMixVar('--studio-primary', 32)}`,
       transition: 'transform .3s cubic-bezier(.4,0,.2,1), width .3s cubic-bezier(.4,0,.2,1)',
       pointerEvents: 'none',
@@ -235,7 +235,7 @@ export function resolveThumbSx(variant: SidebarTabsVariant): SxProps<Theme> {
     height: 2,
     width: 0,
     borderRadius: 2,
-    background: 'primary.main',
+    bgcolor: 'primary.main',
     transition: 'transform .3s cubic-bezier(.4,0,.2,1), width .3s cubic-bezier(.4,0,.2,1)',
     pointerEvents: 'none',
   }
