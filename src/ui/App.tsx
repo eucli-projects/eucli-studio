@@ -34,12 +34,11 @@ import { useChatMessageView } from './hooks/useChatMessageView'
 import { useSessionKeepAlive } from './hooks/useSessionKeepAlive'
 import { useSidebarResize } from './hooks/useSidebarResize'
 import { clampNum } from './utils/numbers'
-import { GROUP_ENTRY_VISIBLE, TOPBAR_H } from './appConstants'
+import { TOPBAR_H } from './appConstants'
 import { messageRefreshScope, refreshScopes } from '../domain/uiRefreshScope'
 import { APP_ROOT_REFRESH_SCOPES } from '../domain/appRefreshScopes'
 import { ProvidersDialog } from './dialogs/ProvidersDialog'
 import { RoleDialog } from './dialogs/RoleDialog'
-import { GroupDialog } from './dialogs/GroupDialog'
 import { WorkspaceDialog } from './dialogs/WorkspaceDialog'
 import { ConfirmDialog } from './dialogs/ConfirmDialog'
 import { ToolWorkDirectoryPromptDialog } from './dialogs/ToolWorkDirectoryPromptDialog'
@@ -178,7 +177,7 @@ type ChatWorkspaceShellProps = {
 // 冷壳层根：只订阅低频全局事实（appData / settings / 壳层实体域），
 // 绝不订阅 session / chatList / runCards / navigation 等高频流式与导航地址。
 // AI 思考、流式输出、工具调用、内核落盘同步与切会话期间，本组件与 ShellFrame、
-// 预挂载设置页及 8 个应用级常驻弹窗均保持严格零唤醒。
+// 预挂载设置页及 7 个应用级常驻弹窗均保持严格零唤醒。
 export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap; perfLog?: PerfLogService; dataDirectory?: AiChatDataDirectory; eucliBoxConnection?: AiChatEucliBoxConnection; windowControls?: AiChatWindowControls; releaseViews: ReleaseCandidatesViews; onReleaseRefresh: (kind?: string) => Promise<void> | void }) {
   useRenderProbe('appRoot')
   const { controller, bootstrap, perfLog, dataDirectory, eucliBoxConnection, windowControls, releaseViews, onReleaseRefresh } = props
@@ -203,7 +202,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const colorThemeColors = React.useMemo(() => getColorThemeColors(colorThemePreset), [colorThemePreset])
   const theme = React.useMemo(() => createStudioMuiTheme(colorThemePreset.mode, colorThemeColors), [colorThemePreset.mode, colorThemeColors])
   const roles = Array.isArray(data?.roles) ? data.roles : []
-  const groups = Array.isArray((data as any)?.groups) ? ((data as any).groups as any[]) : []
   const workspaces = Array.isArray((data as any)?.workspaces) ? ((data as any).workspaces as any[]) : []
   const providers = Array.isArray(data?.settings?.providers) ? data.settings.providers : []
   const modelGroups = Array.isArray((s as any)?.modelGroups?.items) ? (s as any).modelGroups.items : []
@@ -262,7 +260,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   )
 
   // 设置页内容只依赖稳定入口：数据由各设置面板宿主按自己的刷新地址自订阅。
-  // 这里刻意不登记 roles / providers / groups 等实体，避免新增域时漏刷。
+  // 这里刻意不登记 roles / providers / workspaces 等实体，避免新增域时漏刷。
   const settingsContent = React.useMemo(() => (
     <PluginSettingsPage
       controller={controller}
@@ -330,10 +328,9 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
 
       <ProvidersDialog open={s.modal === 'providers'} controller={controller} providers={providers} draft={s.draft} models={s.models} loading={!!s.loading} providerCapabilities={s.providerCapabilities?.value} />
       <RoleDialog open={s.modal === 'role'} controller={controller} providers={providers} modelGroups={modelGroups} draft={s.draft} models={s.models} tools={(s as any).tools} hookPrompts={hookPrompts} placeholders={placeholders} systemPlugins={systemPlugins} />
-      <GroupDialog open={s.modal === 'group'} controller={controller} roles={roles} draft={s.draft} />
       <WorkspaceDialog open={s.modal === 'workspace'} controller={controller} draft={s.draft} roles={roles} />
       <ToolWorkDirectoryPromptDialog controller={controller} state={(s as any).toolWorkDirectory} />
-      <ConfirmDialog open={s.modal === 'confirm'} controller={controller} draft={s.draft} roles={roles} groups={groups} providers={providers} workspaces={workspaces} />
+      <ConfirmDialog open={s.modal === 'confirm'} controller={controller} draft={s.draft} roles={roles} providers={providers} workspaces={workspaces} />
       <MermaidDialog open={s.modal === 'mermaid'} controller={controller} mermaid={s.mermaid} />
       <ImageDialog open={s.modal === 'image'} controller={controller} viewer={s.imageViewer} />
     </ShellFrame>
@@ -366,7 +363,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards())
 
   const roles = Array.isArray(data?.roles) ? data.roles : []
-  const groups = Array.isArray((data as any)?.groups) ? ((data as any).groups as any[]) : []
   const workspaces = Array.isArray((data as any)?.workspaces) ? ((data as any).workspaces as any[]) : []
   const providers = Array.isArray(data?.settings?.providers) ? data.settings.providers : []
   const modelGroups = Array.isArray((s as any)?.modelGroups?.items) ? (s as any).modelGroups.items : []
@@ -407,17 +403,15 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const stickerMap = data?.settings?.stickers?.map
 
   const activeTargetKind0 = String((s.draft as any)?.activeTargetKind || (data?.ui as any)?.activeTargetKind || 'role').trim()
-  const activeTargetKind: 'role' | 'group' | 'workspace' = activeTargetKind0 === 'group' ? 'group' : activeTargetKind0 === 'workspace' ? 'workspace' : 'role'
-  const activeGroupId = String((s.draft as any)?.activeGroupId || (data?.ui as any)?.activeGroupId || '')
+  const activeTargetKind: 'role' | 'workspace' = activeTargetKind0 === 'workspace' ? 'workspace' : 'role'
   const activeWorkspaceId = String((s.draft as any)?.activeWorkspaceId || (data?.ui as any)?.activeWorkspaceId || '')
   const activeRole = controller.activeRole()
-  const activeGroup = activeTargetKind === 'group' ? (groups.find((g: any) => String(g?.id || '') === activeGroupId) || null) : null
   const activeWorkspace = React.useMemo(
     () => workspaces.find((workspace: any) => String(workspace?.id || '') === activeWorkspaceId) || null,
     [workspaces, activeWorkspaceId],
   )
   const activeWorkspaceRoles = React.useMemo(() => workspaceRolesInScope(activeWorkspace, roles), [activeWorkspace, roles])
-  const activeChatTargetId = activeChatTargetKey(activeTargetKind, { groupId: activeGroupId, workspaceId: activeWorkspaceId, roleId: (activeRole as any)?.id })
+  const activeChatTargetId = activeChatTargetKey(activeTargetKind, { workspaceId: activeWorkspaceId, roleId: (activeRole as any)?.id })
   // 当前 target 的会话列表元数据（标题 / 排序 / 运行指示）：
   // 顶栏相邻会话与侧栏都由它驱动，标题生成后必须在这里失效。
   const activeChatListScope = React.useMemo(
@@ -426,11 +420,9 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   )
   const activeChatListVersion = useScopedUiVersion(controller, activeChatListScope, !!activeChatListScope)
   const activeChatSelectionBox = activeChatTargetId
-    ? activeTargetKind === 'group'
-      ? (data as any)?.chatsByGroup?.[activeChatTargetId]
-      : activeTargetKind === 'workspace'
-        ? (data as any)?.chatsByWorkspace?.[activeChatTargetId]
-        : data?.chatsByRole?.[activeChatTargetId]
+    ? activeTargetKind === 'workspace'
+      ? (data as any)?.chatsByWorkspace?.[activeChatTargetId]
+      : data?.chatsByRole?.[activeChatTargetId]
     : null
   const activeChat = controller.activeChat()
   // 目标解析只有一个来源：domain/sessionSwitchTarget。
@@ -598,7 +590,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     controller,
     data,
     roles,
-    groups,
     workspaces,
     clearChatSessionRunNotice,
     requestSwitch: chatSwitch.requestSwitch,
@@ -648,7 +639,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     setPage,
     setSettingsTab,
     activeTargetKind,
-    activeGroup,
     activeWorkspace,
     activeRole,
     activeChatTargetId,
@@ -666,7 +656,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     setFavoriteSearchText,
   })
   const composerInputRef = React.useRef<HTMLTextAreaElement | HTMLInputElement | null>(null)
-  const roleSessionControlsEnabled = activeTargetKind !== 'group' && !!activeRole
+  const roleSessionControlsEnabled = !!activeRole
 
   // 界面布局：聊天页有两个侧边栏身份 A / B，各自一份宽度，侧别由布局不变量保证互斥。
   // 设置页仍用顶栏返回条。
@@ -920,16 +910,14 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeChatRunCards,
     followRunId,
     activeChat,
-    activeTargetKind,
   })
   // 会话页面是否可装：只由「目标实体与数据」决定。
   // 切换中（switching）不是阻塞项——旧页会继续垫底，新页在下面完成绘制。
   const sessionPageBlocked =
     !!s.loading ||
-    (activeTargetKind === 'group' && !activeGroup) ||
     (activeTargetKind === 'workspace' && !activeWorkspace) ||
     (activeTargetKind === 'workspace' && !activeWorkspaceRoles.length) ||
-    (activeTargetKind !== 'group' && !activeRole)
+    !activeRole
   // 页面 key 的唯一来源是「已加载正文所属会话」（chatSwitch.renderChatId），
   // 不再自己判一次 renderChat.messages：那是对同一事实的第三次判断。
   // 消息数组的归一化由 useChatMessageView / normalizeStoredChat 负责。
@@ -1003,10 +991,9 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const effectiveModelId = hasChatOverride ? overrideModelId : roleModelId
   const effectiveModelRef = hasChatOverride ? chatOverrideRef : roleModelRef
   const reasoningProfile = React.useMemo(() => {
-    if (activeTargetKind === 'group') return { supportsReasoning: false, defaultReasoningEffort: '' as const }
     return modelReasoningProfileFromModelRef(effectiveModelRef, providers, modelGroups)
     // providers / modelGroups 会就地更新，实体域版本负责失效。
-  }, [domainVersion, activeTargetKind, effectiveModelRef, providers, modelGroups])
+  }, [domainVersion, effectiveModelRef, providers, modelGroups])
   const activeChatReasoningEffort = chatReasoningEffort(activeChat)
   const activeEffectiveReasoningEffort = effectiveReasoningEffort(activeChat, reasoningProfile)
   const activeReasoningLabel = reasoningEffortLabel(activeEffectiveReasoningEffort, s.providerCapabilities?.value?.reasoningEfforts || [])
@@ -1053,7 +1040,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     effectiveModelRef,
     reasoningProfile,
     activeTargetKind,
-    activeGroupId,
     activeWorkspaceId,
     activeChatId: String(activeChatId || ''),
     activeAsyncToolTasks,
@@ -1083,7 +1069,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     const next = resolveActiveChatNav({
       loading: !!s.loading,
       kind: activeTargetKind,
-      groupId: activeGroupId,
       workspaceId: activeWorkspaceId,
       roleId: activeRoleId,
       data,
@@ -1097,7 +1082,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     }
     prevChatNavRef.current = next
     return next
-  }, [appDataVersion, navigationVersion, activeChatListVersion, activeSessionVersion, s, data, activeTargetKind, activeGroupId, activeWorkspaceId, activeRoleId, activeChat])
+  }, [appDataVersion, navigationVersion, activeChatListVersion, activeSessionVersion, s, data, activeTargetKind, activeWorkspaceId, activeRoleId, activeChat])
 
   React.useLayoutEffect(() => {
     // 只有聊天页有输入区；离开聊天页时清掉偏移，让通知回到默认位置。
@@ -1332,7 +1317,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   // 顶栏按钮配置：侧边栏负责角色 / 工作区导航，顶栏只保留会话操作与全局入口。
   const canCreateChat = activeTargetKind === 'workspace' ? !!(activeWorkspace && activeRole) : !!activeRole
   const runningSessions = React.useMemo(
-    () => collectRunningSessions({ state: s, data, includeGroups: GROUP_ENTRY_VISIBLE }),
+    () => collectRunningSessions({ state: s, data }),
     // 运行卡与会话标题都在 state/data 内就地更新；
     // appData 兜底整包数据，runCardsVersion 保证只发 runCards 时列表也不陈旧，
     // activeChatListVersion 让当前 target 的标题 / 排序变化穿透这份派生。
@@ -1551,8 +1536,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     const targetKey =
       entry.targetKind === 'workspace' ? workspaceRoleTargetId(entry.targetId, entry.roleId) : entry.targetId
     clearChatSessionRunNotice(entry.targetKind, targetKey, entry.chatId)
-    if (entry.targetKind === 'group') controller.actions.setActiveGroup?.(entry.targetId)
-    else if (entry.targetKind === 'workspace') {
+    if (entry.targetKind === 'workspace') {
       controller.actions.setActiveWorkspace?.(entry.targetId)
       controller.actions.setWorkspaceRole?.(entry.roleId)
     } else controller.actions.setActiveRole?.(entry.targetId)
@@ -1778,11 +1762,9 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeChatTargetId: String(activeChatTargetId || ''),
     activeChatId: String(activeChatId || ''),
     activeRole,
-    activeGroup,
     roles,
     workspaces,
     activeStopRunId,
-    formatModelRefText,
     openImagePicker,
     hookPrompts,
     activeHookPromptMode: activeHookPromptMode as any,
@@ -1839,11 +1821,9 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeChatTargetId,
     activeChatId,
     activeRole,
-    activeGroup,
     roles,
     workspaces,
     activeStopRunId,
-    formatModelRefText,
     openImagePicker,
     hookPrompts,
     activeHookPromptMode,
@@ -2030,10 +2010,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
           <Typography variant="body2" color="text.secondary">
             加载中…
           </Typography>
-        ) : activeTargetKind === 'group' && !activeGroup ? (
-          <Typography variant="body2" color="text.secondary">
-            请选择群组
-          </Typography>
         ) : activeTargetKind === 'workspace' && !activeWorkspace ? (
           <Typography variant="body2" color="text.secondary">
             请选择工作区
@@ -2047,11 +2023,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
               去注册角色
             </Button>
           </Box>
-        ) : activeTargetKind === 'workspace' && !activeRole ? (
-          <Typography variant="body2" color="text.secondary">
-            请选择角色
-          </Typography>
-        ) : activeTargetKind !== 'group' && !activeRole ? (
+        ) : !activeRole ? (
           <Typography variant="body2" color="text.secondary">
             请选择角色
           </Typography>
@@ -2098,7 +2070,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     sessionVisibleKey,
     s.loading,
     activeTargetKind,
-    activeGroup,
     activeWorkspace,
     activeWorkspaceRoles,
     activeRole,

@@ -20,8 +20,6 @@ function metaDoc(roleFolder: string, providerFolder: string) {
     settings: {},
     roleOrder: ['role-existing'],
     roleFolders: { 'role-existing': roleFolder },
-    groupOrder: [],
-    groupFolders: {},
     providerOrder: ['provider-existing'],
     providerFolders: { 'provider-existing': providerFolder },
     modelGroupOrder: [],
@@ -170,7 +168,6 @@ describe('splitStorage 实例隔离', () => {
         data,
         draft: {
           activeRoleId: String(data.ui.activeRoleId || ''),
-          activeGroupId: String((data.ui as any).activeGroupId || ''),
           activeWorkspaceId: String((data.ui as any).activeWorkspaceId || ''),
           activeTargetKind: String((data.ui as any).activeTargetKind || 'role'),
         },
@@ -180,7 +177,7 @@ describe('splitStorage 实例隔离', () => {
       return { store, writes }
     }
 
-    const uiBase = { activeRoleId: '', activeGroupId: '', activeWorkspaceId: '', activeTargetKind: 'role' }
+    const uiBase = { activeRoleId: '', activeWorkspaceId: '', activeTargetKind: 'role' }
     const a = await makeOffline({ ui: { ...uiBase, sidebarWidth: 321 }, settings: { chatFontSize: 19 } })
     const b = await makeOffline({ ui: { ...uiBase, sidebarWidth: 654 }, settings: { chatFontSize: 21 } })
 

@@ -147,7 +147,7 @@ export function workspaceSessionSummaryToMeta(raw: unknown) {
     runStatusChangedAt: updatedAt,
     // 摘要没有消息级事件，锚点只能取最后落盘的活动时间：它是静止快照。
     listAnchorAt: updatedAt,
-    // 工作区会话摘要与角色 / 群聊同一份索引口径：上下文真值原样带上，缺了就是 0。
+    // 工作区会话摘要与角色同一份索引口径：上下文真值原样带上，缺了就是 0。
     contextTokens: normalizeMessageContextTokens(summary.contextTokens),
   }
 }

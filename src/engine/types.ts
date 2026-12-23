@@ -1,4 +1,4 @@
-export type AiChatTargetKind = 'role' | 'group' | 'workspace'
+export type AiChatTargetKind = 'role' | 'workspace'
 
 export type AiChatRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 
@@ -48,7 +48,6 @@ export type AiChatRuntimeStore = {
 export type AiChatRunTarget = {
   kind: AiChatTargetKind
   roleId?: string
-  groupId?: string
   workspaceId?: string
   chatId: string
   branchId: string

@@ -8,19 +8,18 @@ export type ChatNavigationState = {
   lockedReason: string
 }
 
-export type ChatNavigationTargetKind = 'role' | 'group' | 'workspace'
+export type ChatNavigationTargetKind = 'role' | 'workspace'
 
 function normalizeId(value: unknown) {
   return String(value || '').trim()
 }
 
 // 活动会话箱的规范键：工作区会话按「工作区::角色」复合键存放，直接拿工作区 id 查会取空，
-// 历史切换按钮就会恒灰。角色与群组没有复合键，各自用自己的 id。
+// 历史切换按钮就会恒灰。角色没有复合键，直接用自己的 id。
 export function activeChatTargetKey(
   kind: ChatNavigationTargetKind,
-  ids: { groupId?: unknown; workspaceId?: unknown; roleId?: unknown },
+  ids: { workspaceId?: unknown; roleId?: unknown },
 ): string {
-  if (kind === 'group') return normalizeId(ids.groupId)
   if (kind === 'workspace') return workspaceRoleTargetId(ids.workspaceId, ids.roleId)
   return normalizeId(ids.roleId)
 }
@@ -48,7 +47,6 @@ export function chatNavigationFromOrderedChats(input: { orderedChats: any[]; act
 export function resolveActiveChatNav(input: {
   loading: boolean
   kind: ChatNavigationTargetKind
-  groupId?: unknown
   workspaceId?: unknown
   roleId?: unknown
   data: any
@@ -58,13 +56,10 @@ export function resolveActiveChatNav(input: {
   if (input.loading) return { olderId: '', newerId: '', lockedReason: '正在加载中' }
 
   const kind = input.kind
-  const groupId = normalizeId(input.groupId)
   const workspaceId = normalizeId(input.workspaceId)
   const roleId = normalizeId(input.roleId)
   let lockedReason = ''
-  if (kind === 'group') {
-    if (!groupId) lockedReason = '请先选择群组'
-  } else if (kind === 'workspace') {
+  if (kind === 'workspace') {
     if (!workspaceId) lockedReason = '请先选择工作区'
   } else if (!roleId) {
     lockedReason = '请先选择角色'
@@ -72,12 +67,10 @@ export function resolveActiveChatNav(input: {
   if (lockedReason) return { olderId: '', newerId: '', lockedReason }
   if (!input.data) return { olderId: '', newerId: '', lockedReason: '数据未就绪' }
 
-  const targetId = activeChatTargetKey(kind, { groupId, workspaceId, roleId })
-  const box = kind === 'group'
-    ? input.data?.chatsByGroup?.[targetId]
-    : kind === 'workspace'
-      ? input.data?.chatsByWorkspace?.[targetId]
-      : input.data?.chatsByRole?.[targetId]
+  const targetId = activeChatTargetKey(kind, { workspaceId, roleId })
+  const box = kind === 'workspace'
+    ? input.data?.chatsByWorkspace?.[targetId]
+    : input.data?.chatsByRole?.[targetId]
   const chats = sortChatListItemsOfBox(box)
   const pendingChat = pendingChatForTarget(input.state, kind, targetId)
   const currentChatId = String(input.activeChat?.id || box?.activeChatId || String(chats[0]?.id || '') || '')

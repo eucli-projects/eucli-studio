@@ -22,7 +22,6 @@ function createDeps(controller: any, data: any) {
     controller,
     data,
     roles: [],
-    groups: [],
     workspaces: [],
     clearChatSessionRunNotice: () => {},
     requestSwitch: () => {},

@@ -142,7 +142,6 @@ const USE_EFFECT_HISTORY_FILES = [
   'src/ui/components/SidebarBPanel.tsx',
   'src/ui/components/SidebarTabsHeader.tsx',
   'src/ui/components/SortableDnd.tsx',
-  'src/ui/components/avatar/GroupAvatarCropper.tsx',
   'src/ui/components/avatar/RoleAvatarCropper.tsx',
   'src/ui/components/sidebar-b/DeskGroupTagMenus.tsx',
   'src/ui/composer/ComposerTextArea.tsx',

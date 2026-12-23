@@ -20,13 +20,13 @@ describe('chat load failure tracker', () => {
     const { state, tracker } = createHarness()
 
     const first = tracker.track('role', 'role-1', 'chat-a', () => Promise.reject(new Error('A 网络错误')))
-    const second = tracker.track('group', 'group-1', 'chat-b', () => Promise.reject(new Error('B 数据损坏')))
+    const second = tracker.track('workspace', 'ws-1::role-1', 'chat-b', () => Promise.reject(new Error('B 数据损坏')))
     await expect(first).rejects.toThrow('A 网络错误')
     await expect(second).rejects.toThrow('B 数据损坏')
 
     expect(Object.keys(state.chatLoadFailures)).toHaveLength(2)
     expect(selectChatLoadFailure(state.chatLoadFailures, 'role', 'role-1', 'chat-a')?.reason).toBe('A 网络错误')
-    expect(selectChatLoadFailure(state.chatLoadFailures, 'group', 'group-1', 'chat-b')?.reason).toBe('B 数据损坏')
+    expect(selectChatLoadFailure(state.chatLoadFailures, 'workspace', 'ws-1::role-1', 'chat-b')?.reason).toBe('B 数据损坏')
     // 不存在的目标不继承任何别人的失败。
     expect(selectChatLoadFailure(state.chatLoadFailures, 'role', 'role-2', 'chat-c')).toBeNull()
   })
@@ -67,7 +67,7 @@ describe('chat load failure tracker', () => {
   })
 
   it('键完整表达会话身份（kind + targetId + chatId）', () => {
-    expect(chatLoadFailureKey('role', 'role-1', 'chat-a')).not.toBe(chatLoadFailureKey('group', 'role-1', 'chat-a'))
+    expect(chatLoadFailureKey('role', 'role-1', 'chat-a')).not.toBe(chatLoadFailureKey('workspace', 'role-1', 'chat-a'))
     expect(chatLoadFailureKey('role', 'role-1', 'chat-a')).not.toBe(chatLoadFailureKey('role', 'role-2', 'chat-a'))
     expect(chatLoadFailureKey('role', 'role-1', 'chat-a')).not.toBe(chatLoadFailureKey('role', 'role-1', 'chat-b'))
     expect(chatLoadFailureKey('role', ' role-1 ', ' chat-a ')).toBe(chatLoadFailureKey('role', 'role-1', 'chat-a'))

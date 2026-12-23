@@ -20,11 +20,9 @@ describe('设置页刷新机制', () => {
     expect(block).not.toContain('navigationVersion')
     expect(block).not.toContain('s.loading')
     expect(block).not.toContain('roles={roles}')
-    expect(block).not.toContain('groups={groups}')
     expect(block).not.toContain('workspaces={workspaces}')
     expect(block).not.toContain('providers={providers}')
     expect(block).not.toContain('draft={s.draft}')
-    expect(block).not.toContain('activeGroupId={activeGroupId}')
   })
 
   it('设置页内容只保留稳定入口，避免新增数据域漏登记', () => {
@@ -42,7 +40,6 @@ describe('设置页刷新机制', () => {
   })
 
   it('PluginSettingsPage 不再接收按值传入的导航事实', () => {
-    expect(PLUGIN_SETTINGS_PAGE_SOURCE).not.toContain('activeGroupId?: string')
     expect(PLUGIN_SETTINGS_PAGE_SOURCE).not.toContain('activeRoleId: string')
     expect(PLUGIN_SETTINGS_PAGE_SOURCE).not.toContain('activeWorkspaceId: string')
     expect(PLUGIN_SETTINGS_PAGE_SOURCE).not.toContain('activeTargetKind: string')

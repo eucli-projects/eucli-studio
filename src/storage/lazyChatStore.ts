@@ -1,5 +1,5 @@
 import { writeChatListProjection } from '../domain/chatListProjection'
-import { splitChatKey, splitGroupChatKey } from '../domain/storageKeys'
+import { splitChatKey } from '../domain/storageKeys'
 import { buildStateFromMeta } from './buildStateFromMeta'
 import { normalizeStoredChat } from './normalizeStoredChat'
 import type { ChatIndexSnapshot, ProjectionScope, SessionIndexScope } from './splitProjectionCache'
@@ -12,7 +12,7 @@ import {
   writeActiveChatSelection,
 } from '../domain/activeChatSelection'
 
-export type LazyChatKind = 'role' | 'group'
+export type LazyChatKind = 'role'
 
 export type LazyChatStorage = {
   get: (key: string) => Promise<any>
@@ -20,10 +20,10 @@ export type LazyChatStorage = {
   remove?: (key: string) => Promise<void>
 }
 
-function targetBox(data: any, kind: LazyChatKind, targetId: string) {
+function targetBox(data: any, _kind: LazyChatKind, targetId: string) {
   if (!data) return null
-  const root = kind === 'group' ? ((data as any).chatsByGroup ||= {}) : (data.chatsByRole ||= {})
-  const fallbackTitle = kind === 'group' ? '群聊' : '新聊天'
+  const root = (data.chatsByRole ||= {})
+  const fallbackTitle = '新聊天'
   if (!root[targetId] || typeof root[targetId] !== 'object') root[targetId] = { activeChatId: '', chatMetas: [], chats: [] }
   const box = root[targetId]
   writeChatListProjection(box, { kind: 'derive', fallbackTitle })
@@ -42,8 +42,7 @@ export function applyChatIndexSnapshot(
   if (!data) return false
   const targetId = String(scope.targetId || '').trim()
   if (!targetId || !Array.isArray(snapshot?.chatMetas)) return false
-  const rootKey =
-    scope.kind === 'group' ? 'chatsByGroup' : scope.kind === 'workspace' ? 'chatsByWorkspace' : 'chatsByRole'
+  const rootKey = scope.kind === 'workspace' ? 'chatsByWorkspace' : 'chatsByRole'
   const root = ((data as any)[rootKey] ||= {})
   const box =
     root[targetId] && typeof root[targetId] === 'object'
@@ -53,13 +52,13 @@ export function applyChatIndexSnapshot(
   return true
 }
 
-function folderForTarget(meta: any, kind: LazyChatKind, targetId: string): string {
-  const folders = kind === 'group' ? meta?.groupFolders : meta?.roleFolders
+function folderForTarget(meta: any, _kind: LazyChatKind, targetId: string): string {
+  const folders = meta?.roleFolders
   return String(folders?.[targetId] || '').trim()
 }
 
-function chatKeyFor(kind: LazyChatKind, folder: string, chatId: string): string {
-  return kind === 'group' ? splitGroupChatKey(folder, chatId) : splitChatKey(folder, chatId)
+function chatKeyFor(_kind: LazyChatKind, folder: string, chatId: string): string {
+  return splitChatKey(folder, chatId)
 }
 
 function isMissingChatError(error: unknown) {
@@ -75,9 +74,9 @@ function boxHasChatRef(box: any, chatId: string) {
   return chats.some((chat: any) => String(chat?.id || '').trim() === chatId)
 }
 
-function removeMissingChatRef(box: any, chatId: string, kind: LazyChatKind) {
+function removeMissingChatRef(box: any, chatId: string) {
   if (!box || !chatId) return
-  writeChatListProjection(box, { kind: 'remove', chatId, fallbackTitle: kind === 'group' ? '群聊' : '新聊天' })
+  writeChatListProjection(box, { kind: 'remove', chatId, fallbackTitle: '新聊天' })
   if (readActiveChatSelection(box) === chatId) writeActiveChatSelection(box, firstChatIdInBox(box))
 }
 
@@ -145,7 +144,7 @@ export function createLazyChatStore(deps: {
     const run = (async () => {
       const meta = await loadSplitMetaFor(kind, targetId)
       const folder = folderForTarget(meta, kind, targetId)
-      if (!folder) throw new Error(kind === 'group' ? '群组不存在' : '角色不存在')
+      if (!folder) throw new Error('角色不存在')
       let raw: any = null
       try {
         raw = chatBodies
@@ -153,7 +152,7 @@ export function createLazyChatStore(deps: {
           : await storage.get(chatKeyFor(kind, folder, chatId))
       } catch (error) {
         if (isMissingChatError(error)) {
-          removeMissingChatRef(box, chatId, kind)
+          removeMissingChatRef(box, chatId)
           return null
         }
         throw error
@@ -162,12 +161,12 @@ export function createLazyChatStore(deps: {
       if (sessionWrites && !sessionWrites.isCurrent(token)) return null
       const chat = normalizeStoredChat(raw, kind)
       if (!chat) {
-        removeMissingChatRef(box, chatId, kind)
+        removeMissingChatRef(box, chatId)
         return null
       }
 
       if (staleSessionPayload(raw, existing)) return existing
-      const fallbackTitle = kind === 'group' ? '群聊' : '新聊天'
+      const fallbackTitle = '新聊天'
       const written = writeChatListProjection(box, { kind: 'upsert', chat, fallbackTitle })
       return applyLoadedSessionVersion(written?.chat, raw, existing) || null
     })()
@@ -186,7 +185,7 @@ export function createLazyChatStore(deps: {
     if (!targetId || !chatId) return null
     const meta = await loadSplitMetaFor(kind, targetId)
     const folder = folderForTarget(meta, kind, targetId)
-    if (!folder) throw new Error(kind === 'group' ? '群组不存在' : '角色不存在')
+    if (!folder) throw new Error('角色不存在')
     const raw = chatBodies
       ? await chatBodies.load(scopeFor(kind, targetId), chatId)
       : await storage.get(chatKeyFor(kind, folder, chatId))
@@ -207,8 +206,8 @@ export function createLazyChatStore(deps: {
   async function ensureActiveChatLoaded() {
     const state = getState()
     if (!state.data) return null
-    const kind = String(state.draft?.activeTargetKind || state.data?.ui?.activeTargetKind || '') === 'group' ? 'group' : 'role'
-    const targetId = kind === 'group' ? String(state.draft?.activeGroupId || state.data?.ui?.activeGroupId || '') : String(state.draft?.activeRoleId || state.data?.ui?.activeRoleId || '')
+    const kind: LazyChatKind = 'role'
+    const targetId = String(state.draft?.activeRoleId || state.data?.ui?.activeRoleId || '')
     const box = targetBox(state.data, kind, targetId)
     const ids = [String(box?.activeChatId || ''), ...(Array.isArray(box?.chatMetas) ? box.chatMetas.map((m: any) => String(m?.id || '')) : [])]
       .map((id) => id.trim())
@@ -250,7 +249,7 @@ export function createLazyChatStore(deps: {
     const written = writeChatListProjection(box, {
       kind: 'upsert',
       chat,
-      fallbackTitle: kind === 'group' ? '群聊' : '新聊天',
+      fallbackTitle: '新聊天',
     })
     return applyLoadedSessionVersion(written?.chat, chatRaw, existing) || null
   }
@@ -263,7 +262,7 @@ export function createLazyChatStore(deps: {
     if (!targetId || !chatId) return
     const box = targetBox(state.data, kind, targetId)
     if (!box) return
-    writeChatListProjection(box, { kind: 'remove', chatId, fallbackTitle: kind === 'group' ? '群聊' : '新聊天' })
+    writeChatListProjection(box, { kind: 'remove', chatId, fallbackTitle: '新聊天' })
     if (readActiveChatSelection(box) === chatId) writeActiveChatSelection(box, firstChatIdInBox(box))
   }
 

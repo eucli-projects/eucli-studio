@@ -28,10 +28,10 @@ export type PerfLogContext = {
   /** 正在进行的切换（switchSpan）；没有进行中的切换时为 null。 */
   switch: { switchId: string; key: string } | null
   /** 当前目标会话；会话连目标身份都取不到时为 null。 */
-  session: { kind: 'role' | 'group' | 'workspace'; targetId: string; chatId: string; messageCount: number } | null
+  session: { kind: 'role' | 'workspace'; targetId: string; chatId: string; messageCount: number } | null
 }
 
-export type PerfLogSessionKind = 'role' | 'group' | 'workspace'
+export type PerfLogSessionKind = 'role' | 'workspace'
 
 /** id 只认字符串与有限数字：其余形状当作「没有这个字段」，而不是 String() 出一个 [object Object]。 */
 function idOf(value: unknown): string {
@@ -41,7 +41,7 @@ function idOf(value: unknown): string {
 }
 
 function kindOf(value: unknown): PerfLogSessionKind | null {
-  return value === 'role' || value === 'group' || value === 'workspace' ? value : null
+  return value === 'role' || value === 'workspace' ? value : null
 }
 
 /**
@@ -105,7 +105,6 @@ function readSelection(state: any): { kind: PerfLogSessionKind | null; targetId:
   if (!kind) return { kind: null, targetId: '' }
   const roleId = idOf(draft?.activeRoleId) || idOf(ui?.activeRoleId)
   if (kind === 'role') return { kind, targetId: roleId }
-  if (kind === 'group') return { kind, targetId: idOf(draft?.activeGroupId) || idOf(ui?.activeGroupId) }
   // 工作区会话以 workspaceId::roleId 寻址：会话盒就按这个键存放。
   return { kind, targetId: workspaceRoleTargetId(idOf(draft?.activeWorkspaceId) || idOf(ui?.activeWorkspaceId), roleId) }
 }
@@ -116,7 +115,7 @@ function readSession(state: any): PerfLogContext['session'] {
   const { kind, targetId } = readSelection(state)
   if (!kind || !targetId) return null
 
-  const boxes = kind === 'group' ? data.chatsByGroup : kind === 'workspace' ? data.chatsByWorkspace : data.chatsByRole
+  const boxes = kind === 'workspace' ? data.chatsByWorkspace : data.chatsByRole
   const box = boxes?.[targetId]
   if (!box || typeof box !== 'object') return null
 

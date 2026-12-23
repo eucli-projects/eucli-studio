@@ -3,7 +3,6 @@ import {
   Box,
   Chip,
   List,
-  ListItemAvatar,
   ListItemButton,
   ListItemText,
   Stack,
@@ -12,12 +11,9 @@ import {
 } from '@mui/material'
 import { DependablePopover } from '../components/DependableOverlay'
 import { useEvent } from '../hooks/useEvent'
-import { findAtMentionTrigger } from '../utils/mention'
 import { CustomScrollArea } from '../components/CustomScrollArea'
 import { CustomScrollbarThumbs, useCustomScrollbar } from '../scroll/CustomScrollbar'
 import { customScrollbarHiddenSx, customScrollbarRevealSx } from '../scroll/customScrollbars'
-import { EntityAvatar } from '../components/avatar/EntityAvatar'
-import { roleDefaultModelRef } from '../../domain/roleModelCandidates'
 import { clampNum } from '../utils/numbers'
 import { COMPOSER_SLASH_COMMANDS, findSlashCommandTrigger } from './composerSlashCommands'
 
@@ -46,7 +42,7 @@ const FILL_INPUT_SX = {
   },
 }
 
-// 聊天输入框的本体：受控值、框内自滚与自制滑块、斜杠命令与 @ 点名的选择器、
+// 聊天输入框的本体：受控值、框内自滚与自制滑块、斜杠命令选择器、
 // 粘贴与键盘行为都在这里。聊天输入区和提示词库模态窗的右栏共用同一份，
 // 两边的打字、选中、复制粘贴手感才真的一致。
 // 工具条与发送按钮不在这份里：那是聊天输入区自己的编排。
@@ -60,10 +56,6 @@ export function ComposerTextArea(props: {
   onChange: (next: string) => void
   inputRef: React.MutableRefObject<HTMLTextAreaElement | HTMLInputElement | null>
   disabled: boolean
-  activeTargetKind: 'role' | 'group' | 'workspace'
-  activeGroup: any
-  roles: any[]
-  formatModelRefText: (modelRef: any) => string
   minRows: number
   radius: number
   placeholder?: string
@@ -82,10 +74,6 @@ export function ComposerTextArea(props: {
     onChange,
     inputRef,
     disabled,
-    activeTargetKind,
-    activeGroup,
-    roles,
-    formatModelRefText,
     minRows,
     radius,
     placeholder = '输入消息…（Enter 发送 / Shift+Enter 换行；支持粘贴图片）',
@@ -97,7 +85,6 @@ export function ComposerTextArea(props: {
   } = props
   const localInputRef = React.useRef<HTMLTextAreaElement | HTMLInputElement | null>(null)
   const inputBoxRef = React.useRef<HTMLDivElement | null>(null)
-  const [atPicker, setAtPicker] = React.useState<null | { triggerIndex: number; cursorIndex: number; query: string }>(null)
   const [slashPicker, setSlashPicker] = React.useState<null | { query: string; selectedIndex: number }>(null)
 
   // 光标还在框里就插在光标处；光标已经离开，就直接补到末尾——不留记忆位置。
@@ -151,18 +138,15 @@ export function ComposerTextArea(props: {
   )
 
   React.useEffect(() => {
-    setAtPicker(null)
     setSlashPicker(null)
   }, [resetKey])
 
   // 内容被清空（发送后草稿复位，或用户删光）时，选择器不该留在界面上。
   React.useEffect(() => {
     if (String(value || '').trim()) return
-    setAtPicker(null)
     setSlashPicker(null)
   }, [value])
 
-  const closeAtPicker = useEvent(() => setAtPicker(null))
   const closeSlashPicker = useEvent(() => setSlashPicker(null))
 
   const slashCommandOptions = React.useMemo(() => {
@@ -204,48 +188,8 @@ export function ComposerTextArea(props: {
       return false
     }
     setSlashPicker((current) => ({ query: hit.query, selectedIndex: current && current.query === hit.query ? Math.max(0, current.selectedIndex) : 0 }))
-    closeAtPicker()
     return true
   })
-
-  const syncAtPicker = useEvent((text?: string, cursorIndex?: number) => {
-    if (disabled) return closeAtPicker()
-    if (syncSlashPicker(text, cursorIndex)) return closeAtPicker()
-    if (activeTargetKind !== 'group' || !activeGroup) return closeAtPicker()
-
-    const memberIds = (Array.isArray((activeGroup as any)?.memberRoleIds) ? ((activeGroup as any).memberRoleIds as any[]) : [])
-      .map((x) => String(x || '').trim())
-      .filter((x) => !!x)
-    if (!memberIds.length) return closeAtPicker()
-
-    const el = localInputRef.current as any
-    const currentValue = typeof text === 'string' ? text : el && typeof el.value === 'string' ? String(el.value || '') : value
-    const cursor =
-      typeof cursorIndex === 'number'
-        ? cursorIndex
-        : el && typeof el.selectionStart === 'number'
-          ? Number(el.selectionStart || 0)
-          : currentValue.length
-
-    const hit = findAtMentionTrigger(currentValue, cursor)
-    if (!hit) return closeAtPicker()
-    setAtPicker(hit)
-  })
-
-  const atPickerOptions = React.useMemo(() => {
-    if (!atPicker) return []
-    if (activeTargetKind !== 'group' || !activeGroup) return []
-    const memberIds = (Array.isArray((activeGroup as any)?.memberRoleIds) ? ((activeGroup as any).memberRoleIds as any[]) : [])
-      .map((x) => String(x || '').trim())
-      .filter((x) => !!x)
-    if (!memberIds.length) return []
-    const memberRoles = memberIds.map((rid) => roles.find((r: any) => String(r?.id || '') === rid) || null).filter((x) => !!x) as any[]
-    const q = String(atPicker.query || '').trim().toLowerCase()
-    if (!q) return memberRoles.slice(0, 30)
-    return memberRoles
-      .filter((r: any) => String(r?.name || '').toLowerCase().includes(q) || String(r?.id || '').toLowerCase().includes(q))
-      .slice(0, 30)
-  }, [atPicker, activeTargetKind, activeGroup, roles])
 
   const setDraftInput = useEvent((next: string) => {
     onChange(next)
@@ -256,7 +200,6 @@ export function ComposerTextArea(props: {
     if (!next) return
     setDraftInput(next)
     closeSlashPicker()
-    closeAtPicker()
     requestAnimationFrame(() => {
       try {
         localInputRef.current?.focus?.()
@@ -266,31 +209,7 @@ export function ComposerTextArea(props: {
     })
   })
 
-  const applyAtPickRole = useEvent((role: any) => {
-    const el = localInputRef.current as any
-    const currentValue = el && typeof el.value === 'string' ? String(el.value || '') : value
-    const cursor = el && typeof el.selectionStart === 'number' ? Number(el.selectionStart || 0) : currentValue.length
-    const hit = atPicker ? findAtMentionTrigger(currentValue, cursor) : null
-    if (!hit) return closeAtPicker()
-
-    const rawName = String(role?.name || '').trim()
-    const safeName = rawName.replace(/[{}]/g, '').slice(0, 80) || 'AI'
-    const insert = `@{${safeName}} `
-    const next = currentValue.slice(0, hit.triggerIndex) + insert + currentValue.slice(hit.cursorIndex)
-    setDraftInput(next)
-    closeAtPicker()
-
-    requestAnimationFrame(() => {
-      try {
-        el?.focus?.()
-        const pos = Math.min(next.length, hit.triggerIndex + insert.length)
-        el?.setSelectionRange?.(pos, pos)
-      } catch (_) {}
-    })
-  })
-
   const sendFromInput = useEvent(() => {
-    closeAtPicker()
     closeSlashPicker()
     onEnter?.()
   })
@@ -321,19 +240,6 @@ export function ComposerTextArea(props: {
         return
       }
     }
-
-    if (atPicker) {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeAtPicker()
-        return
-      }
-      if (e.key === 'Enter' && !e.shiftKey && atPickerOptions.length) {
-        e.preventDefault()
-        applyAtPickRole(atPickerOptions[0])
-        return
-      }
-    }
     // 没给 onEnter（右栏编辑草稿）时，Enter 保持换行的原生行为。
     if (e.key === 'Enter' && !e.shiftKey && onEnter) {
       e.preventDefault()
@@ -357,13 +263,11 @@ export function ComposerTextArea(props: {
           onChange={(e) => {
             const next = e.target.value
             setDraftInput(next)
-            if (!syncSlashPicker(next, typeof (e.target as any).selectionStart === 'number' ? Number((e.target as any).selectionStart || 0) : next.length)) {
-              syncAtPicker(next, typeof (e.target as any).selectionStart === 'number' ? Number((e.target as any).selectionStart || 0) : next.length)
-            }
+            syncSlashPicker(next, typeof (e.target as any).selectionStart === 'number' ? Number((e.target as any).selectionStart || 0) : next.length)
           }}
           onKeyDown={onInputKeyDown}
-          onKeyUp={() => syncAtPicker()}
-          onClick={() => syncAtPicker()}
+          onKeyUp={() => syncSlashPicker()}
+          onClick={() => syncSlashPicker()}
           onPaste={onPaste}
           disabled={disabled}
           sx={[
@@ -454,55 +358,6 @@ export function ComposerTextArea(props: {
           ) : (
             <Typography variant="body2" sx={{ px: 1, py: 1 }} color="text.secondary">
               没有匹配的命令
-            </Typography>
-          )}
-          </Box>
-        </CustomScrollArea>
-      </DependablePopover>
-
-      <DependablePopover
-        open={!!atPicker && !!localInputRef.current && activeTargetKind === 'group' && !!activeGroup}
-        anchorEl={(localInputRef.current as any) || undefined}
-        onClose={closeAtPicker}
-        anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        disableAutoFocus
-        disableEnforceFocus
-        PaperProps={{ sx: { width: 280, maxHeight: 320, overflow: 'hidden' } }}
-      >
-        <CustomScrollArea hostSx={{ maxHeight: 320 }} scrollSx={{ maxHeight: 320 }}>
-          <Box sx={{ p: 0.5 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ px: 1, display: 'block', pb: 0.5 }}>
-            点名回答：选择要被 @ 的角色
-          </Typography>
-          {atPickerOptions.length ? (
-            <List dense sx={{ py: 0 }}>
-              {atPickerOptions.map((r: any) => {
-                const id = String(r?.id || '')
-                const name = String(r?.name || '')
-                const avatarImage = String(r?.avatarImage || '')
-                const modelRefText = formatModelRefText(roleDefaultModelRef(r))
-                return (
-                  <ListItemButton
-                    key={id || name}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      applyAtPickRole(r)
-                    }}
-                    sx={{ borderRadius: 1 }}
-                  >
-                    <ListItemAvatar sx={{ minWidth: 40 }}>
-                      <EntityAvatar kind="role" image={avatarImage} size={28} />
-                    </ListItemAvatar>
-                    <ListItemText primary={name || '未命名角色'} secondary={modelRefText || '未配置模型'} />
-                  </ListItemButton>
-                )
-              })}
-            </List>
-          ) : (
-            <Typography variant="body2" sx={{ px: 1, py: 1 }} color="text.secondary">
-              没找到匹配的角色
             </Typography>
           )}
           </Box>

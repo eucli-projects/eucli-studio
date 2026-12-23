@@ -9,7 +9,7 @@ export type ChatSessionRunSummary = {
 }
 
 export type ChatRunTarget = {
-  targetKind: 'role' | 'group' | 'workspace'
+  targetKind: 'role' | 'workspace'
   targetId: string
 }
 

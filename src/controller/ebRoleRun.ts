@@ -7,7 +7,6 @@ type EbNetRequest = (req: any) => Promise<any>
 export type EbRunState = {
   id: string
   roleId: string
-  groupId: string
   workspaceId: string
   sessionId: string
   inputMessageId: string
@@ -47,10 +46,9 @@ export function isTerminalRunStatus(status: unknown) {
   return value === 'completed' || value === 'failed' || value === 'cancelled' || value === 'canceled'
 }
 
-export async function startRoleRun(netRequest: EbNetRequest, input: { roleId: string; groupId?: string; workspaceId?: string; sessionId?: string; message?: string; attachments?: any[]; parentMessageId?: string; userMessageId?: string; contextMessageId?: string; reasoningEffort?: string; modelOverride?: any; hookPromptMode?: string; hookPromptPresetId?: string; stream?: boolean }) {
+export async function startRoleRun(netRequest: EbNetRequest, input: { roleId: string; workspaceId?: string; sessionId?: string; message?: string; attachments?: any[]; parentMessageId?: string; userMessageId?: string; contextMessageId?: string; reasoningEffort?: string; modelOverride?: any; hookPromptMode?: string; hookPromptPresetId?: string; stream?: boolean }) {
   const body = {
     roleId: String(input.roleId || '').trim(),
-    groupId: String(input.groupId || '').trim(),
     workspaceId: String(input.workspaceId || '').trim(),
     sessionId: String(input.sessionId || '').trim(),
     message: String(input.message || '').trim(),
@@ -80,7 +78,6 @@ export async function startRoleRun(netRequest: EbNetRequest, input: { roleId: st
   if (!body.modelOverride) delete (body as any).modelOverride
   if (!body.message) delete (body as any).message
   if (!body.attachments.length) delete (body as any).attachments
-  if (!body.groupId) delete (body as any).groupId
   if (!body.workspaceId) delete (body as any).workspaceId
   if (!body.sessionId) delete (body as any).sessionId
   if (!body.reasoningEffort) delete (body as any).reasoningEffort
@@ -132,7 +129,6 @@ export function normalizeRunState(value: any): EbRunState {
   return {
     id: String(state.id || '').trim(),
     roleId: String(state.roleId || '').trim(),
-    groupId: String(state.groupId || '').trim(),
     workspaceId: String(state.workspaceId || '').trim(),
     sessionId: String(state.sessionId || '').trim(),
     inputMessageId: String(state.inputMessageId || '').trim(),

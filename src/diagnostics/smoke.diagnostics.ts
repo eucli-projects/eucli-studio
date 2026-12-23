@@ -7,8 +7,7 @@
 //   - 随包发布，不做构建排除；安装后无副作用。
 //
 // 它驱动真实控制器执行核心链路：新建发送、连续多轮、切换会话、
-// 重新回答分叉、从旧节点继续、删除会话；群聊与断线重连按当前环境
-// 是否存在可操作目标决定执行或明确跳过。
+// 重新回答分叉、从旧节点继续、删除会话与断线重连。
 
 import { EUCLI_STUDIO_DIAGNOSTICS_KEY } from '../runtime/eucliStudioGlobals'
 
@@ -59,11 +58,8 @@ export function installSmokeDiagnostics(deps: SmokeDiagnosticsDeps) {
 
   function box() {
     const s = state()
-    const kind = text(s.draft?.activeTargetKind || s.data?.ui?.activeTargetKind || 'role')
     const roleId = text(s.draft?.activeRoleId || s.data?.ui?.activeRoleId)
-    const groupId = text(s.draft?.activeGroupId || s.data?.ui?.activeGroupId)
-    if (kind === 'group') return { box: s.data?.chatsByGroup?.[groupId] || null, roleId, groupId, kind }
-    return { box: s.data?.chatsByRole?.[roleId] || null, roleId, groupId: '', kind: 'role' }
+    return { box: s.data?.chatsByRole?.[roleId] || null, roleId, kind: 'role' }
   }
 
   function activeChat() {
@@ -213,8 +209,6 @@ export function installSmokeDiagnostics(deps: SmokeDiagnosticsDeps) {
       await directClient.invoke('aiChat.healthCheck', {})
       return 'WebSocket 已断开并重连，握手成功'
     })
-
-    record('群聊', 'skipped', '该功能后续退役，不再纳入冒烟')
 
     const ok = steps.every((step) => step.status !== 'failed')
     return { ok, marker, startedAt, finishedAt: Date.now(), steps }

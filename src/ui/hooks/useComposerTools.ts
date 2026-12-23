@@ -13,8 +13,7 @@ export function useComposerTools(deps: {
   modelGroups: any[]
   effectiveModelRef: any
   reasoningProfile: any
-  activeTargetKind: 'role' | 'group' | 'workspace'
-  activeGroupId: string
+  activeTargetKind: 'role' | 'workspace'
   activeWorkspaceId: string
   activeChatId: string
   activeAsyncToolTasks: any[]
@@ -28,7 +27,6 @@ export function useComposerTools(deps: {
     effectiveModelRef,
     reasoningProfile,
     activeTargetKind,
-    activeGroupId,
     activeWorkspaceId,
     activeChatId,
     activeAsyncToolTasks,
@@ -89,8 +87,7 @@ export function useComposerTools(deps: {
     const request = controller?.capabilities?.net?.request
     if (typeof request !== 'function') return
     const params = new URLSearchParams()
-    if (activeTargetKind === 'group') params.set('groupId', String(activeGroupId || ''))
-    else if (activeTargetKind === 'workspace') params.set('workspaceId', String(activeWorkspaceId || ''))
+    if (activeTargetKind === 'workspace') params.set('workspaceId', String(activeWorkspaceId || ''))
     if (activeRole?.id) params.set('roleId', String(activeRole.id || ''))
     if (activeChatId) params.set('sessionId', String(activeChatId || ''))
     setAsyncToolTasksLoading(true)

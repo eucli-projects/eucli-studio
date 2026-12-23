@@ -18,8 +18,6 @@ function metaDoc() {
     settings: {},
     roleOrder: [],
     roleFolders: {},
-    groupOrder: [],
-    groupFolders: {},
     providerOrder: ['provider-existing'],
     providerFolders: { 'provider-existing': '既有供应商' },
     modelGroupOrder: [],

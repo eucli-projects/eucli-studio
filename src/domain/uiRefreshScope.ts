@@ -27,7 +27,7 @@ export const NAVIGATION_REFRESH_SCOPE = 'navigation'
 // 运行卡范围：全库运行卡与运行会话清单。
 export const RUN_CARDS_REFRESH_SCOPE = 'runCards'
 
-export type RefreshTargetKind = 'role' | 'group' | 'workspace'
+export type RefreshTargetKind = 'role' | 'workspace'
 
 function segment(value: unknown): string {
   if (value === null || value === undefined) return ''

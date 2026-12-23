@@ -14,7 +14,6 @@ function entry(patch: Partial<RunningSessionEntry> = {}): RunningSessionEntry {
     targetKind: 'role',
     targetId: 'role-a',
     roleId: 'role-a',
-    groupId: '',
     workspaceId: '',
     sessionId: 'session-1',
     title: '会话',
@@ -31,7 +30,6 @@ function createController() {
   return {
     actions: {
       setActiveRole: vi.fn(),
-      setActiveGroup: vi.fn(),
       setActiveWorkspace: vi.fn(),
       setWorkspaceRole: vi.fn(),
     },
@@ -81,21 +79,6 @@ describe('运行中会话跳转', () => {
     })
 
     expect(controller.actions.setActiveRole).toHaveBeenCalledWith('role-a')
-    expect(requestSwitch).toHaveBeenCalledWith('session-1', { force: true })
-  })
-
-  it('群组会话切换群组后打开对应会话', async () => {
-    const controller = createController()
-    const requestSwitch = vi.fn()
-    await act(async () => {
-      root.render(React.createElement(Harness, { controller, requestSwitch, apiRef }))
-    })
-
-    await act(async () => {
-      apiRef.current(entry({ targetKind: 'group', targetId: 'group-a', groupId: 'group-a' }))
-    })
-
-    expect(controller.actions.setActiveGroup).toHaveBeenCalledWith('group-a')
     expect(requestSwitch).toHaveBeenCalledWith('session-1', { force: true })
   })
 

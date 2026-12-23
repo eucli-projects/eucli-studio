@@ -67,7 +67,7 @@ function createHarness(
 ) {
   const state: any = {
     loading: false,
-    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
     data: {
       roles: [
         { id: 'role-a', name: '角色A' },
@@ -76,9 +76,8 @@ function createHarness(
       ],
       workspaces: [{ id: 'ws-1', name: '工作区一', directories: [], prompt: '', registeredRoleIds: ['role-a', 'role-b', 'role-c'], createdAt: 1, updatedAt: 1 }],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
     },
   }
   let emitCount = 0

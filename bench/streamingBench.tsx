@@ -154,7 +154,6 @@ function buildBenchApp(
     draft: {
       activeTargetKind: 'role',
       activeRoleId: 'role-1',
-      activeGroupId: '',
       activeWorkspaceId: '',
       input: '',
       images: [],
@@ -171,7 +170,6 @@ function buildBenchApp(
           defaultModelCandidateId: 'c1',
         },
       ],
-      groups: [],
       workspaces: [],
       favorites: { folders: [], chatRefsByFolderId: {} },
       desks: { entries: [], groups: [] },
@@ -212,7 +210,6 @@ function buildBenchApp(
           chats: [initialChat],
         },
       },
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
   }
@@ -234,8 +231,8 @@ function buildBenchApp(
       set: async () => {},
     },
     getState: () => state,
-    loadSplitMeta: async () => ({ roleFolders: { 'role-1': 'role-1' }, groupFolders: {} }),
-    getSplitMetaCache: () => ({ roleFolders: { 'role-1': 'role-1' }, groupFolders: {} }),
+    loadSplitMeta: async () => ({ roleFolders: { 'role-1': 'role-1' } }),
+    getSplitMetaCache: () => ({ roleFolders: { 'role-1': 'role-1' } }),
     loadChatIndex: async () => null,
   })
 
@@ -449,7 +446,7 @@ async function executeRunTurn(
     })
     sc.emitDirect('eucliBox.session.change', {
       targetKind: 'session',
-      location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-bench' },
+      location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-bench' },
       changeType: 'session_persisted',
       version: v2,
       occurredAt: sc.nextTs(),
@@ -533,7 +530,7 @@ async function executeRunTurn(
     })
     sc.emitDirect('eucliBox.session.change', {
       targetKind: 'session',
-      location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-bench' },
+      location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-bench' },
       changeType: 'session_persisted',
       version: v3,
       occurredAt: sc.nextTs(),
@@ -580,7 +577,7 @@ async function executeRunTurn(
   })
   sc.emitDirect('eucliBox.session.change', {
     targetKind: 'session',
-    location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-bench' },
+    location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-bench' },
     changeType: 'session_persisted',
     version: vEnd,
     occurredAt: sc.nextTs(),

@@ -1,4 +1,4 @@
-import { NEW_ROLE_ID, NEW_GROUP_ID, NEW_WORKSPACE_ID } from '../../domain/constants'
+import { NEW_ROLE_ID, NEW_WORKSPACE_ID } from '../../domain/constants'
 import { moveListItemById, type ListMovePosition } from '../../domain/listOrdering'
 import { normalizeModelRef } from '../../domain/modelRefUtils'
 import { addRoleModelCandidate, modelCandidateKey, moveRoleModelCandidate, normalizeDefaultCandidateId, normalizeRoleModelCandidates, removeRoleModelCandidate } from '../../domain/roleModelCandidates'
@@ -27,12 +27,6 @@ export function createEntityActions(deps: {
   createRoleInPlace: () => any
   saveRoleEditor: () => any
   deleteRole: (roleId: string, options?: EntityDeleteOptions) => Promise<boolean>
-  openGroupEditor: (groupId: string) => any
-  openGroupEditorInPlace: (groupId: string) => any
-  createGroup: () => any
-  createGroupInPlace: () => any
-  saveGroupEditor: () => any
-  deleteGroup: (groupId: string, options?: EntityDeleteOptions) => Promise<boolean>
   openWorkspaceEditor: (workspaceId: string) => any
   openWorkspaceEditorInPlace: (workspaceId: string) => any
   openNewWorkspaceEditor: () => any
@@ -49,16 +43,12 @@ export function createEntityActions(deps: {
   refreshWorkspacePromptPreview: () => any
   pickRoleAvatarImage: () => any
   clearRoleAvatarImage: () => any
-  pickGroupAvatarImage: () => any
-  clearGroupAvatarImage: () => any
   renameChatTitle: (roleId: string, chatId: string, title: string) => any
-  renameGroupChatTitle: (groupId: string, chatId: string, title: string) => any
   renameWorkspaceChatTitle: (workspaceId: string, roleId: string, chatId: string, title: string) => any
   deleteChatForRole: (roleId: string, chatId: string) => any
-  deleteChatForGroup: (groupId: string, chatId: string) => any
   deleteChatForWorkspace: (workspaceId: string, roleId: string, chatId: string) => any
 }) {
-  const { state, emitScope, saveMeta, showToast, getProvider, closeModal, reorderRoles, reorderProviders, moveWorkspace, openProvidersEditor, openProviderInlineEditor, saveProviderInlineEditor, createProvider, deleteProvider, openRoleEditor, openRoleEditorInPlace, createRole, createRoleInPlace, saveRoleEditor, deleteRole, openGroupEditor, openGroupEditorInPlace, createGroup, createGroupInPlace, saveGroupEditor, deleteGroup, openWorkspaceEditor, openWorkspaceEditorInPlace, openNewWorkspaceEditor, createWorkspaceInPlace, saveWorkspaceEditor, deleteWorkspaceEditor, addWorkspaceDirectory, removeWorkspaceDirectory, setWorkspaceDirectoryField, setWorkspaceRoleRegistered, setWorkspaceIconSvg, pickWorkspaceIconImage, clearWorkspaceIcon, refreshWorkspacePromptPreview, pickRoleAvatarImage, clearRoleAvatarImage, pickGroupAvatarImage, clearGroupAvatarImage, renameChatTitle, renameGroupChatTitle, renameWorkspaceChatTitle, deleteChatForRole, deleteChatForGroup, deleteChatForWorkspace } = deps
+  const { state, emitScope, saveMeta, showToast, getProvider, closeModal, reorderRoles, reorderProviders, moveWorkspace, openProvidersEditor, openProviderInlineEditor, saveProviderInlineEditor, createProvider, deleteProvider, openRoleEditor, openRoleEditorInPlace, createRole, createRoleInPlace, saveRoleEditor, deleteRole, openWorkspaceEditor, openWorkspaceEditorInPlace, openNewWorkspaceEditor, createWorkspaceInPlace, saveWorkspaceEditor, deleteWorkspaceEditor, addWorkspaceDirectory, removeWorkspaceDirectory, setWorkspaceDirectoryField, setWorkspaceRoleRegistered, setWorkspaceIconSvg, pickWorkspaceIconImage, clearWorkspaceIcon, refreshWorkspacePromptPreview, pickRoleAvatarImage, clearRoleAvatarImage, renameChatTitle, renameWorkspaceChatTitle, deleteChatForRole, deleteChatForWorkspace } = deps
   let roleMoveSeq = 0
   let providerMoveSeq = 0
 
@@ -130,7 +120,6 @@ export function createEntityActions(deps: {
     askDeleteProvider: (providerId: any) => {
       state.draft.deleteProviderId = String(providerId || '')
       state.draft.deleteRoleId = ''
-      ;(state.draft as any).deleteGroupId = ''
       state.modal = 'confirm'
       notifyScopes([refreshScopes.uiShell()])
     },
@@ -139,11 +128,6 @@ export function createEntityActions(deps: {
     createRole: () => createRole(),
     createRoleInPlace: () => createRoleInPlace(),
     saveRole: () => saveRoleEditor(),
-    openGroupEditor: (groupId: any) => openGroupEditor(String(groupId || '')),
-    openGroupEditorInPlace: (groupId: any) => openGroupEditorInPlace(String(groupId || '')),
-    createGroup: () => createGroup(),
-    createGroupInPlace: () => createGroupInPlace(),
-    saveGroup: () => saveGroupEditor(),
     openWorkspaceEditor: (workspaceId: any) => openWorkspaceEditor(String(workspaceId || '')),
     openWorkspaceEditorInPlace: (workspaceId: any) => openWorkspaceEditorInPlace(String(workspaceId || '')),
     openNewWorkspaceEditor: () => openNewWorkspaceEditor(),
@@ -161,16 +145,6 @@ export function createEntityActions(deps: {
       const rid = String(roleId || '')
       if (!rid || rid === NEW_ROLE_ID) return
       state.draft.deleteRoleId = rid
-      ;(state.draft as any).deleteGroupId = ''
-      state.draft.deleteProviderId = ''
-      state.modal = 'confirm'
-      notifyScopes([refreshScopes.uiShell()])
-    },
-    askDeleteGroup: (groupId: any) => {
-      const gid = String(groupId || '')
-      if (!gid || gid === NEW_GROUP_ID) return
-      ;(state.draft as any).deleteGroupId = gid
-      state.draft.deleteRoleId = ''
       state.draft.deleteProviderId = ''
       state.modal = 'confirm'
       notifyScopes([refreshScopes.uiShell()])
@@ -180,21 +154,18 @@ export function createEntityActions(deps: {
       if (!wid || wid === NEW_WORKSPACE_ID) return
       ;(state.draft as any).deleteWorkspaceId = wid
       state.draft.deleteRoleId = ''
-      ;(state.draft as any).deleteGroupId = ''
       state.draft.deleteProviderId = ''
       state.modal = 'confirm'
       notifyScopes([refreshScopes.uiShell()])
     },
     confirmDelete: async () => {
       const rid = String(state.draft.deleteRoleId || '')
-      const gid = String((state.draft as any).deleteGroupId || '')
       const wid = String((state.draft as any).deleteWorkspaceId || '')
       const pid = String(state.draft.deleteProviderId || '')
       const nextRenderSafetyPolicy = String((state.draft as any).renderSafetyPolicyTarget || '').trim() === 'unsafe' ? 'unsafe' : ''
       const settingsChanged = Boolean(nextRenderSafetyPolicy && state.data)
       let ok = true
       if (rid) ok = await deleteRole(rid, { notify: false })
-      if (gid) ok = await deleteGroup(gid, { notify: false })
       if (wid) ok = await deleteWorkspaceEditor(wid, { notify: false })
       if (pid) ok = await deleteProvider(pid, { notify: false })
       if (settingsChanged) {
@@ -207,17 +178,14 @@ export function createEntityActions(deps: {
       if (ok) closeModal({ notify: false })
       notifyScopes(deleteConfirmationScopes({
         role: Boolean(rid),
-        group: Boolean(gid),
         workspace: Boolean(wid),
         provider: Boolean(pid),
         settingsChanged,
       }))
     },
     renameChat: (roleId: any, chatId: any, title: any) => renameChatTitle(String(roleId || ''), String(chatId || ''), String(title ?? '')),
-    renameGroupChat: (groupId: any, chatId: any, title: any) => renameGroupChatTitle(String(groupId || ''), String(chatId || ''), String(title ?? '')),
     renameWorkspaceChat: (workspaceId: any, roleId: any, chatId: any, title: any) => renameWorkspaceChatTitle(String(workspaceId || ''), String(roleId || ''), String(chatId || ''), String(title ?? '')),
     deleteChat: (roleId: any, chatId: any) => deleteChatForRole(String(roleId || ''), String(chatId || '')),
-    deleteGroupChat: (groupId: any, chatId: any) => deleteChatForGroup(String(groupId || ''), String(chatId || '')),
     deleteWorkspaceChat: (workspaceId: any, roleId: any, chatId: any) => deleteChatForWorkspace(String(workspaceId || ''), String(roleId || ''), String(chatId || '')),
     roleProviderChanged: (providerId: any) => {
       state.draft.roleProviderId = String(providerId || '')
@@ -285,7 +253,5 @@ export function createEntityActions(deps: {
     },
     pickRoleAvatarImage: () => pickRoleAvatarImage(),
     clearRoleAvatarImage: () => clearRoleAvatarImage(),
-    pickGroupAvatarImage: () => pickGroupAvatarImage(),
-    clearGroupAvatarImage: () => clearGroupAvatarImage(),
   }
 }

@@ -24,7 +24,7 @@ export const RolePickerPopover = React.memo(function RolePickerPopover(props: {
   workspaces: any[]
   draftActiveRoleId: string
   activeWorkspaceId: string
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   formatModelRefText: (modelRef: any) => string
   openPluginSettings: (tab: any) => void
 }) {

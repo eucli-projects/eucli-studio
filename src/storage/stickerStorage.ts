@@ -100,23 +100,6 @@ export function createStickerStorage(deps: {
     await filesImages.delete({ scope: 'data', path: relPath })
   }
 
-  async function syncGroupAvatarFile(folder: any, group: any) {
-    const f = String(folder || '').trim()
-    if (!f) return
-
-    const relPath = `groups/${f}/avatar.png`
-    const avatarImage = String(group?.avatarImage || '').trim()
-
-    if (looksLikeImageDataUrl(avatarImage)) {
-      if (typeof filesImages?.writeBase64 !== 'function') throw new Error('未授权：files.images.writeBase64')
-      await filesImages.writeBase64({ scope: 'data', relPath, overwrite: true, dataUrlOrBase64: avatarImage })
-      return
-    }
-
-    if (typeof filesImages?.delete !== 'function') throw new Error('未授权：files.images.delete')
-    await filesImages.delete({ scope: 'data', path: relPath })
-  }
-
   function getStickerRelPath(category: any, name: any) {
     const cat = typeof category === 'string' ? category.trim() : ''
     const nm = typeof name === 'string' ? name.trim() : ''
@@ -140,7 +123,6 @@ export function createStickerStorage(deps: {
     loadStickersFromSource,
     setStickersEnabled,
     syncRoleAvatarFile,
-    syncGroupAvatarFile,
     getStickerRelPath,
   }
 }

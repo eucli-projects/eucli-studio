@@ -7,18 +7,13 @@ type RoleSessionInput = {
   sessionId: string
 }
 
-type GroupSessionInput = {
-  groupId: string
-  sessionId: string
-}
-
 type WorkspaceSessionInput = {
   workspaceId: string
   roleId: string
   sessionId: string
 }
 
-type SessionTargetKind = 'role' | 'group' | 'workspace'
+type SessionTargetKind = 'role' | 'workspace'
 
 type SessionTarget = {
   kind: SessionTargetKind
@@ -30,20 +25,12 @@ export async function updateRoleSessionTitle(netRequest: EbNetRequest, input: Ro
   return updateSessionTitle(netRequest, normalizeSessionTarget('role', input), input.title)
 }
 
-export async function updateGroupSessionTitle(netRequest: EbNetRequest, input: GroupSessionInput & { title: string }) {
-  return updateSessionTitle(netRequest, normalizeSessionTarget('group', input), input.title)
-}
-
 export async function updateWorkspaceSessionTitle(netRequest: EbNetRequest, input: WorkspaceSessionInput & { title: string }) {
   return updateSessionTitle(netRequest, normalizeSessionTarget('workspace', input), input.title)
 }
 
 export async function updateRoleSessionMessage(netRequest: EbNetRequest, input: RoleSessionInput & { messageId: string; content?: string; parts?: any[] }) {
   return updateSessionMessage(netRequest, normalizeSessionTarget('role', input), input)
-}
-
-export async function updateGroupSessionMessage(netRequest: EbNetRequest, input: GroupSessionInput & { messageId: string; content?: string; parts?: any[] }) {
-  return updateSessionMessage(netRequest, normalizeSessionTarget('group', input), input)
 }
 
 export async function updateWorkspaceSessionMessage(netRequest: EbNetRequest, input: WorkspaceSessionInput & { messageId: string; content?: string; parts?: any[] }) {
@@ -164,10 +151,6 @@ export async function deleteRoleSessionMessage(netRequest: EbNetRequest, input: 
   return deleteSessionMessage(netRequest, normalizeSessionTarget('role', input), input.messageId)
 }
 
-export async function deleteGroupSessionMessage(netRequest: EbNetRequest, input: GroupSessionInput & { messageId: string }) {
-  return deleteSessionMessage(netRequest, normalizeSessionTarget('group', input), input.messageId)
-}
-
 export async function deleteWorkspaceSessionMessage(netRequest: EbNetRequest, input: WorkspaceSessionInput & { messageId: string }) {
   return deleteSessionMessage(netRequest, normalizeSessionTarget('workspace', input), input.messageId)
 }
@@ -176,30 +159,23 @@ export async function deleteRoleSessionMessageSubtree(netRequest: EbNetRequest, 
   return deleteSessionMessageSubtree(netRequest, normalizeSessionTarget('role', input), input.messageId)
 }
 
-export async function deleteGroupSessionMessageSubtree(netRequest: EbNetRequest, input: GroupSessionInput & { messageId: string }) {
-  return deleteSessionMessageSubtree(netRequest, normalizeSessionTarget('group', input), input.messageId)
-}
-
 export async function deleteWorkspaceSessionMessageSubtree(netRequest: EbNetRequest, input: WorkspaceSessionInput & { messageId: string }) {
   return deleteSessionMessageSubtree(netRequest, normalizeSessionTarget('workspace', input), input.messageId)
 }
 
-function normalizeSessionTarget(kind: SessionTargetKind, input: Partial<RoleSessionInput & GroupSessionInput & WorkspaceSessionInput>) {
+function normalizeSessionTarget(kind: SessionTargetKind, input: Partial<RoleSessionInput & WorkspaceSessionInput>) {
   const sessionId = String(input.sessionId || '').trim()
   if (!sessionId) throw new Error('会话无效')
-  const targetId = kind === 'group'
-    ? String(input.groupId || '').trim()
-    : kind === 'workspace'
-      ? [String(input.workspaceId || '').trim(), String(input.roleId || '').trim()].filter(Boolean).join('::')
-      : String(input.roleId || '').trim()
-  if (!targetId) throw new Error(kind === 'group' ? '群组无效' : kind === 'workspace' ? '工作区无效' : '角色无效')
+  const targetId = kind === 'workspace'
+    ? [String(input.workspaceId || '').trim(), String(input.roleId || '').trim()].filter(Boolean).join('::')
+    : String(input.roleId || '').trim()
+  if (!targetId) throw new Error(kind === 'workspace' ? '工作区无效' : '角色无效')
   return { kind, targetId, sessionId }
 }
 
 function sessionRouteBasePath(target: SessionTarget) {
   const targetId = encodeURIComponent(target.targetId)
   const sessionId = encodeURIComponent(target.sessionId)
-  if (target.kind === 'group') return `/api/groups/${targetId}/sessions/${sessionId}`
   if (target.kind === 'workspace') {
     const [workspaceId, roleId] = String(target.targetId || '').split('::')
     if (!workspaceId || !roleId) throw new Error('工作区会话无效')
@@ -209,7 +185,6 @@ function sessionRouteBasePath(target: SessionTarget) {
 }
 
 function defaultSessionTitle(target: SessionTarget) {
-  if (target.kind === 'group') return '群聊'
   if (target.kind === 'workspace') return '工作区会话'
   return '新聊天'
 }

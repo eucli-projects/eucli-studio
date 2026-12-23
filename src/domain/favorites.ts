@@ -3,7 +3,7 @@ import { workspaceIconImageSrc } from './workspaceIcon'
 
 export function favoriteChatRefKey(targetKind: any, targetId: any, roleId: any, chatId: any) {
   const kindText = String(targetKind || '').trim()
-  const kind = kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+  const kind = kindText === 'workspace' ? 'workspace' : 'role'
   const tid = String(targetId || '').trim()
   const rid = kind === 'workspace' ? String(roleId || '').trim() : ''
   const cid = String(chatId || '').trim()
@@ -34,7 +34,7 @@ export function normalizeFavoriteChatRef(input: any) {
   const raw = input && typeof input === 'object' ? input : null
   if (!raw) return null
   const kindText = String((raw as any).targetKind || '').trim()
-  const targetKind = kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+  const targetKind = kindText === 'workspace' ? 'workspace' : 'role'
   const targetId = String((raw as any).targetId || '').trim()
   const roleId = targetKind === 'workspace' ? String((raw as any).roleId || '').trim() : ''
   const chatId = String((raw as any).chatId || '').trim()
@@ -124,21 +124,17 @@ export function collectFavoriteFolderSubtreeIds(folders: any[], parentId: any): 
 
 // 收藏条目的目标元信息：名字与头像都来自实体自身。
 // 工作区图标是独立资源（随列表读取挂在实体上），SVG 载体在这里统一转成可渲染地址，
-// 三种目标的出口只有这一处。
+// 两种目标的出口只有这一处。
 export type FavoriteTargetMeta = { name: string; image: string }
 
 export function favoriteTargetMeta(
   targetKind: any,
   targetId: any,
-  sources: { roles?: any[]; groups?: any[]; workspaces?: any[] },
+  sources: { roles?: any[]; workspaces?: any[] },
 ): FavoriteTargetMeta | null {
   const kind = String(targetKind || '')
   const tid = String(targetId || '').trim()
   if (!tid) return null
-  if (kind === 'group') {
-    const group = (sources.groups || []).find((it) => String(it?.id || '') === tid)
-    return group ? { name: String(group?.name || '群聊'), image: String(group?.avatarImage || '') } : null
-  }
   if (kind === 'workspace') {
     const workspace = (sources.workspaces || []).find((it) => String(it?.id || '') === tid)
     return workspace ? { name: String(workspace?.name || '工作区'), image: workspaceIconImageSrc(workspace?.icon) } : null

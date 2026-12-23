@@ -10,11 +10,9 @@ import type { AiChatShowToast } from '../gateway/capabilities'
 function runSessionScope(run: EbRunState): string {
   const sessionId = String(run?.sessionId || '').trim()
   const roleId = String(run?.roleId || '').trim()
-  const groupId = String((run as any)?.groupId || '').trim()
   const workspaceId = String((run as any)?.workspaceId || '').trim()
   if (!sessionId) return ''
   if (workspaceId) return refreshScopes.session('workspace', workspaceRoleTargetId(workspaceId, roleId), sessionId)
-  if (groupId) return refreshScopes.session('group', groupId, sessionId)
   if (roleId) return refreshScopes.session('role', roleId, sessionId)
   return ''
 }
@@ -36,10 +34,9 @@ export function createControllerBootstrap(deps: {
   refreshHookPromptLibrary: (force?: boolean) => Promise<any>
   refreshPlaceholderLibrary: (force?: boolean) => Promise<any>
   reloadRoleSession: (roleId: any, sessionId: any) => Promise<any>
-  reloadGroupSession: (groupId: any, sessionId: any) => Promise<any>
   reloadWorkspaceSession: (workspaceId: any, roleId: any, sessionId: any) => Promise<any>
 }) {
-  const { state, emitScope, showToast, getNetRequest, isDisposed, runProbe, ensureSplitStoreReady, loadShell, refreshWorkspaces, ensureActiveWorkspaceChatLoaded, ensureStoredActiveChatLoaded, hydrateStartupChatIndexes, refreshHookPromptLibrary, refreshPlaceholderLibrary, reloadRoleSession, reloadGroupSession, reloadWorkspaceSession } = deps
+  const { state, emitScope, showToast, getNetRequest, isDisposed, runProbe, ensureSplitStoreReady, loadShell, refreshWorkspaces, ensureActiveWorkspaceChatLoaded, ensureStoredActiveChatLoaded, hydrateStartupChatIndexes, refreshHookPromptLibrary, refreshPlaceholderLibrary, reloadRoleSession, reloadWorkspaceSession } = deps
   const restoringRunIds = new Set<string>()
 
   async function load() {
@@ -49,10 +46,9 @@ export function createControllerBootstrap(deps: {
       if (!split) throw new Error('存储未初始化')
       state.data = split
       state.draft.activeRoleId = String(split?.ui?.activeRoleId || '')
-      state.draft.activeGroupId = String((split?.ui as any)?.activeGroupId || '')
       ;(state.draft as any).activeWorkspaceId = String((split?.ui as any)?.activeWorkspaceId || '')
       const targetKind = String((split?.ui as any)?.activeTargetKind || 'role').trim()
-      state.draft.activeTargetKind = targetKind === 'group' ? 'group' : targetKind === 'workspace' ? 'workspace' : 'role'
+      state.draft.activeTargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
       await refreshWorkspaces((state.draft as any).activeWorkspaceId || undefined).catch(() => null)
       // 当前会话正文与桌面索引并行：桌面条目的会话事实必须在首帧之前就位，
       // 否则首屏会先画一排「会话待加载」，等面板预取回来再逐个跳名。
@@ -68,7 +64,6 @@ export function createControllerBootstrap(deps: {
     } catch (e: any) {
       state.data = null
       state.draft.activeRoleId = ''
-      state.draft.activeGroupId = ''
       ;(state.draft as any).activeWorkspaceId = ''
       state.draft.activeTargetKind = 'role'
       showToast?.(String(e?.message || e || '加载失败'), { kind: 'error' })
@@ -90,14 +85,12 @@ export function createControllerBootstrap(deps: {
     const syncRunCard = (run: EbRunState) => {
       const runId = String(run?.id || '').trim()
       const roleId = String(run?.roleId || '').trim()
-      const groupId = String((run as any)?.groupId || '').trim()
       const workspaceId = String((run as any)?.workspaceId || '').trim()
       const sessionId = String(run?.sessionId || '').trim()
       if (!runId || !roleId || !sessionId) return false
       registerEbRoleRunCard(state, {
         runId,
         roleId,
-        groupId,
         workspaceId,
         sessionId,
         inputMessageId: String(run?.inputMessageId || '').trim(),
@@ -126,7 +119,6 @@ export function createControllerBootstrap(deps: {
           }
           if (isDisposed()) return
           const roleId = String(latest?.roleId || '').trim()
-          const groupId = String((latest as any)?.groupId || '').trim()
           const workspaceId = String((latest as any)?.workspaceId || '').trim()
           const sessionId = String(latest?.sessionId || '').trim()
           // 先收敛终态（摘卡 + 关消息生成标记），再重读正文：
@@ -135,15 +127,12 @@ export function createControllerBootstrap(deps: {
             runId,
             status: String(latest?.status || '').trim(),
             roleId,
-            groupId,
             workspaceId,
             sessionId,
             messageIds: [String(latest?.lastMessageId || '').trim(), String(latest?.inputMessageId || '').trim()],
           })
           if (workspaceId && sessionId && typeof reloadWorkspaceSession === 'function') {
             await reloadWorkspaceSession(workspaceId, latest.roleId, sessionId).catch(() => null)
-          } else if (groupId && sessionId && typeof reloadGroupSession === 'function') {
-            await reloadGroupSession(groupId, sessionId).catch(() => null)
           } else if (roleId && sessionId && typeof reloadRoleSession === 'function') {
             await reloadRoleSession(roleId, sessionId).catch(() => null)
           }

@@ -9,8 +9,6 @@ function normalizeWithSettings(settings: Record<string, any>) {
     favorites: {},
     roles: [],
     chatsByRole: {},
-    groups: [],
-    chatsByGroup: {},
     workspaces: [],
     chatsByWorkspace: {},
     ui: {},

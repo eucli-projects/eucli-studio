@@ -56,7 +56,6 @@ describe('收藏夹排序动作到层投影', () => {
       showToast: () => {},
       activeTargetKind: () => 'role',
       activeRole: () => null,
-      activeGroup: () => null,
     })
     const controller = {
       getScopeVer: (scope: string) => uiCore.getScopeVer(scope),
@@ -67,7 +66,6 @@ describe('收藏夹排序动作到层投影', () => {
       controller,
       data: state.data,
       roles: [],
-      groups: [],
       workspaces: [],
       clearChatSessionRunNotice: () => {},
       requestSwitch: () => {},
@@ -112,7 +110,6 @@ describe('收藏夹排序动作到层投影', () => {
       controller,
       data: state.data,
       roles: [],
-      groups: [],
       workspaces: [],
       clearChatSessionRunNotice: () => {},
       requestSwitch: () => {},

@@ -14,7 +14,7 @@ import { workspaceIconImageSrc } from './workspaceIcon'
 // 旧版是两层结构（folders + chatRefsByFolderId），读取时一次性摊平迁移，写入只产出 items。
 // 分组数据会原样读进来、原样写回去，但这版界面还只显示顶层的会话项。
 
-export type DeskTargetKind = 'role' | 'group' | 'workspace'
+export type DeskTargetKind = 'role' | 'workspace'
 
 export type DeskChatRef = {
   targetKind: DeskTargetKind
@@ -280,7 +280,7 @@ export function removeDeskRefsByChatId(desks: SessionDesks, chatId: unknown): Se
 
 export function removeDeskRefsForTarget(desks: SessionDesks, targetKind: unknown, targetId: unknown): SessionDesks {
   const kindText = String(targetKind || '').trim()
-  const kind = kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+  const kind = kindText === 'workspace' ? 'workspace' : 'role'
   const tid = String(targetId || '').trim()
   if (!tid) return desks
   return mapAllRefs(desks, (chat) => !(chat.targetKind === kind && chat.targetId === tid))
@@ -313,7 +313,6 @@ export type DeskEntry = {
 
 // 会话事实缺失时的标题兜底，口径与后端 buildSessionIndex 的 fallbackTitle 一致。
 function chatFallbackTitle(kind: DeskTargetKind): string {
-  if (kind === 'group') return '群聊'
   if (kind === 'workspace') return '工作区会话'
   return '新聊天'
 }
@@ -356,15 +355,6 @@ export function resolveDeskTargetMeta(data: any, ref: any): DeskTargetMeta {
       roleName: String(role?.name || ''),
       avatarImage: workspaceIconImageSrc(workspace?.icon),
       roleAvatarImage: String(role?.avatarImage || ''),
-    }
-  }
-  if (ref.targetKind === 'group') {
-    const group = (Array.isArray(data?.groups) ? data.groups : []).find((it: any) => String(it?.id || '') === ref.targetId)
-    return {
-      targetName: String(group?.name || '群聊'),
-      roleName: '',
-      avatarImage: String(group?.avatarImage || ''),
-      roleAvatarImage: '',
     }
   }
   const role = findRole(data, ref.targetId)

@@ -8,17 +8,15 @@ import {
   parseReasoningCleanKeywords,
 } from '../domain/reasoningCleaning'
 import {
-  updateGroupSessionMessage,
   updateRoleSessionMessage,
   updateWorkspaceSessionMessage,
 } from './ebRoleSession'
 import type { createChatOperationsShared } from './chatOperationsShared'
 
 type ReasoningCleanTarget = {
-  targetKind: 'role' | 'group' | 'workspace'
+  targetKind: 'role' | 'workspace'
   targetId: string
   roleId: string
-  groupId: string
   workspaceId: string
   sessionId: string
   chat: any
@@ -41,8 +39,7 @@ export function createReasoningCleaningOperations(shared: ReturnType<typeof crea
       content: String(message?.content ?? ''),
       parts: Array.isArray(message?.parts) ? message.parts : [],
     }
-    if (target.targetKind === 'group') await updateGroupSessionMessage(netRequest, { groupId: target.groupId, sessionId: target.sessionId, ...payload })
-    else if (target.targetKind === 'workspace') await updateWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, ...payload })
+    if (target.targetKind === 'workspace') await updateWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, ...payload })
     else await updateRoleSessionMessage(netRequest, { roleId: target.roleId, sessionId: target.sessionId, ...payload })
   }
 

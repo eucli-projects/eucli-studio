@@ -12,7 +12,7 @@ import { parseWorkspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 // 这里只做「旧请求不得回填」，不做永久墓碑：删除之后发起的新请求会捕获
 // 新代数，仍可正常落地（服务端删除失败后 UI 也还能恢复）。
 
-export type SessionWriteKind = 'role' | 'group' | 'workspace'
+export type SessionWriteKind = 'role' | 'workspace'
 
 const SEP = '\u0000'
 
@@ -46,7 +46,7 @@ export function createSessionWriteGuard() {
     guard.advance(sessionWriteKey(kind, targetIdRaw, sessionIdRaw))
   }
 
-  // 删除角色 / 群组：该 target 下所有会话（含未指定 session 的 target 级写入）
+  // 删除角色：该 target 下所有会话（含未指定 session 的 target 级写入）
   // 都属于上一代。
   function invalidateTarget(kind: SessionWriteKind, targetIdRaw: unknown) {
     const prefix = `${kind}${SEP}${text(targetIdRaw)}${SEP}`

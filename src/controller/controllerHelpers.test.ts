@@ -8,7 +8,6 @@ describe('弹层关闭通知', () => {
       modal: 'confirm',
       draft: {
         deleteRoleId: 'role-a',
-        deleteGroupId: 'group-a',
         deleteWorkspaceId: 'ws-a',
         deleteProviderId: 'provider-a',
         roleToolAddOpen: true,
@@ -16,9 +15,7 @@ describe('弹层关闭通知', () => {
         roleToolAddSelected: ['tool-a'],
         renderSafetyPolicyTarget: 'role-a',
         roleAvatarImageCropSrc: 'avatar',
-        groupAvatarImageCropSrc: 'group-avatar',
         editRoleId: 'role-a',
-        editGroupId: 'group-a',
         editWorkspaceId: 'ws-a',
       },
     }

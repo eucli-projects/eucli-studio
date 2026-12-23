@@ -15,7 +15,6 @@ import { SessionSettingsPanel } from './SessionSettingsPanel'
 import { StickersSettingsPanel } from './StickersSettingsPanel'
 import { WorkspacesSettingsPanel } from './WorkspacesSettingsPanel'
 import { RolesSettingsPanel } from './RolesSettingsPanel'
-import { GroupsSettingsPanel } from './GroupsSettingsPanel'
 import { ModelGroupsSettingsPanel } from './ModelGroupsSettingsPanel'
 import { AiToolsSettingsPanel } from './AiToolsSettingsPanel'
 import { HookPromptsSettingsPanel } from './HookPromptsSettingsPanel'
@@ -90,17 +89,6 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (value === 'appearance') return <AppearanceSettingsPanel controller={controller} loading={state.loading} data={state.data} draft={state.draft} />
     if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} toolAutoAsyncConfig={state.toolAutoAsyncConfig} toolParallelLimitConfig={state.toolParallelLimitConfig} />
     if (value === 'data') return <DataSettingsPanel dataDirectory={dataDirectory} loading={state.loading} />
-    if (value === 'groups') return (
-      <GroupsSettingsPanel
-        controller={controller}
-        loading={state.loading}
-        groups={state.groups}
-        roles={state.roles}
-        draft={state.draft}
-        activeGroupId={state.activeGroupId}
-        activeTargetKind={state.activeTargetKind}
-      />
-    )
     if (value === 'workspaces') return (
       <WorkspacesSettingsPanel
         controller={controller}

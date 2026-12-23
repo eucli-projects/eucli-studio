@@ -11,7 +11,7 @@ export function SidebarWorkspaceList(props: {
   workspaces: any[]
   searchText: string
   activeWorkspaceId: string
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   openPluginSettings: (tab: any) => void
   onSelect: (workspaceId: string) => void
   onOpenEditor: (workspaceId: string) => void

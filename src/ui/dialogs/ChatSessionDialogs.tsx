@@ -5,8 +5,8 @@ import { refreshScopes } from '../../domain/uiRefreshScope'
 import { DependableDialog } from '../components/DependableOverlay'
 import { useScopedUiVersions } from '../hooks/useScopedUiVersion'
 
-type EditingChatTitleState = { targetKind: 'role' | 'group' | 'workspace'; targetId: string; chatId: string; text: string }
-type ConfirmDeleteChatState = { targetKind: 'role' | 'group' | 'workspace'; targetId: string; chatId: string }
+type EditingChatTitleState = { targetKind: 'role' | 'workspace'; targetId: string; chatId: string; text: string }
+type ConfirmDeleteChatState = { targetKind: 'role' | 'workspace'; targetId: string; chatId: string }
 
 // 独立刷新：用 memo 隔离，只有自身输入变化时才重绘，不被无关整页刷新牵连。
 export const ChatSessionDialogs = React.memo(function ChatSessionDialogs(props: {
@@ -18,7 +18,7 @@ export const ChatSessionDialogs = React.memo(function ChatSessionDialogs(props: 
   saveEditingChatTitle: () => void
   confirmDelChat: ConfirmDeleteChatState
   setConfirmDelChat: React.Dispatch<React.SetStateAction<ConfirmDeleteChatState>>
-  isSendingThisChat: (targetKind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) => boolean
+  isSendingThisChat: (targetKind: 'role' | 'workspace', targetId: string, chatId: string) => boolean
 }) {
   const {
     controller,
@@ -103,8 +103,7 @@ export const ChatSessionDialogs = React.memo(function ChatSessionDialogs(props: 
               const { targetKind, targetId, chatId } = confirmDelChat
               setConfirmDelChat({ targetKind: 'role', targetId: '', chatId: '' })
               if (!targetId || !chatId) return
-              if (targetKind === 'group') controller.actions.deleteGroupChat?.(targetId, chatId)
-              else if (targetKind === 'workspace') {
+              if (targetKind === 'workspace') {
                 const target = parseWorkspaceRoleTargetId(targetId)
                 if (target.workspaceId && target.roleId) controller.actions.deleteWorkspaceChat?.(target.workspaceId, target.roleId, chatId)
               } else controller.actions.deleteChat?.(targetId, chatId)

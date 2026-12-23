@@ -105,7 +105,7 @@ describe('uiCore 刷新内核契约', () => {
 
   it('scope 版本条目回收后版本仍保持全局单调', () => {
     const core = createUiCore()
-    const scope = refreshScopes.chatList('group', 'group-1')
+    const scope = refreshScopes.chatList('role', 'role-1')
     const off = core.subscribeScope(scope, () => {})
 
     core.emitScope(scope)

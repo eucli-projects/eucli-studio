@@ -25,7 +25,7 @@ export type SessionChangeReconcilerDeps = {
   emitScope: (scope: string) => void
   isDisposed: () => boolean
   syncChatById: (scope: TargetChatScope, chatId: string) => Promise<boolean>
-  // 工作区会话正文的权威重取：与角色 / 群聊事件共用同一套版本对账。
+  // 工作区会话正文的权威重取：与角色事件共用同一套版本对账。
   syncWorkspaceChatById: (workspaceId: string, roleId: string, chatId: string) => Promise<boolean>
   // 事件指向的会话还没进入正文：只让索引刷新列表事实。
   requestListReconcile: () => void
@@ -38,9 +38,9 @@ export type SessionVersionCheck = {
 }
 
 // 会话目标地址：事件 / 索引 / 工作区列表都先落到同一份身份上，
-// 版本核对再按地址逐条会话补 chatId。工作区比角色 / 群聊多两个定位字段。
+// 版本核对再按地址逐条会话补 chatId。工作区比角色多两个定位字段。
 type SessionTargetAddress =
-  | { kind: 'role' | 'group'; targetId: string }
+  | { kind: 'role'; targetId: string }
   | { kind: 'workspace'; targetId: string; workspaceId: string; roleId: string }
 
 function targetViewFor(address: SessionTargetAddress, chatId: string): SessionChangeViewTarget {
@@ -65,9 +65,7 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
     if (!state.data) return null
     const root = target.kind === 'workspace'
       ? (state.data as any).chatsByWorkspace
-      : target.kind === 'group'
-        ? (state.data as any).chatsByGroup
-        : (state.data as any).chatsByRole
+      : (state.data as any).chatsByRole
     return root?.[target.targetId] || null
   }
 
@@ -94,7 +92,7 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
   }
 
   // pullSession 是「按事件指向取回权威正文」的唯一分派点：
-  // 角色 / 群聊走投影管线，工作区走它自己的会话端点；上层不关心来源差异。
+  // 角色走投影管线，工作区走它自己的会话端点；上层不关心来源差异。
   async function pullSession(target: SessionChangeViewTarget): Promise<boolean> {
     if (target.kind === 'workspace') {
       return deps.syncWorkspaceChatById(target.workspaceId, target.roleId, target.chatId)
@@ -231,7 +229,7 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
 
   // verifyTargetVersions 是「断线恢复先核对版本」的唯一实现。
   // 会话目标只提供身份，具体版本表由调用方从对应的权威列表取得：
-  //   - 角色 / 群聊：索引快照 chatVersions；
+  //   - 角色：索引快照 chatVersions；
   //   - 工作区：会话摘要 version。
   // 只有权威版本高于本地已知版本，才发一次权威拉取；
   // 版本相等即证明本地视图已经是最新，绝不做多余的正文重取。
@@ -269,7 +267,7 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
   }
 
   // verifyWorkspaceVersions 把工作区会话摘要里的 version 接入同一条版本核对：
-  // 工作区没有索引 scope，但版本语义与角色 / 群聊完全一致。
+  // 工作区没有索引 scope，但版本语义与角色完全一致。
   function verifyWorkspaceVersions(
     workspaceId: string,
     roleId: string,

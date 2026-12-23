@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { ebRoleRunCardShapeKey, readActiveEbRunCardsForTarget } from '../../domain/activeRunCards'
 
-type TargetKind = 'role' | 'group' | 'workspace'
+type TargetKind = 'role' | 'workspace'
 
 function reuseSameMap<K, V>(prev: Map<K, V>, next: Map<K, V>): Map<K, V> {
   if (prev.size !== next.size) return next

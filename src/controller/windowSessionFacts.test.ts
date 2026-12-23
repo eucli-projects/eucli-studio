@@ -63,8 +63,6 @@ function makePipeline(windowPage: any) {
   const meta = {
     roleOrder: ['role-1'],
     roleFolders: { 'role-1': '角色一' },
-    groupOrder: [],
-    groupFolders: {},
     providerOrder: [],
     providerFolders: {},
     modelGroupOrder: [],

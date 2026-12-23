@@ -46,8 +46,8 @@ export type UiPollingDeps = {
   // 权威正文重取：重取首窗但保留已翻出的更早窗口。
   reloadChatBody: (scope: ProjectionScope, chatId: string, options?: SessionWindowRefreshOptions) => Promise<any>
   // 会话进入内存状态的唯一入口。
-  upsertLoadedChat: (kind: 'role' | 'group', targetId: string, chat: any) => any
-  // 工作区会话正文的权威重取：事件路径与角色 / 群聊共享同一套版本对账。
+  upsertLoadedChat: (kind: 'role', targetId: string, chat: any) => any
+  // 工作区会话正文的权威重取：事件路径与角色共享同一套版本对账。
   syncWorkspaceChatById: (workspaceId: string, roleId: string, chatId: string) => Promise<boolean>
   // 工作区没有索引 scope：断线恢复按工作区自己的权威列表核对版本。
   // 同一次读取同时收敛列表成员（新增 / 删除）与版本表。
@@ -105,13 +105,10 @@ export function createUiPolling(deps: UiPollingDeps) {
     const state = deps.getState()
     if (!state.data) return null
     const kind = deps.activeTargetKind()
-    if (kind !== 'group' && kind !== 'role') return null
-    const targetId =
-      kind === 'group'
-        ? String((state.draft as any).activeGroupId || (state.data?.ui as any)?.activeGroupId || '').trim()
-        : String(state.draft.activeRoleId || state.data?.ui?.activeRoleId || '').trim()
+    if (kind !== 'role') return null
+    const targetId = String(state.draft.activeRoleId || state.data?.ui?.activeRoleId || '').trim()
     if (!targetId) return null
-    return { kind, targetId }
+    return { kind: 'role', targetId }
   }
 
   // 工作区会话没有索引 scope：活动目标由 workspaceId + roleId 表达。
@@ -171,7 +168,7 @@ export function createUiPolling(deps: UiPollingDeps) {
 
   function activeChatIdForScope(scope: TargetChatScope): string {
     const state = deps.getState()
-    const box = scope.kind === 'group' ? (state.data as any)?.chatsByGroup?.[scope.targetId] : state.data?.chatsByRole?.[scope.targetId]
+    const box = state.data?.chatsByRole?.[scope.targetId]
     return String(deps.activeChatFromData()?.id || box?.activeChatId || '').trim()
   }
 
@@ -215,7 +212,7 @@ export function createUiPolling(deps: UiPollingDeps) {
   // 事件通知的落点：当前会话正文变了才发 session；非当前会话只更新列表。
   function notifyNoticeApplied(raw: any) {
     const kindText = String(raw?.targetKind || '').trim()
-    const kind = kindText === 'group' ? 'group' : kindText === 'role' ? 'role' : ''
+    const kind = kindText === 'role' ? 'role' : ''
     const targetId = String(raw?.targetId || raw?.roleId || '').trim()
     const chatId = String(raw?.chatId || '').trim()
     if (!kind || !targetId) return
@@ -295,7 +292,7 @@ export function createUiPolling(deps: UiPollingDeps) {
     }
 
     const kindText = String((raw as any).targetKind || '').trim()
-    const kind = kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+    const kind = kindText === 'workspace' ? 'workspace' : 'role'
     const tid = String((raw as any).targetId || (raw as any).roleId || '').trim()
     const cid = String((raw as any).chatId || '').trim()
     const updatedAt = Number((raw as any).updatedAt || 0)
@@ -305,7 +302,7 @@ export function createUiPolling(deps: UiPollingDeps) {
     if (!scope || kind !== scope.kind || tid !== scope.targetId) return false
     if (pendingChatForTarget(state, scope.kind, scope.targetId)) return false
 
-    const box = scope.kind === 'group' ? (state.data as any)?.chatsByGroup?.[tid] : state.data?.chatsByRole?.[tid]
+    const box = state.data?.chatsByRole?.[tid]
     const activeChatId = String(deps.activeChatFromData()?.id || box?.activeChatId || '').trim()
     if (!activeChatId || cid === activeChatId) {
       // 通知指向当前会话（或当前还没有会话）：唯一正确的动作是取回权威正文。
@@ -313,7 +310,7 @@ export function createUiPolling(deps: UiPollingDeps) {
       if (!activeChatId) {
         const outcome = await reconcileScope(scope, { force: true })
         if (!outcome.applied && !outcome.versionChanged) return false
-        const latestBox = scope.kind === 'group' ? (deps.getState().data as any)?.chatsByGroup?.[tid] : deps.getState().data?.chatsByRole?.[tid]
+        const latestBox = deps.getState().data?.chatsByRole?.[tid]
         const visible = hasChatInBox(latestBox, cid)
         if (!visible) return false
         markNoticeApplied()
@@ -337,7 +334,7 @@ export function createUiPolling(deps: UiPollingDeps) {
         writeChatListProjection(box, {
           kind: 'upsertMeta',
           meta: { ...meta, updatedAt },
-          fallbackTitle: scope.kind === 'group' ? '群聊' : '新聊天',
+          fallbackTitle: '新聊天',
         })
         markNoticeApplied()
         return true
@@ -349,7 +346,7 @@ export function createUiPolling(deps: UiPollingDeps) {
     // 通知指向一条本地还看不见的会话：索引必须权威重取，再看它是否已经出现。
     const outcome = await reconcileScope(scope, { force: true })
     if (!outcome.applied && !outcome.versionChanged) return false
-    const latestBox = scope.kind === 'group' ? (deps.getState().data as any)?.chatsByGroup?.[tid] : deps.getState().data?.chatsByRole?.[tid]
+    const latestBox = deps.getState().data?.chatsByRole?.[tid]
     if (!hasChatInBox(latestBox, cid)) return false
     markNoticeApplied()
     return true

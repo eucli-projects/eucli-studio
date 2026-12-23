@@ -4,7 +4,6 @@ import { normalizeSessionFacts } from './sessionFacts'
 describe('normalizeSessionFacts', () => {
   it.each([
     ['role', { roleId: 'role-1' }],
-    ['group', { groupId: 'group-1' }],
     ['workspace', { workspaceId: 'workspace-1', roleId: 'role-1' }],
   ])('normalizes metadata for a %s session', (_kind, identity) => {
     const facts = normalizeSessionFacts({

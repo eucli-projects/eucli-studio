@@ -1,7 +1,6 @@
-import { now, uid } from '../core/utils'
+import { uid } from '../core/utils'
 import {
   VERSION,
-  SPLIT_SCHEMA_VERSION,
   CLIENT_PREFERENCES_KEY,
   SESSION_DESKS_KEY,
   SESSION_FAVORITES_KEY,
@@ -17,14 +16,9 @@ import {
 import {
   splitRoleKey,
   splitChatKey,
-  splitGroupKey,
-  splitGroupChatKey,
   splitRoleChatIndexKey,
-  splitGroupsIndexKey,
-  splitGroupChatIndexKey,
   splitProviderKey,
   roleFolderName,
-  groupFolderName,
   providerFolderName,
 } from '../domain/storageKeys'
 import {
@@ -99,8 +93,6 @@ export function createEmptyShellData(preferences?: ClientPreferences | null) {
     favorites: {},
     roles: [],
     chatsByRole: {},
-    groups: [],
-    chatsByGroup: {},
     ui: view.ui,
   })
 }
@@ -164,7 +156,7 @@ function preferenceFingerprint(ui: any, settings: any) {
 
 // factoryPreferenceSnapshot 是「出厂偏好视图」的写盘形状：
 // 必须与 saveMetaOnly 写前补全的 ui 键完全一致，否则默认值指纹会被
-// activeGroupId / activeWorkspaceId 这类空字段误判成「用户已修改」。
+// activeWorkspaceId 这类空字段误判成「用户已修改」。
 let factoryPreferenceSnapshotCache: ClientPreferences | null = null
 function factoryPreferenceSnapshot(): ClientPreferences {
   if (factoryPreferenceSnapshotCache === null) {
@@ -173,7 +165,6 @@ function factoryPreferenceSnapshot(): ClientPreferences {
       {
         ...shell.ui,
         activeRoleId: '',
-        activeGroupId: '',
         activeWorkspaceId: '',
         activeTargetKind: 'role',
       },
@@ -194,7 +185,7 @@ function factoryPreferenceFingerprint() {
   return factoryPreferenceFingerprintCache
 }
 
-const PREFERENCE_SELECTION_UI_KEYS = new Set(['activeRoleId', 'activeGroupId', 'activeWorkspaceId', 'activeTargetKind'])
+const PREFERENCE_SELECTION_UI_KEYS = new Set(['activeRoleId', 'activeWorkspaceId', 'activeTargetKind'])
 
 // isFactoryPreferenceView 判断一份偏好是否「没有任何自定义内容」：
 //   - 完整默认视图（归一化后）算出厂视图；
@@ -214,23 +205,21 @@ function isFactoryPreferenceView(preferences: ClientPreferences) {
 export function createSplitStorage(deps: {
   storage: { get: (k: string) => Promise<any>; set: (k: string, v: any) => Promise<void>; remove: (k: string) => Promise<void> }
   syncRoleAvatarFile?: (folder: any, role: any) => Promise<void>
-  syncGroupAvatarFile?: (folder: any, group: any) => Promise<void>
   getState?: () => any
   // 整体 load 已删除（状态组装统一走 lazyChatStore.loadShell）。
   // 这两个字段仅保留给现有控制器装配，待控制器侧清理后移除。
   setState?: (data: any) => void
   onError?: (msg: string) => void
   // 会话索引已迁出 meta：任何会话索引失效都通知上层缓存作废。
-  onSessionIndexInvalidated?: (kind: 'role' | 'group', targetId: string) => void
+  onSessionIndexInvalidated?: (kind: 'role', targetId: string) => void
   // 目录事实（实体集合 / folder 映射）变化时通知上层作废目录缓存。
   onCatalogInvalidated?: () => void
   // activeChatId 是 UI 偏好命令，由上层注入；缺省时退化为最小索引写。
-  setActiveChatCommand?: (kind: 'role' | 'group', targetId: string, chatId: string) => Promise<boolean>
+  setActiveChatCommand?: (kind: 'role', targetId: string, chatId: string) => Promise<boolean>
 }) {
   const {
     storage,
     syncRoleAvatarFile: _syncRoleAvatarFile = noop,
-    syncGroupAvatarFile: _syncGroupAvatarFile = noop,
     getState,
     onSessionIndexInvalidated,
     onCatalogInvalidated,
@@ -323,7 +312,7 @@ export function createSplitStorage(deps: {
     return p
   }
 
-  function invalidateSessionIndex(kind: 'role' | 'group', targetId: string) {
+  function invalidateSessionIndex(kind: 'role', targetId: string) {
     onSessionIndexInvalidated?.(kind, targetId)
   }
 
@@ -333,7 +322,7 @@ export function createSplitStorage(deps: {
   // 一旦注入了 setActiveChatCommand，它就是唯一写入点（命令内部自己处理
   // 「后端不支持 → 迁移垫片」的分支）。这里绝不再补写一次索引：
   // 第二个 activeChatId 写入点会让两个来源互相覆盖。
-  async function writeActiveSelection(kind: 'role' | 'group', targetId: string, chatId: string) {
+  async function writeActiveSelection(kind: 'role', targetId: string, chatId: string) {
     if (typeof setActiveChatCommand === 'function') {
       const applied = await setActiveChatCommand(kind, targetId, chatId)
       // 命令失败必须让调用方知道：这里不做「写不成就退回整包写索引」的兜底。
@@ -342,8 +331,8 @@ export function createSplitStorage(deps: {
     }
     const meta = (await loadSplitMeta()) || splitMetaCache
     if (!meta) throw new Error('存储未初始化')
-    const folder = String((kind === 'group' ? meta.groupFolders : meta.roleFolders)?.[targetId] || '').trim()
-    if (!folder) throw new Error(kind === 'group' ? '群组不存在' : '角色不存在')
+    const folder = String(meta.roleFolders?.[targetId] || '').trim()
+    if (!folder) throw new Error('角色不存在')
     // 独立使用（无 controller 注入）时的最小写：只写 activeChatId 一个字段，
     // 后端只取这一格，不会覆盖 chatIds / chatMetas / updatedAt。
     await storage.set(chatIndexKeyFor({ kind, targetId }, folder), { activeChatId: chatId })
@@ -353,12 +342,6 @@ export function createSplitStorage(deps: {
     const roleId = String(roleIdRaw || '').trim()
     if (!roleId) return
     await writeActiveSelection('role', roleId, String(chatIdRaw || '').trim())
-  }
-
-  async function setActiveGroupChatSelection(groupIdRaw: any, chatIdRaw: any) {
-    const groupId = String(groupIdRaw || '').trim()
-    if (!groupId) return
-    await writeActiveSelection('group', groupId, String(chatIdRaw || '').trim())
   }
 
   async function removeRoleChatEntry(roleIdRaw: any, chatIdRaw: any) {
@@ -371,72 +354,6 @@ export function createSplitStorage(deps: {
       const folder = String(meta?.roleFolders?.[roleId] || '').trim()
       if (folder) await storage.remove(splitChatKey(folder, chatId)).catch(() => {})
       invalidateSessionIndex('role', roleId)
-    })
-  }
-
-  async function removeGroupChatEntry(groupIdRaw: any, chatIdRaw: any) {
-    const groupId = String(groupIdRaw || '').trim()
-    const chatId = String(chatIdRaw || '').trim()
-    if (!groupId || !chatId) return
-    await withSplitMetaWrite(async () => {
-      const meta = (await loadSplitMeta()) || splitMetaCache
-      if (!meta) throw new Error('存储未初始化')
-      const folder = String(meta?.groupFolders?.[groupId] || '').trim()
-      if (folder) await storage.remove(splitGroupChatKey(folder, chatId)).catch(() => {})
-      invalidateSessionIndex('group', groupId)
-    })
-  }
-
-  async function saveGroupEntity(group: any) {
-    const groupId = String(group?.id || '').trim()
-    if (!groupId || !group || typeof group !== 'object') throw new Error('群组无效')
-
-    await withSplitMetaWrite(async () => {
-      const meta = (await loadSplitMeta()) || splitMetaCache
-      if (!meta) throw new Error('存储未初始化')
-
-      const groupOrder = stringList((meta as any).groupOrder)
-      if (!groupOrder.includes(groupId)) groupOrder.unshift(groupId)
-
-      const groupFolders = stringMap((meta as any).groupFolders)
-      if (!groupFolders[groupId]) {
-        groupFolders[groupId] = uniqueFolder(groupFolderName(group), new Set(Object.values(groupFolders)), groupId, 'group')
-      }
-      const folder = groupFolders[groupId]
-
-      await writeRequired(storage, splitGroupKey(folder), group)
-      await _syncGroupAvatarFile(folder, group)
-      await writeRequired(storage, splitGroupsIndexKey(), { schemaVersion: SPLIT_SCHEMA_VERSION, updatedAt: now(), groupOrder, groupFolders })
-
-      commitSplitMetaCache({ ...meta, groupOrder, groupFolders })
-      onCatalogInvalidated?.()
-    })
-  }
-
-  async function removeGroupEntity(groupIdRaw: any) {
-    const groupId = String(groupIdRaw || '').trim()
-    if (!groupId) throw new Error('群组无效')
-
-    await withSplitMetaWrite(async () => {
-      const meta = (await loadSplitMeta()) || splitMetaCache
-      if (!meta) throw new Error('存储未初始化')
-
-      const groupOrder = stringList((meta as any).groupOrder).filter((id) => id !== groupId)
-      const groupFolders = stringMap((meta as any).groupFolders)
-      const folder = groupFolders[groupId]
-      if (!folder) throw new Error('群组不存在')
-
-      const chatIds = await readScopeChatIds('group', groupId, folder)
-      delete groupFolders[groupId]
-
-      await removeRequired(storage, splitGroupKey(folder))
-      await storage.remove(splitGroupChatIndexKey(folder)).catch(() => {})
-      for (const chatId of chatIds) await storage.remove(splitGroupChatKey(folder, chatId)).catch(() => {})
-
-      await writeRequired(storage, splitGroupsIndexKey(), { schemaVersion: SPLIT_SCHEMA_VERSION, updatedAt: now(), groupOrder, groupFolders })
-      invalidateSessionIndex('group', groupId)
-      commitSplitMetaCache({ ...meta, groupOrder, groupFolders })
-      onCatalogInvalidated?.()
     })
   }
 
@@ -529,9 +446,9 @@ export function createSplitStorage(deps: {
   }
 
   // readScopeChatIds 只读一次 scope 索引，用于删除实体时清理会话文件。
-  async function readScopeChatIds(kind: 'role' | 'group', targetId: string, folder: string) {
+  async function readScopeChatIds(kind: 'role', targetId: string, folder: string) {
     const raw = await storage.get(chatIndexKeyFor({ kind, targetId }, folder)).catch(() => null)
-    return normalizeStoredChatIndex(raw, { kind, targetId }, kind === 'group' ? '群聊' : '新聊天').chatIds
+    return normalizeStoredChatIndex(raw, { kind, targetId }, '新聊天').chatIds
   }
 
   // ensureSplitStoreReady 只建立「客户端可用」的最小存储骨架：
@@ -540,8 +457,7 @@ export function createSplitStorage(deps: {
   //
   // meta/index 已降级为目录 / 派生字段的只读投影，由 studio 后端组装，
   // 前端绝不再预写空 meta；客户端偏好则走 client-state/preferences。
-  // 不再预写 groups/index、providers/index：前者只在用户改群组顺序时写，
-  // 后者已是纯派生物（顺序由业务端供应商列表决定）。
+  // 不再预写 providers/index：它是纯派生物（顺序由业务端供应商列表决定）。
   async function ensureSplitStoreReady() {
     const meta = (await loadSplitMeta()) || splitMetaCache
     if (meta) return
@@ -570,10 +486,9 @@ export function createSplitStorage(deps: {
       if (!state?.data) return
 
       state.data.ui.activeRoleId = String(state.draft?.activeRoleId || '')
-      ;(state.data.ui as any).activeGroupId = String(state.draft?.activeGroupId || '')
       ;(state.data.ui as any).activeWorkspaceId = String((state.draft as any)?.activeWorkspaceId || '')
       const targetKind = String(state.draft?.activeTargetKind || '').trim()
-      ;(state.data.ui as any).activeTargetKind = targetKind === 'group' ? 'group' : targetKind === 'workspace' ? 'workspace' : 'role'
+      ;(state.data.ui as any).activeTargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
 
       // 写盘 payload 与指纹共用同一份「投影自有 settings」过滤：
       // providers / stickers / assist 子键都不进入偏好通道。
@@ -675,14 +590,10 @@ export function createSplitStorage(deps: {
     ensureSplitStoreReady,
     saveRoleEntity,
     removeRoleEntity,
-    saveGroupEntity,
-    removeGroupEntity,
     saveProviderEntity,
     removeProviderEntity,
     setActiveRoleChatSelection,
     removeRoleChatEntry,
-    setActiveGroupChatSelection,
-    removeGroupChatEntry,
     saveMetaOnly,
     saveFavoritesOnly,
     saveDesksOnly,

@@ -231,7 +231,6 @@ describe('ChatMessageList 行级渲染预算', () => {
       kind: 'eb-role-run',
       runId: 'run-live',
       roleId: 'role-1',
-      groupId: '',
       workspaceId: '',
       sessionId: 'session-1',
       inputMessageId: 'm-5',

@@ -14,7 +14,7 @@ import {
 import { useEvent } from './useEvent'
 import { useScopedUiVersion } from './useScopedUiVersion'
 
-type TargetKind = 'role' | 'group' | 'workspace'
+type TargetKind = 'role' | 'workspace'
 
 export function useSessionRunObservations(deps: {
   data: any
@@ -133,7 +133,7 @@ export function useSessionRunObservations(deps: {
       const tid = String(targetId || '')
       const cid = String(chatId || '')
       if (!tid || !cid) return false
-      const box = targetKind === 'group' ? data?.chatsByGroup?.[tid] : targetKind === 'workspace' ? (data as any)?.chatsByWorkspace?.[tid] : data?.chatsByRole?.[tid]
+      const box = targetKind === 'workspace' ? (data as any)?.chatsByWorkspace?.[tid] : data?.chatsByRole?.[tid]
       const meta = Array.isArray(box?.chatMetas) ? box.chatMetas.find((m: any) => String(m?.id || '') === cid) : null
       return readActiveEbRunCardsForTarget(s, targetKind, tid, cid).length > 0 || normalizeChatSessionRunStatus(meta?.runStatus || meta?.status) === 'running'
     },

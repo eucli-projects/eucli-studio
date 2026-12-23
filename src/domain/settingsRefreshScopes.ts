@@ -53,7 +53,6 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
     entity('toolParallelLimitConfig'),
   ],
   workspaces: [APP_DATA, entity('workspaces'), entity('roles'), NAVIGATION, UI_SHELL],
-  groups: [APP_DATA, entity('groups'), entity('roles'), NAVIGATION, UI_SHELL],
   services: [APP_DATA, SETTINGS, entity('providers'), entity('modelGroups')],
   eb: [],
   appearance: [APP_DATA, SETTINGS],

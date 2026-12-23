@@ -7,10 +7,8 @@ describe('createEmptyShellData', () => {
     const data = createEmptyShellData()
 
     expect(data.roles).toEqual([])
-    expect(data.groups).toEqual([])
     expect(data.workspaces).toEqual([])
     expect(data.chatsByRole).toEqual({})
-    expect(data.chatsByGroup).toEqual({})
     expect(data.chatsByWorkspace).toEqual({})
     expect(data.settings.providers).toEqual([])
     expect(data.settings.stickers).toMatchObject({ enabled: false, categories: [], map: {} })

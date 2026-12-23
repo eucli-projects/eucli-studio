@@ -33,7 +33,7 @@ export function SidebarSessionList(props: {
     title: string,
   ) => void
   chatSessionRunIndicatorKind: (
-    targetKind: 'role' | 'group' | 'workspace',
+    targetKind: 'role' | 'workspace',
     targetId: string,
     chat: any,
     selected: boolean,

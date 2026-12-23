@@ -12,7 +12,6 @@ const baseSession = {
 describe('normalizeStoredChat', () => {
   it.each([
     ['role', { roleId: 'role-1' }],
-    ['group', { groupId: 'group-1' }],
     ['workspace', { workspaceId: 'workspace-1/role-1', roleId: 'role-1' }],
   ])('keeps session facts for %s chat input', (_kind, identity) => {
     const chat = normalizeStoredChat({
@@ -26,7 +25,7 @@ describe('normalizeStoredChat', () => {
         'modelOverride.modelId': 'model-1',
         'hookPrompt.mode': 'none',
       },
-    }, _kind as 'role' | 'group' | 'workspace')
+    }, _kind as 'role' | 'workspace')
 
     expect(chat).toMatchObject({
       id: 'session-1',

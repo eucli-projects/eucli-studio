@@ -64,8 +64,8 @@ function createHarness(options?: { kind?: 'role' | 'workspace' }) {
   const state: any = {
     data:
       kind === 'workspace'
-        ? { chatsByRole: {}, chatsByGroup: {}, chatsByWorkspace: { [wsTargetId]: box } }
-        : { chatsByRole: { 'role-1': box }, chatsByGroup: {}, chatsByWorkspace: {} },
+        ? { chatsByRole: {}, chatsByWorkspace: { [wsTargetId]: box } }
+        : { chatsByRole: { 'role-1': box }, chatsByWorkspace: {} },
   }
 
   const emittedScopes: string[] = []

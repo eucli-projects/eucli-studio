@@ -4,7 +4,7 @@ import { normalizeData } from '../domain/dataNormalizers'
 import { createLazyChatStore } from './lazyChatStore'
 import { createSplitStorage } from './splitStorage'
 
-const DRAFT = { activeRoleId: '', activeGroupId: '', activeWorkspaceId: '', activeTargetKind: 'role' }
+const DRAFT = { activeRoleId: '', activeWorkspaceId: '', activeTargetKind: 'role' }
 
 function normalizedSettings(): Record<string, any> {
   const data = normalizeData({
@@ -13,8 +13,6 @@ function normalizedSettings(): Record<string, any> {
     favorites: {},
     roles: [],
     chatsByRole: {},
-    groups: [],
-    chatsByGroup: {},
     ui: {},
   })
   return data.settings
@@ -29,12 +27,10 @@ function metaDoc(settings: Record<string, any>) {
     schemaVersion: SPLIT_SCHEMA_VERSION,
     dataVersion: VERSION,
     updatedAt: 100,
-    ui: { activeRoleId: '', activeGroupId: '', activeWorkspaceId: '', activeTargetKind: 'role' },
+    ui: { activeRoleId: '', activeWorkspaceId: '', activeTargetKind: 'role' },
     settings,
     roleOrder: [],
     roleFolders: {},
-    groupOrder: [],
-    groupFolders: {},
   }
 }
 

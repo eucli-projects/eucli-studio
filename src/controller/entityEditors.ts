@@ -1,10 +1,10 @@
-import { now, uid, clamp, clampTemp, normImagePaths } from '../core/utils'
+import { now, uid, clampTemp, normImagePaths } from '../core/utils'
 import { looksLikeImageDataUrl } from '../domain/textProcessing'
 import { createStateAccessors } from '../state/stateAccessors'
-import { activeEbRoleRunCards, activeEbRoleRunCardsForSession, activeEbRunCardsForTarget } from '../domain/activeRunCards'
+import { activeEbRoleRunCardsForSession } from '../domain/activeRunCards'
 import { chatMetaFromChat } from '../domain/chatMeta'
 import { writeChatListProjection } from '../domain/chatListProjection'
-import { NEW_GROUP_ID, NEW_PROVIDER_ID, NEW_ROLE_ID } from '../domain/constants'
+import { NEW_PROVIDER_ID, NEW_ROLE_ID } from '../domain/constants'
 import { emptyRoleToolPolicy, normalizeRoleToolPolicy } from '../domain/toolPolicy'
 import { modelCandidateKey, normalizeDefaultCandidateId, normalizeRoleModelCandidates } from '../domain/roleModelCandidates'
 import { clearPendingChatForTarget, createPendingChatEntry } from '../domain/pendingChat'
@@ -37,16 +37,6 @@ function roleSessionHasActiveRun(state: any, roleId: string, sessionId: string):
   return activeEbRoleRunCardsForSession(state, roleId, sessionId).length > 0
 }
 
-function groupSessionHasActiveRun(state: any, groupId: string, sessionId: string): boolean {
-  return activeEbRunCardsForTarget(state, 'group', groupId, sessionId).length > 0
-}
-
-function groupHasActiveRun(state: any, groupId: string): boolean {
-  const gid = String(groupId || '').trim()
-  if (!gid) return false
-  return activeEbRoleRunCards(state).some((card) => String(card?.groupId || '').trim() === gid)
-}
-
 function imageBasename(p: string): string {
   const s = String(p || '')
   const a = s.lastIndexOf('/')
@@ -66,8 +56,6 @@ export function createEntityEditors(deps: {
   save: () => Promise<void>
   saveRoleEntity?: (role: any) => Promise<void>
   removeRoleEntity?: (roleId: any) => Promise<void>
-  saveGroupEntity?: (group: any) => Promise<void>
-  removeGroupEntity?: (groupId: any) => Promise<void>
   saveProviderEntity?: (provider: any) => Promise<void>
   removeProviderEntity?: (providerId: any) => Promise<void>
   // 写结果未知时读取后端权威实体：404 / *.not_found 映射为 null，
@@ -82,22 +70,19 @@ export function createEntityEditors(deps: {
   shrinkImageDataUrl: (dataUrl: string, maxSide: number) => Promise<string>
   filesImages: { delete?: (req: any) => Promise<any> }
   ensureChatLoaded?: (rid: string, cid: string) => Promise<any>
-  ensureGroupChatLoaded?: (gid: string, cid: string) => Promise<any>
   renameRoleChatInStore?: (rid: string, cid: string, title: string) => Promise<void>
-  renameGroupChatInStore?: (gid: string, cid: string, title: string) => Promise<void>
-  removeChatInStore?: (kind: 'role' | 'group', targetId: string, chatId: string) => Promise<void>
+  removeChatInStore?: (kind: 'role', targetId: string, chatId: string) => Promise<void>
   setRoleActiveChatSelection?: (roleId: string, chatId: string) => Promise<void>
-  setGroupActiveChatSelection?: (groupId: string, chatId: string) => Promise<void>
-  removeLoadedChat?: (kind: 'role' | 'group', targetId: string, chatId: string) => void
+  removeLoadedChat?: (kind: 'role', targetId: string, chatId: string) => void
   // 删除会话 / 实体时推进代数并作废缓存：删除之前发起的读写不得回填。
-  onChatDeleted?: (kind: 'role' | 'group', targetId: string, chatId: string) => void
-  onTargetDeleted?: (kind: 'role' | 'group', targetId: string) => void
+  onChatDeleted?: (kind: 'role', targetId: string, chatId: string) => void
+  onTargetDeleted?: (kind: 'role', targetId: string) => void
   // 重命名回包也要带代数：期间会话被删除，旧标题不能把会话重新写回列表。
   sessionWrites?: SessionWriteGuard
   cleanupFavoriteRefsForTarget: (kind: string, targetId: string) => void
   cleanupFavoriteRefsForChat: (targetKind: string, targetId: string, roleId: string, chatId: string) => void
 }) {
-  const { getState, save, saveRoleEntity, removeRoleEntity, saveGroupEntity, removeGroupEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, ensureGroupChatLoaded, renameRoleChatInStore, renameGroupChatInStore, removeChatInStore, setRoleActiveChatSelection, setGroupActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
+  const { getState, save, saveRoleEntity, removeRoleEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, renameRoleChatInStore, removeChatInStore, setRoleActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
   const sa = createStateAccessors({ getState })
 
   function scrollToBottomSoon() {
@@ -110,41 +95,41 @@ export function createEntityEditors(deps: {
     }
   }
 
-  function notifyChatSelected(kind: 'role' | 'group', targetId: string, chatId: string) {
+  function notifyChatSelected(targetId: string, chatId: string) {
     if (!targetId || !chatId) return
     notifyScopes([
       refreshScopes.navigation(),
       refreshScopes.composer(),
-      refreshScopes.chatList(kind, targetId),
+      refreshScopes.chatList('role', targetId),
     ])
   }
 
-  function notifyChatLoaded(kind: 'role' | 'group', targetId: string, chatId: string) {
+  function notifyChatLoaded(targetId: string, chatId: string) {
     if (!targetId || !chatId) return
     notifyScopes([
-      refreshScopes.session(kind, targetId, chatId),
-      refreshScopes.chatList(kind, targetId),
+      refreshScopes.session('role', targetId, chatId),
+      refreshScopes.chatList('role', targetId),
     ])
   }
 
-  function loadPickedChatInBackground(kind: 'role' | 'group', targetId: string, chatId: string, load?: (targetId: string, chatId: string) => Promise<any>) {
+  function loadPickedChatInBackground(targetId: string, chatId: string, load?: (targetId: string, chatId: string) => Promise<any>) {
     if (typeof load !== 'function') return
     Promise.resolve()
       .then(() => load(targetId, chatId))
       .then((chat) => {
         const state = getState()
         if (!state.data) return
-        const box = kind === 'group' ? (state.data as any).chatsByGroup?.[targetId] : state.data.chatsByRole?.[targetId]
+        const box = state.data.chatsByRole?.[targetId]
         const stillActive = String(box?.activeChatId || '') === chatId
-        if (stillActive) notifyChatLoaded(kind, targetId, chatId)
+        if (stillActive) notifyChatLoaded(targetId, chatId)
         if (stillActive && chat) scrollToBottomSoon()
       })
       .catch((error: any) => {
         const state = getState()
-        const box = kind === 'group' ? (state.data as any)?.chatsByGroup?.[targetId] : state.data?.chatsByRole?.[targetId]
+        const box = state.data?.chatsByRole?.[targetId]
         if (String(box?.activeChatId || '') !== chatId) return
         showToast?.(String(error?.message || error || '会话加载失败'), { kind: 'error' })
-        notifyScopes([refreshScopes.session(kind, targetId, chatId)])
+        notifyScopes([refreshScopes.session('role', targetId, chatId)])
       })
   }
 
@@ -169,28 +154,6 @@ export function createEntityEditors(deps: {
     const state = getState()
     state.draft.roleAvatarImage = ''
     state.draft.roleAvatarImageCropSrc = ''
-    notifyScopes([refreshScopes.uiShell()])
-  }
-
-  async function pickGroupAvatarImage() {
-    const state = getState()
-    if (state.loading) return
-    try {
-      const picked = await pickShrunkImage({ pickImageFiles, shrinkImageDataUrl, maxSide: AVATAR_MAX_SIDE })
-      if (picked.kind === 'unavailable') return showToast?.('未授权：files.pickImages', { kind: 'error' })
-      if (picked.kind === 'cancelled') return showToast?.('未选择图片', { kind: 'error' })
-      if (picked.kind === 'invalid') return showToast?.('头像图片无效', { kind: 'error' })
-      ;(state.draft as any).groupAvatarImageCropSrc = picked.dataUrl
-      notifyScopes([refreshScopes.uiShell()])
-    } catch (e: any) {
-      showToast?.(String(e?.message || e || '选择头像失败'), { kind: 'error' })
-    }
-  }
-
-  function clearGroupAvatarImage() {
-    const state = getState()
-    ;(state.draft as any).groupAvatarImage = ''
-    ;(state.draft as any).groupAvatarImageCropSrc = ''
     notifyScopes([refreshScopes.uiShell()])
   }
 
@@ -433,16 +396,12 @@ export function createEntityEditors(deps: {
     const previousChatsByRole = state.data.chatsByRole && typeof state.data.chatsByRole === 'object' ? { ...state.data.chatsByRole } : {}
     const previousActiveRoleId = String(state.draft.activeRoleId || '')
     const previousActiveTargetKind = String((state.draft as any).activeTargetKind || '')
-    const previousActiveGroupId = String((state.draft as any).activeGroupId || '')
     state.data.roles = state.data.roles.filter((r: any) => String(r?.id) !== rid)
     if (state.data.chatsByRole && typeof state.data.chatsByRole === 'object') delete state.data.chatsByRole[rid]
     cleanupFavoriteRefsForTarget('role', rid)
 
     state.draft.activeRoleId = String(state.data.roles[0]?.id || '')
-    if (!Array.isArray((state.data as any).groups) || !(state.data as any).groups.length) {
-      ;(state.draft as any).activeTargetKind = 'role'
-      ;(state.draft as any).activeGroupId = ''
-    }
+    ;(state.draft as any).activeTargetKind = 'role'
     try {
       await removeRoleEntity?.(rid)
       showToast?.('角色已删除', { kind: 'success' })
@@ -466,188 +425,9 @@ export function createEntityEditors(deps: {
       state.data.chatsByRole = previousChatsByRole
       state.draft.activeRoleId = previousActiveRoleId
       ;(state.draft as any).activeTargetKind = previousActiveTargetKind
-      ;(state.draft as any).activeGroupId = previousActiveGroupId
       showToast?.(entityWriteFailureMessage({ action: 'delete', outcome, error: e, entityLabel: '角色' }), { kind: 'error' })
       activateComposerDraftForCurrentSession(state)
       if (notify) notifyScopes([refreshScopes.entities('roles'), refreshScopes.navigation(), refreshScopes.uiShell()])
-      return false
-    }
-  }
-
-  // ===== Group CRUD =====
-
-  function populateNewGroupDraft() {
-    const state = getState()
-    if (!state.data) return false
-    ;(state.draft as any).editGroupId = NEW_GROUP_ID
-    ;(state.draft as any).groupName = '新群组'
-    ;(state.draft as any).groupAvatarImage = ''
-    ;(state.draft as any).groupAvatarImageCropSrc = ''
-    ;(state.draft as any).groupPrompt = ''
-    ;(state.draft as any).groupMode = 'roundRobin'
-    const roleIds = Array.isArray(state.data.roles) ? state.data.roles.map((role: any) => String(role?.id || '').trim()).filter(Boolean).slice(0, 3) : []
-    ;(state.draft as any).groupMemberRoleIds = roleIds
-    ;(state.draft as any).groupRoundRobinOrder = roleIds.slice()
-    ;(state.draft as any).groupRandomWeights = Object.fromEntries(roleIds.map((roleId: string) => [roleId, 1]))
-    ;(state.draft as any).groupRandomMinCount = 1
-    ;(state.draft as any).groupRandomMaxCount = Math.max(1, Math.min(2, roleIds.length || 1))
-    return true
-  }
-
-  function openNewGroupEditor() {
-    if (!populateNewGroupDraft()) return
-    ;(getState().draft as any).groupEditorInPlace = false
-    getState().modal = 'group'
-    notifyScopes([refreshScopes.uiShell()])
-  }
-
-  function createGroup() {
-    openNewGroupEditor()
-  }
-
-  function openNewGroupEditorInPlace() {
-    if (!populateNewGroupDraft()) return
-    ;(getState().draft as any).groupEditorInPlace = true
-    notifyScopes([refreshScopes.uiShell()])
-  }
-
-  function openGroupEditor(groupId: any) {
-    if (!populateGroupDraft(groupId)) return
-    ;(getState().draft as any).groupEditorInPlace = false
-    getState().modal = 'group'
-    notifyScopes([refreshScopes.uiShell()])
-  }
-
-  function openGroupEditorInPlace(groupId: any) {
-    if (!populateGroupDraft(groupId)) return
-    ;(getState().draft as any).groupEditorInPlace = true
-    notifyScopes([refreshScopes.uiShell()])
-  }
-
-  function populateGroupDraft(groupId: any) {
-    const state = getState()
-    if (!state.data) return false
-    const gid = String(groupId || '').trim()
-    if (!gid) return false
-    const group = (state.data as any).groups?.find((item: any) => String(item?.id || '') === gid) || null
-    if (!group) return false
-    const random = group.random && typeof group.random === 'object' ? group.random : {}
-    ;(state.draft as any).editGroupId = gid
-    ;(state.draft as any).groupName = String(group.name || '')
-    ;(state.draft as any).groupAvatarImage = looksLikeImageDataUrl(group.avatarImage) ? String(group.avatarImage || '') : ''
-    ;(state.draft as any).groupAvatarImageCropSrc = ''
-    ;(state.draft as any).groupPrompt = String(group.prompt || '')
-    ;(state.draft as any).groupMode = String(group.mode || '') === 'random' ? 'random' : 'roundRobin'
-    const memberRoleIds = Array.isArray(group.memberRoleIds) ? group.memberRoleIds.map((id: any) => String(id || '').trim()).filter(Boolean) : []
-    ;(state.draft as any).groupMemberRoleIds = memberRoleIds
-    ;(state.draft as any).groupRoundRobinOrder = Array.isArray(group.roundRobinOrder) ? group.roundRobinOrder.map((id: any) => String(id || '').trim()).filter((id: string) => memberRoleIds.includes(id)) : memberRoleIds.slice()
-    ;(state.draft as any).groupRandomWeights = random.weightsByRoleId && typeof random.weightsByRoleId === 'object' ? { ...random.weightsByRoleId } : {}
-    ;(state.draft as any).groupRandomMinCount = Math.max(1, Math.round(Number(random.minCount || 1)))
-    ;(state.draft as any).groupRandomMaxCount = Math.max(1, Math.round(Number(random.maxCount || Math.min(2, memberRoleIds.length || 1))))
-    return true
-  }
-
-  async function saveGroupEditor() {
-    const state = getState()
-    if (!state.data) return
-    const gid = String((state.draft as any).editGroupId || '').trim()
-    const isNew = gid === NEW_GROUP_ID
-    const name = String((state.draft as any).groupName || '').replace(/\s+/g, ' ').trim() || '未命名群组'
-    const avatarImage = looksLikeImageDataUrl((state.draft as any).groupAvatarImage) ? String((state.draft as any).groupAvatarImage || '') : ''
-    const prompt = String((state.draft as any).groupPrompt || '').trim()
-    const mode = String((state.draft as any).groupMode || '') === 'random' ? 'random' : 'roundRobin'
-    const roleIdSet = new Set((Array.isArray(state.data.roles) ? state.data.roles : []).map((role: any) => String(role?.id || '').trim()).filter(Boolean))
-    const memberRoleIds = Array.isArray((state.draft as any).groupMemberRoleIds) ? (state.draft as any).groupMemberRoleIds.map((id: any) => String(id || '').trim()).filter((id: string) => id && roleIdSet.has(id)) : []
-    if (!memberRoleIds.length) return showToast?.('请至少选择一个成员角色', { kind: 'error' })
-    const order = Array.isArray((state.draft as any).groupRoundRobinOrder) ? (state.draft as any).groupRoundRobinOrder.map((id: any) => String(id || '').trim()).filter((id: string) => memberRoleIds.includes(id)) : []
-    const seen = new Set(order)
-    for (const roleId of memberRoleIds) if (!seen.has(roleId)) order.push(roleId)
-    const weightsSource = (state.draft as any).groupRandomWeights && typeof (state.draft as any).groupRandomWeights === 'object' ? (state.draft as any).groupRandomWeights : {}
-    const weightsByRoleId: Record<string, number> = {}
-    for (const roleId of memberRoleIds) weightsByRoleId[roleId] = Math.max(0, Math.round(Number(weightsSource[roleId] ?? 1)))
-    let minCount = clamp(Math.round(Number((state.draft as any).groupRandomMinCount || 1)), 1, 20)
-    let maxCount = clamp(Math.round(Number((state.draft as any).groupRandomMaxCount || Math.min(2, memberRoleIds.length || 1))), 1, 20)
-    minCount = Math.min(minCount, memberRoleIds.length)
-    maxCount = Math.min(Math.max(maxCount, minCount), memberRoleIds.length)
-
-    if (isNew) {
-      const groupId = uid('g')
-      const group = { id: groupId, name, avatarImage, prompt, mode, memberRoleIds, roundRobinOrder: order, random: { weightsByRoleId, minCount, maxCount }, createdAt: now(), updatedAt: now() }
-      try {
-        if (typeof saveGroupEntity !== 'function') throw new Error('群组保存通道不可用')
-        await saveGroupEntity(group)
-        if (!Array.isArray((state.data as any).groups)) (state.data as any).groups = []
-        ;(state.data as any).groups.unshift(group)
-        if (!(state.data as any).chatsByGroup || typeof (state.data as any).chatsByGroup !== 'object') (state.data as any).chatsByGroup = {}
-        ;(state.data as any).chatsByGroup[groupId] = { activeChatId: '', chatMetas: [], chats: [] }
-        ;(state.draft as any).activeTargetKind = 'group'
-        ;(state.draft as any).activeGroupId = groupId
-        showToast?.('群组已保存', { kind: 'success' })
-        closeModal()
-      } catch (e: any) {
-        showToast?.(String(e?.message || e || '群组保存失败'), { kind: 'error' })
-    notifyScopes([refreshScopes.entities('groups'), refreshScopes.uiShell()])
-      }
-      return
-    }
-
-    const group = (state.data as any).groups?.find((item: any) => String(item?.id || '') === gid) || null
-    if (!group) return
-    const previous = { ...group, memberRoleIds: Array.isArray(group.memberRoleIds) ? group.memberRoleIds.slice() : [], roundRobinOrder: Array.isArray(group.roundRobinOrder) ? group.roundRobinOrder.slice() : [], random: group.random && typeof group.random === 'object' ? { ...group.random, weightsByRoleId: { ...(group.random.weightsByRoleId || {}) } } : group.random }
-    Object.assign(group, { name, avatarImage, prompt, mode, memberRoleIds, roundRobinOrder: order, random: { weightsByRoleId, minCount, maxCount }, updatedAt: now() })
-    try {
-      await saveGroupEntity?.(group)
-      if ((state.draft as any).groupEditorInPlace === true && String((state.draft as any).editGroupId || '') === gid) {
-        populateGroupDraft(gid)
-      }
-      showToast?.('群组已保存', { kind: 'success' })
-      notifyScopes([refreshScopes.entities('groups')])
-      closeModal()
-    } catch (e: any) {
-      Object.assign(group, previous)
-      showToast?.(String(e?.message || e || '群组保存失败'), { kind: 'error' })
-    notifyScopes([refreshScopes.entities('groups'), refreshScopes.uiShell()])
-    }
-  }
-
-  async function deleteGroup(groupId: any, options?: EntityDeleteOptions) {
-    const state = getState()
-    if (!state.data) return false
-    const gid = String(groupId || '').trim()
-    if (!gid) return false
-    const notify = shouldNotifyEntityDelete(options)
-    const previousGroups = Array.isArray((state.data as any).groups) ? (state.data as any).groups.slice() : []
-    const previousChatsByGroup = (state.data as any).chatsByGroup && typeof (state.data as any).chatsByGroup === 'object' ? { ...(state.data as any).chatsByGroup } : {}
-    const previousActiveGroupId = String((state.draft as any).activeGroupId || '')
-    const previousActiveTargetKind = String((state.draft as any).activeTargetKind || '')
-    if (groupHasActiveRun(state, gid)) {
-      showToast?.('该群组有真实运行中的任务，不能删除', { kind: 'error' })
-      return false
-    }
-    onTargetDeleted?.('group', gid)
-    ;(state.data as any).groups = previousGroups.filter((group: any) => String(group?.id || '') !== gid)
-    if ((state.data as any).chatsByGroup && typeof (state.data as any).chatsByGroup === 'object') delete (state.data as any).chatsByGroup[gid]
-    if (String((state.draft as any).activeGroupId || '') === gid) {
-      ;(state.draft as any).activeGroupId = String((state.data as any).groups?.[0]?.id || '')
-      if (!(state.draft as any).activeGroupId) {
-        ;(state.draft as any).activeTargetKind = 'role'
-      }
-    }
-    try {
-      await removeGroupEntity?.(gid)
-      cleanupFavoriteRefsForTarget('group', gid)
-      showToast?.('群组已删除', { kind: 'success' })
-      activateComposerDraftForCurrentSession(state)
-      if (notify) notifyScopes([refreshScopes.entities('groups'), refreshScopes.navigation(), refreshScopes.uiShell()])
-      return true
-    } catch (e: any) {
-      ;(state.data as any).groups = previousGroups
-      ;(state.data as any).chatsByGroup = previousChatsByGroup
-      ;(state.draft as any).activeGroupId = previousActiveGroupId
-      ;(state.draft as any).activeTargetKind = previousActiveTargetKind
-      showToast?.(String(e?.message || e || '群组删除失败'), { kind: 'error' })
-      activateComposerDraftForCurrentSession(state)
-      if (notify) notifyScopes([refreshScopes.entities('groups'), refreshScopes.navigation(), refreshScopes.uiShell()])
       return false
     }
   }
@@ -902,7 +682,6 @@ export function createEntityEditors(deps: {
     if (!pending) return
     saveActiveComposerDraftMirror(state)
     state.pendingChat = pending
-    state.pendingGroupChat = null
     state.branchDraft = null
     state.sideTab = 'chats'
     activateComposerDraftForCurrentSession(state)
@@ -917,32 +696,7 @@ export function createEntityEditors(deps: {
     }
   }
 
-  function createChatForActiveGroup() {
-    const state = getState()
-    const group = sa.activeGroup()
-    if (!group) return showToast?.('请先选择群组', { kind: 'error' })
-    const pending = createPendingChatEntry('group', String((group as any).id || ''), '群聊')
-    if (!pending) return
-    saveActiveComposerDraftMirror(state)
-    state.pendingChat = null
-    state.pendingGroupChat = pending
-    state.branchDraft = null
-    state.sideTab = 'chats'
-    activateComposerDraftForCurrentSession(state)
-    notifyScopes([refreshScopes.navigation(), refreshScopes.composer(), refreshScopes.chatList('group', String((group as any).id || ''))])
-    scrollToBottomSoon()
-    const gid = String((group as any).id || '')
-    return {
-      pendingChatId: String(pending.chat.id || ''),
-      targetKind: 'group' as const,
-      targetId: gid,
-      roleId: '',
-      title: String(pending.chat.title || ''),
-    }
-  }
-
   async function createChatForActiveTarget() {
-    if (sa.activeTargetKind() === 'group') return createChatForActiveGroup()
     return createChatForActiveRole()
   }
 
@@ -962,32 +716,12 @@ export function createEntityEditors(deps: {
     writeActiveChatSelection(box, cid)
     activateComposerDraftForCurrentSession(state)
     ;(setRoleActiveChatSelection?.(targetId, cid) || save()).catch(() => {})
-    notifyChatSelected('role', targetId, cid)
+    notifyChatSelected(targetId, cid)
     scrollToBottomSoon()
-    loadPickedChatInBackground('role', targetId, cid, ensureChatLoaded)
-  }
-
-  async function pickChatForActiveGroup(chatId: any) {
-    const state = getState()
-    const group = sa.activeGroup()
-    if (!group || !state.data) return
-    const targetId = String((group as any).id || '')
-    saveActiveComposerDraftMirror(state)
-    clearPendingChatForTarget(state, 'group', targetId)
-    const box = sa.ensureGroupChatsBoxBare(targetId)
-    if (!box) return
-    const cid = String(chatId || '')
-    if (!boxHasChatRef(box, cid)) return
-    writeActiveChatSelection(box, cid)
-    activateComposerDraftForCurrentSession(state)
-    ;(setGroupActiveChatSelection?.(targetId, cid) || save()).catch(() => {})
-    notifyChatSelected('group', targetId, cid)
-    scrollToBottomSoon()
-    loadPickedChatInBackground('group', targetId, cid, ensureGroupChatLoaded)
+    loadPickedChatInBackground(targetId, cid, ensureChatLoaded)
   }
 
   function pickChatForActiveTarget(chatId: any) {
-    if (sa.activeTargetKind() === 'group') return pickChatForActiveGroup(chatId)
     return pickChatForActiveRole(chatId)
   }
 
@@ -1044,48 +778,6 @@ export function createEntityEditors(deps: {
     return true
   }
 
-  async function renameGroupChatTitle(groupId: any, chatId: any, title: any) {
-    const state = getState()
-    if (!state.data) return false
-    const gid = String(groupId || '').trim()
-    const cid = String(chatId || '').trim()
-    if (!gid || !cid) return false
-
-    const box = sa.ensureGroupChatsBoxBare(gid)
-    if (!box) return false
-    let t = String(title ?? '').replace(/\s+/g, ' ').trim()
-    if (t.length > 80) t = t.slice(0, 80).trim()
-    t = t || '群聊'
-    const writeToken = sessionWrites?.capture('group', gid, cid) || null
-
-    try {
-      if (typeof renameGroupChatInStore !== 'function') throw new Error('群聊标题保存通道不可用')
-      await renameGroupChatInStore(gid, cid, t)
-      if (sessionWrites && !sessionWrites.isCurrent(writeToken)) return false
-    } catch (e: any) {
-      showToast?.(String(e?.message || e || '群聊标题保存失败'), { kind: 'error' })
-    notifyScopes([refreshScopes.chatList('group', gid)])
-      return false
-    }
-
-    const chats = Array.isArray(box.chats) ? box.chats : []
-    const chat = chats.find((item: any) => String(item?.id || '') === cid) || null
-    if (chat) {
-      chat.title = t
-      chat.updatedAt = now()
-      writeChatListProjection(box, { kind: 'upsertMeta', meta: chatMetaFromChat(chat, '群聊'), fallbackTitle: '群聊' })
-    } else {
-      const old = Array.isArray(box.chatMetas) ? box.chatMetas.find((item: any) => String(item?.id || '') === cid) : null
-      writeChatListProjection(box, {
-        kind: 'upsertMeta',
-        fallbackTitle: '群聊',
-        meta: { id: cid, title: t, createdAt: Number(old?.createdAt || now()), updatedAt: now(), lastMessagePreview: String(old?.lastMessagePreview || ''), messageCount: Number(old?.messageCount || 0), hasPending: !!old?.hasPending },
-      })
-    }
-    notifyScopes([refreshScopes.chatList('group', gid)])
-    return true
-  }
-
   // ===== Image path collection =====
 
   function collectChatImagePathSet(chat: any): Set<string> {
@@ -1119,42 +811,6 @@ export function createEntityEditors(deps: {
         }
       }
     }
-    return out
-  }
-
-  function collectOtherChatsImagePathSetForGroup(excludeGroupId: string, excludeChatId: string): Set<string> {
-    const state = getState()
-    const out = new Set<string>()
-    if (!state.data) return out
-
-    const byRole: Record<string, any> = state.data.chatsByRole && typeof state.data.chatsByRole === 'object' ? (state.data.chatsByRole as any) : {}
-    for (const box of Object.values(byRole)) {
-      const chats = Array.isArray((box as any)?.chats) ? (box as any).chats : []
-      for (const c of chats) {
-        const paths = collectChatImagePathSet(c)
-        for (const p of paths) {
-          out.add(p)
-          const base = imageBasename(p)
-          if (base && base !== p) out.add(base)
-        }
-      }
-    }
-
-    const byGroup = (state.data as any).chatsByGroup && typeof (state.data as any).chatsByGroup === 'object' ? (state.data as any).chatsByGroup : {}
-    for (const [gid, box] of Object.entries(byGroup)) {
-      const chats = Array.isArray((box as any)?.chats) ? (box as any).chats : []
-      for (const c of chats) {
-        const cid = String((c as any)?.id || '')
-        if (String(gid) === String(excludeGroupId || '') && cid === String(excludeChatId || '')) continue
-        const paths = collectChatImagePathSet(c)
-        for (const p of paths) {
-          out.add(p)
-          const base = imageBasename(p)
-          if (base && base !== p) out.add(base)
-        }
-      }
-    }
-
     return out
   }
 
@@ -1195,35 +851,9 @@ export function createEntityEditors(deps: {
     notifyScopes([refreshScopes.navigation(), refreshScopes.chatList('role', rid)])
   }
 
-  function deleteChatForGroup(groupId: any, chatId: any) {
-    const state = getState()
-    if (!state.data) return
-    const gid = String(groupId || '').trim()
-    const cid = String(chatId || '').trim()
-    if (!gid || !cid) return
-
-    const box = sa.ensureGroupChatsBoxBare(gid)
-    if (!box) return
-    if (groupSessionHasActiveRun(state, gid, cid)) return showToast?.('该群聊有真实运行中的任务，不能删除', { kind: 'error' })
-
-    // 先换代再删本地：在途正文 / 窗口 / 索引读取落地时都会被判成旧代。
-    onChatDeleted?.('group', gid, cid)
-    writeChatListProjection(box, { kind: 'remove', chatId: cid, fallbackTitle: '群聊' })
-    cleanupFavoriteRefsForChat('group', gid, '', cid)
-    if (readActiveChatSelection(box) === cid) writeActiveChatSelection(box, firstChatIdInBox(box))
-
-    removeLoadedChat?.('group', gid, cid)
-    void removeChatInStore?.('group', gid, cid).catch(() => {})
-    void (setGroupActiveChatSelection?.(gid, readActiveChatSelection(box)) || save()).catch(() => {})
-    activateComposerDraftForCurrentSession(state)
-    notifyScopes([refreshScopes.navigation(), refreshScopes.chatList('group', gid)])
-  }
-
   return {
     pickRoleAvatarImage,
     clearRoleAvatarImage,
-    pickGroupAvatarImage,
-    clearGroupAvatarImage,
     openNewRoleEditor,
     openNewRoleEditorInPlace,
     createRole,
@@ -1231,31 +861,19 @@ export function createEntityEditors(deps: {
     openRoleEditorInPlace,
     saveRoleEditor,
     deleteRole,
-    openNewGroupEditor,
-    openNewGroupEditorInPlace,
-    createGroup,
-    openGroupEditor,
-    openGroupEditorInPlace,
-    saveGroupEditor,
-    deleteGroup,
     openProvidersEditor,
     openProviderInlineEditor,
     saveProviderInlineEditor,
     createProvider,
     deleteProvider,
     createChatForActiveRole,
-    createChatForActiveGroup,
     createChatForActiveTarget,
     pickChatForActiveRole,
-    pickChatForActiveGroup,
     pickChatForActiveTarget,
     renameChatTitle,
-    renameGroupChatTitle,
     collectChatImagePathSet,
     collectOtherChatsImagePathSet,
-    collectOtherChatsImagePathSetForGroup,
     deleteChatImages,
     deleteChatForRole,
-    deleteChatForGroup,
   }
 }

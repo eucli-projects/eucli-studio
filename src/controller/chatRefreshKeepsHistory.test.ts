@@ -54,8 +54,6 @@ function makePipeline(backend: WindowBackend) {
   const meta = {
     roleOrder: ['role-1'],
     roleFolders: { 'role-1': '角色一' },
-    groupOrder: [],
-    groupFolders: {},
     providerOrder: [],
     providerFolders: {},
     modelGroupOrder: [],
@@ -78,14 +76,12 @@ function makeState() {
     loading: false,
     data: {
       roles: [{ id: 'role-1', name: '角色 A' }],
-      groups: [],
       workspaces: [],
       chatsByRole: { 'role-1': { activeChatId: 'chat-1', chats: [] } },
-      chatsByGroup: {},
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
     },
-    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
   }
 }
 

@@ -47,16 +47,14 @@ export function ChatComposer(props: {
   composerToolsLayout: ComposerToolsLayout
   activeSessionComposerDraftKey: string
   composerInputRef: React.MutableRefObject<HTMLTextAreaElement | HTMLInputElement | null>
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   activeWorkspaceId: string
   activeChatTargetId: string
   activeChatId: string
   activeRole: any
-  activeGroup: any
   roles: any[]
   workspaces: any[]
   activeStopRunId: string
-  formatModelRefText: (modelRef: any) => string
   openImagePicker: (anchor: HTMLElement | null) => void
   hookPrompts: any
   activeHookPromptMode: 'none' | 'preset' | 'inherit'
@@ -114,11 +112,9 @@ export function ChatComposer(props: {
     activeChatTargetId,
     activeChatId,
     activeRole,
-    activeGroup,
     roles,
     workspaces,
     activeStopRunId,
-    formatModelRefText,
     openImagePicker,
     hookPrompts,
     activeHookPromptMode,
@@ -364,11 +360,7 @@ export function ChatComposer(props: {
           inputRef={composerInputRef}
           disabled={loading || !activeRole}
           hasDraftNonText={draftImages.length > 0}
-          activeTargetKind={activeTargetKind}
-          activeGroup={activeGroup}
-          roles={roles}
           activeStopRunId={activeStopRunId}
-          formatModelRefText={formatModelRefText}
           minRows={composerMinRows}
           radius={composerRadius}
           toolbarStart={(

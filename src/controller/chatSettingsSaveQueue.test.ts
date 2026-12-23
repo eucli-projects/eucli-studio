@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { createChatSettingsSaveQueue, chatSettingsActionLabels } from './chatSettingsSaveQueue'
 import { chatSettingsTargetKey } from './chatSessionTarget'
 
-function makeTarget(sessionId = 's-1', targetId = 'role-1', kind: 'role' | 'group' | 'workspace' = 'role') {
+function makeTarget(sessionId = 's-1', targetId = 'role-1', kind: 'role' | 'workspace' = 'role') {
   return {
     kind,
     targetId,
-    roleId: kind === 'group' ? '' : targetId,
-    groupId: kind === 'group' ? targetId : '',
+    roleId: targetId,
     workspaceId: kind === 'workspace' ? targetId : '',
     sessionId,
     chat: { id: sessionId },

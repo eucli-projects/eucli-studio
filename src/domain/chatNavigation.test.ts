@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { activeChatTargetKey, resolveActiveChatNav } from './chatNavigation'
 
 describe('activeChatTargetKey', () => {
-  it('角色与群组直接用自身 id', () => {
+  it('角色直接用自身 id', () => {
     expect(activeChatTargetKey('role', { roleId: 'role-1' })).toBe('role-1')
-    expect(activeChatTargetKey('group', { groupId: 'group-1' })).toBe('group-1')
   })
 
   it('工作区用「工作区::角色」复合键', () => {
@@ -16,7 +15,6 @@ describe('activeChatTargetKey', () => {
 describe('resolveActiveChatNav', () => {
   const data = {
     chatsByRole: { 'role-1': { activeChatId: 'r1', chats: [{ id: 'r1' }, { id: 'r2' }] } },
-    chatsByGroup: { 'group-1': { activeChatId: 'g2', chats: [{ id: 'g1' }, { id: 'g2' }] } },
     chatsByWorkspace: {
       'ws-1::role-a': { activeChatId: 'c2', chats: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] },
     },

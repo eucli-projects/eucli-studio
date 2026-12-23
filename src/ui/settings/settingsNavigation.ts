@@ -1,4 +1,3 @@
-import { GROUP_ENTRY_VISIBLE } from '../appConstants'
 import {
   SETTINGS_NAVIGATION_VALUES,
   normalizeSettingsNavOrder,
@@ -25,7 +24,6 @@ const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   tasks: '任务管理',
   session: '会话设置',
   workspaces: '工作区管理',
-  groups: '群组管理',
   services: 'AI 微服务',
   eb: 'eucli-box连接设置',
   appearance: '客户端外观',
@@ -38,15 +36,10 @@ const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   perfLog: '性能日志',
 }
 
-const ALL_SETTINGS_NAVIGATION_ITEMS: SettingsNavigationItem[] = SETTINGS_NAVIGATION_VALUES.map((value) => ({
+export const SETTINGS_NAVIGATION_ITEMS: SettingsNavigationItem[] = SETTINGS_NAVIGATION_VALUES.map((value) => ({
   value,
   label: SETTINGS_NAVIGATION_LABELS[value],
 }))
-
-// 群组入口显隐总开关（唯一事实源）关闭时，从导航列表过滤掉「群组管理」；开启时原样恢复。
-export const SETTINGS_NAVIGATION_ITEMS: SettingsNavigationItem[] = ALL_SETTINGS_NAVIGATION_ITEMS.filter(
-  (item) => GROUP_ENTRY_VISIBLE || item.value !== 'groups',
-)
 
 // 解析当前应显示的设置分类：给定值合法则用给定值，否则回落到排序中的第一个分类。
 export function resolveSettingsTab(value: unknown, items: SettingsNavigationItem[]): SettingsTabValue {

@@ -19,7 +19,6 @@ function createHarness() {
       chatsByRole: {
         'role-1': { activeChatId: 'chat-1', chatMetas: [], chats: [] },
       },
-      chatsByGroup: {},
     },
   }
   const store = createLazyChatStore({
@@ -66,7 +65,6 @@ describe('删除会话打断在途加载', () => {
         chatsByRole: {
           'role-1': { activeChatId: 'chat-1', chatMetas: [], chats: [] },
         },
-        chatsByGroup: {},
       },
     }
     const sessionWrites = createSessionWriteGuard()

@@ -9,9 +9,8 @@ import {
 } from './sessionIdentity'
 
 describe('会话级事实的归并规则', () => {
-  it('占位标题不算事实（「新聊天」/「群聊」/「工作区会话」）', () => {
+  it('占位标题不算事实（「新聊天」/「工作区会话」）', () => {
     expect(realSessionTitle('新聊天')).toBe('')
-    expect(realSessionTitle('群聊')).toBe('')
     expect(realSessionTitle('工作区会话')).toBe('')
     expect(realSessionTitle('真实标题')).toBe('真实标题')
     expect(sessionIdentityFromChat({ id: 'c1', title: '新聊天' })).toBeNull()

@@ -219,55 +219,6 @@ function stringList(listRaw: unknown): string[] {
   return Array.isArray(listRaw) ? listRaw.map((item) => text(item)).filter(Boolean) : []
 }
 
-function normalizedWeights(weightsRaw: unknown, members: string[]): Record<string, number> {
-  const source = plainObject(weightsRaw)
-  const out: Record<string, number> = {}
-  for (const id of members) {
-    if (source[id] !== undefined) out[id] = Number(source[id])
-  }
-  return out
-}
-
-export function isGroupDraftDirty(editingGroup: any, draft: any, editingNewGroup: boolean): boolean {
-  if (editingNewGroup) return true
-  if (!editingGroup || !draft || typeof draft !== 'object') return false
-  if (text(draft.groupAvatarImageCropSrc)) return true
-  if (String(draft.groupName ?? '') !== String(editingGroup.name ?? '')) return true
-  if (normalizedAvatar(draft.groupAvatarImage) !== normalizedAvatar(editingGroup.avatarImage)) return true
-  if (String(draft.groupPrompt ?? '') !== String(editingGroup.prompt ?? '')) return true
-
-  const savedMode = String(editingGroup.mode || '') === 'random' ? 'random' : 'roundRobin'
-  const draftMode = String(draft.groupMode || '') === 'random' ? 'random' : 'roundRobin'
-  if (draftMode !== savedMode) return true
-
-  const savedMembers = stringList(editingGroup.memberRoleIds)
-  const draftMembers = stringList(draft.groupMemberRoleIds)
-  if (canonicalJson(draftMembers) !== canonicalJson(savedMembers)) return true
-
-  const savedOrder = Array.isArray(editingGroup.roundRobinOrder)
-    ? editingGroup.roundRobinOrder.map((id: any) => text(id)).filter((id: string) => savedMembers.includes(id))
-    : savedMembers.slice()
-  const draftOrder = Array.isArray(draft.groupRoundRobinOrder)
-    ? draft.groupRoundRobinOrder.map((id: any) => text(id)).filter((id: string) => draftMembers.includes(id))
-    : draftMembers.slice()
-  if (canonicalJson(draftOrder) !== canonicalJson(savedOrder)) return true
-
-  const random = plainObject(editingGroup.random)
-  if (canonicalJson(normalizedWeights(draft.groupRandomWeights, draftMembers)) !== canonicalJson(normalizedWeights(random.weightsByRoleId, savedMembers))) {
-    return true
-  }
-  const savedMin = Math.max(1, Math.round(Number(random.minCount || 1)))
-  const draftMin = Math.max(1, Math.round(Number(draft.groupRandomMinCount || 1)))
-  if (draftMin !== savedMin) return true
-
-  const fallbackMax = Math.min(2, savedMembers.length || 1)
-  const savedMax = Math.max(1, Math.round(Number(random.maxCount || fallbackMax)))
-  const draftMax = Math.max(1, Math.round(Number(draft.groupRandomMaxCount || fallbackMax)))
-  if (draftMax !== savedMax) return true
-
-  return false
-}
-
 function workspaceDirectorySnapshots(listRaw: unknown) {
   const list = Array.isArray(listRaw) ? listRaw : []
   return list

@@ -13,7 +13,7 @@ function createHarness(options: { initialIcon?: any; failIconWrite?: boolean } =
   let iconState = options.initialIcon ?? null
   const state: any = {
     loading: false,
-    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
     data: {
       roles: [{ id: 'role-a', name: '角色A' }],
       workspaces: [
@@ -30,9 +30,8 @@ function createHarness(options: { initialIcon?: any; failIconWrite?: boolean } =
         },
       ],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
     },
   }
   const iconPath = '/api/workspaces/ws-1/icon'

@@ -12,7 +12,7 @@ import type { SessionWriteGuard } from '../storage/sessionWriteGuard'
 import { refreshScopes } from '../domain/uiRefreshScope'
 import { createDraftActions } from './actions/draftActions'
 
-export type ChatTargetKind = 'role' | 'group' | 'workspace'
+export type ChatTargetKind = 'role' | 'workspace'
 
 export type SendChatOptions = {
   forkFromMid?: string
@@ -25,7 +25,6 @@ export type ExistingMessageRunOptions = {
 
 export type RoleRunInput = {
   roleId: string
-  groupId?: string
   workspaceId?: string
   sessionId: string
   message?: string
@@ -46,22 +45,21 @@ export type ChatOperationsDeps = {
   netRequest?: (req: any) => Promise<any>
   showToast?: AiChatShowToast
   ensureActiveChatLoaded?: () => Promise<any>
-  ensureChatLoaded?: (kind: 'role' | 'group', targetId: string, chatId: string) => Promise<any>
+  ensureChatLoaded?: (kind: 'role', targetId: string, chatId: string) => Promise<any>
   ensureWorkspaceChatLoaded?: (workspaceId: string, roleId: string, chatId: string) => Promise<any>
   reloadRoleSession?: (roleId: string, sessionId: string) => Promise<any>
-  reloadGroupSession?: (groupId: string, sessionId: string) => Promise<any>
   reloadWorkspaceSession?: (workspaceId: string, roleId: string, sessionId: string) => Promise<any>
   // 写路径之后的正文失效：编辑 / 删除 / 运行落盘都必须经过它。
   // 只失效不重取——重取由紧接着的读取路径负责，一次写只产生一次读。
-  invalidateChatBody?: (scope: { kind: 'role' | 'group'; targetId: string }, chatId: string) => void
+  invalidateChatBody?: (scope: { kind: 'role'; targetId: string }, chatId: string) => void
   waitForChatSettingsSave?: () => Promise<void>
   // 写路径快照：PATCH 前用 profile=edit 取完整 parts（view 是被裁剪的视图）。
-  loadEditSnapshot?: (kind: 'role' | 'group', targetId: string, chatId: string) => Promise<any | null>
+  loadEditSnapshot?: (kind: 'role', targetId: string, chatId: string) => Promise<any | null>
   // 视图回写：把「用户在看哪条路径」变成服务端事实（design-4 决策 3）。
   // 只改视图，不改任何消息内容；后端不支持时静默跳过（本地分支状态仍然有效）。
-  persistSessionView?: (kind: 'role' | 'group', targetId: string, chatId: string, head: string, branchId: string) => Promise<void>
+  persistSessionView?: (kind: 'role', targetId: string, chatId: string, head: string, branchId: string) => Promise<void>
   // pending 会话落成真实会话后：把「用户选中了它」交给与普通点击相同的偏好持久化入口。
-  persistActiveChatSelection?: (kind: 'role' | 'group', targetId: string, chatId: string) => Promise<void>
+  persistActiveChatSelection?: (kind: 'role', targetId: string, chatId: string) => Promise<void>
   emitScope: (scope: string) => void
   scrollToBottomSoon: () => void
   readImageFileAsDataUrl: (file: File) => Promise<string>
@@ -74,7 +72,7 @@ export type ChatOperationsDeps = {
 }
 
 export function createChatOperationsShared(deps: ChatOperationsDeps) {
-  const { getState, showToast, ensureChatLoaded, ensureWorkspaceChatLoaded, reloadRoleSession, reloadGroupSession, reloadWorkspaceSession, ensureActiveChatLoaded } = deps
+  const { getState, showToast, ensureChatLoaded, ensureWorkspaceChatLoaded, reloadRoleSession, reloadWorkspaceSession, ensureActiveChatLoaded } = deps
 
   const sa = createStateAccessors({ getState })
   const cancelledRunIds = new Set<string>()
@@ -120,11 +118,7 @@ export function createChatOperationsShared(deps: ChatOperationsDeps) {
     // 不做这一步的话，reload 会命中写之前的正文，新消息消失、已删消息复活。
     invalidateChatBodyAfterWrite(targetKind, tid, sid)
     let box: any = null
-    if (targetKind === 'group') {
-      if (!state.data.chatsByGroup || typeof state.data.chatsByGroup !== 'object') state.data.chatsByGroup = {}
-      if (!state.data.chatsByGroup[tid] || typeof state.data.chatsByGroup[tid] !== 'object') state.data.chatsByGroup[tid] = { activeChatId: '', chatMetas: [], chats: [] }
-      box = state.data.chatsByGroup[tid]
-    } else if (targetKind === 'workspace') {
+    if (targetKind === 'workspace') {
       if (!state.data.chatsByWorkspace || typeof state.data.chatsByWorkspace !== 'object') state.data.chatsByWorkspace = {}
       if (!state.data.chatsByWorkspace[tid] || typeof state.data.chatsByWorkspace[tid] !== 'object') state.data.chatsByWorkspace[tid] = { activeChatId: '', chatMetas: [], chats: [] }
       box = state.data.chatsByWorkspace[tid]
@@ -134,18 +128,12 @@ export function createChatOperationsShared(deps: ChatOperationsDeps) {
       box = state.data.chatsByRole[tid]
     }
     const writeToken = deps.sessionWrites?.capture(targetKind, tid, sid) || null
-    const chat = targetKind === 'group'
-      ? typeof reloadGroupSession === 'function'
-        ? await reloadGroupSession(tid, sid)
-        : typeof ensureChatLoaded === 'function'
-          ? await ensureChatLoaded('group', tid, sid)
+    const chat = targetKind === 'workspace'
+      ? typeof reloadWorkspaceSession === 'function'
+        ? await reloadWorkspaceSession(workspaceTarget.workspaceId, workspaceTarget.roleId, sid)
+        : typeof ensureWorkspaceChatLoaded === 'function'
+          ? await ensureWorkspaceChatLoaded(workspaceTarget.workspaceId, workspaceTarget.roleId, sid)
           : null
-      : targetKind === 'workspace'
-        ? typeof reloadWorkspaceSession === 'function'
-          ? await reloadWorkspaceSession(workspaceTarget.workspaceId, workspaceTarget.roleId, sid)
-          : typeof ensureWorkspaceChatLoaded === 'function'
-            ? await ensureWorkspaceChatLoaded(workspaceTarget.workspaceId, workspaceTarget.roleId, sid)
-            : null
       : typeof reloadRoleSession === 'function'
         ? await reloadRoleSession(tid, sid)
         : typeof ensureChatLoaded === 'function'
@@ -170,14 +158,14 @@ export function createChatOperationsShared(deps: ChatOperationsDeps) {
 
   async function activeSingleRoleTarget() {
     const target = await activeTargetSessionMutationTarget()
-    if (!target || target.targetKind === 'group' || !target.roleId) return null
+    if (!target || !target.roleId) return null
     return target
   }
 
   async function activeTargetSessionMutationTarget() {
     const activeKind = sa.activeTargetKind()
-    const targetKind: ChatTargetKind = activeKind === 'group' ? 'group' : activeKind === 'workspace' ? 'workspace' : 'role'
-    const target = targetKind === 'group' ? sa.activeGroup() : targetKind === 'workspace' ? sa.activeWorkspace?.() : sa.activeRole()
+    const targetKind: ChatTargetKind = activeKind === 'workspace' ? 'workspace' : 'role'
+    const target = targetKind === 'workspace' ? sa.activeWorkspace?.() : sa.activeRole()
     const chat = await ensureActiveChatLoaded?.().catch(() => null) || sa.activeChatFromData()
     const workspaceId = targetKind === 'workspace' ? String(target?.id || '').trim() : ''
     const sessionId = String(chat?.id || '').trim()
@@ -189,8 +177,7 @@ export function createChatOperationsShared(deps: ChatOperationsDeps) {
     return {
       targetKind,
       targetId,
-      roleId: targetKind === 'group' ? '' : targetKind === 'workspace' ? roleId : targetId,
-      groupId: targetKind === 'group' ? targetId : '',
+      roleId: targetKind === 'workspace' ? roleId : targetId,
       workspaceId,
       sessionId,
       chat,
@@ -229,7 +216,7 @@ export function createChatOperationsShared(deps: ChatOperationsDeps) {
   // 偏好持久化入口，把「用户选中了它」写进服务端偏好。只改 activeChatId：
   // chatMetas / 正文 / 分支 / 运行卡 / chat.status 一律不在这里碰。
   //
-  // 工作区会话没有对应的偏好命令（协议 scope 只有 role/group），保持原有行为；
+  // 工作区会话没有对应的偏好命令（协议 scope 只有 role），保持原有行为；
   // 重复调用不会重复持久化：pending 在第一次成功迁移时已经被清空。
   async function activateResolvedPendingSelection(targetKind: ChatTargetKind, targetIdRaw: string, chatIdRaw: string, expectedPendingChatIdRaw?: string) {
     const targetId = String(targetIdRaw || '').trim()

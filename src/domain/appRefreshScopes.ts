@@ -13,7 +13,6 @@ import { refreshScopes } from './uiRefreshScope'
 // 依赖实体版本穿透 memo。
 export const APP_ROOT_ENTITY_DOMAINS = [
   'roles',
-  'groups',
   'workspaces',
   'providers',
   'modelGroups',

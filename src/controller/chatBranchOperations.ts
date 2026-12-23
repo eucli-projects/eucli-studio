@@ -24,7 +24,7 @@ export function createChatBranchOperations(shared: ReturnType<typeof createChatO
 
   // 视图回写：本地分支状态已改，同时把它变成服务端事实。
   // head 用「活动分支头部消息」表达（比 branchId 可靠，见 design-4 决策 3）。
-  function persistView(targetKind: 'role' | 'group', targetId: string, chat: any) {
+  function persistView(targetKind: 'role', targetId: string, chat: any) {
     const branchId = String(chat?.branching?.activeBranchId || '').trim()
     const head = activeBranchHeadMidOrLast(chat)
     void persistActiveView(targetKind, targetId, String(chat?.id || ''), head, branchId)

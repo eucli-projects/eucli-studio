@@ -11,7 +11,6 @@ export function createChatNavigationActions(deps: {
   saveMeta: () => Promise<any>
   ensureActiveChatLoaded: () => Promise<any>
   ensureChatsBoxBare: (roleId: string) => any
-  ensureGroupChatsBoxBare: (groupId: string) => any
   setActiveWorkspace: (workspaceId: any) => any
   setWorkspaceRole: (roleId: any) => any
   createChatForActiveTarget: () => any
@@ -19,7 +18,7 @@ export function createChatNavigationActions(deps: {
   pickDraftImages: () => any
   addDraftImagesFromFiles: (files: File[]) => any
 }) {
-  const { state, emitScope, saveMeta, ensureActiveChatLoaded, ensureChatsBoxBare, ensureGroupChatsBoxBare, setActiveWorkspace, setWorkspaceRole, createChatForActiveTarget, pickChatForActiveTarget, pickDraftImages, addDraftImagesFromFiles } = deps
+  const { state, emitScope, saveMeta, ensureActiveChatLoaded, ensureChatsBoxBare, setActiveWorkspace, setWorkspaceRole, createChatForActiveTarget, pickChatForActiveTarget, pickDraftImages, addDraftImagesFromFiles } = deps
   const draftActions = createDraftActions({ state, emitScope })
 
   function notifyScopes(scopes: readonly string[]) {
@@ -27,17 +26,15 @@ export function createChatNavigationActions(deps: {
     for (const address of addresses) emitScope(address)
   }
 
-  function notifyLoadedChat(kind: 'role' | 'group', targetId: string, box: any) {
+  function notifyLoadedChat(targetId: string, box: any) {
     const chatId = String(box?.activeChatId || '').trim()
     if (!targetId || !chatId) return
     const activeKind = String(state.draft?.activeTargetKind || state.data?.ui?.activeTargetKind || 'role')
-    const activeTargetId = kind === 'group'
-      ? String(state.draft?.activeGroupId || '')
-      : String(state.draft?.activeRoleId || '')
-    if (activeKind !== kind || activeTargetId !== targetId) return
+    const activeTargetId = String(state.draft?.activeRoleId || '')
+    if (activeKind !== 'role' || activeTargetId !== targetId) return
     notifyScopes([
       refreshScopes.navigation(),
-      refreshScopes.session(kind, targetId, chatId),
+      refreshScopes.session('role', targetId, chatId),
     ])
   }
 
@@ -54,22 +51,7 @@ export function createChatNavigationActions(deps: {
         refreshScopes.navigation(),
         refreshScopes.composer(),
       ])
-      ensureActiveChatLoaded().catch(() => {}).finally(() => notifyLoadedChat('role', targetId, box))
-      saveMeta().catch(() => {})
-    },
-    setActiveGroup: (groupId: any) => {
-      const targetId = String(groupId || '')
-      saveActiveComposerDraftMirror(state)
-      state.branchDraft = null
-      ;(state.draft as any).activeTargetKind = 'group'
-      ;(state.draft as any).activeGroupId = targetId
-      const box = ensureGroupChatsBoxBare(targetId)
-      activateComposerDraftForCurrentSession(state)
-      notifyScopes([
-        refreshScopes.navigation(),
-        refreshScopes.composer(),
-      ])
-      ensureActiveChatLoaded().catch(() => {}).finally(() => notifyLoadedChat('group', targetId, box))
+      ensureActiveChatLoaded().catch(() => {}).finally(() => notifyLoadedChat(targetId, box))
       saveMeta().catch(() => {})
     },
     setActiveWorkspace: (workspaceId: any) => {

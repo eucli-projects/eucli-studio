@@ -52,15 +52,6 @@ describe('resolveNotifyTarget', () => {
     expect(target).toEqual({ kind: 'role', targetId: 'role-a', box })
   })
 
-  it('按 group 读取当前目标与数据盒', () => {
-    const box = { activeChatId: 'chat-g' }
-    const target = resolveNotifyTarget({
-      draft: { activeTargetKind: 'group', activeGroupId: 'group-a' },
-      data: { chatsByGroup: { 'group-a': box } },
-    })
-    expect(target).toEqual({ kind: 'group', targetId: 'group-a', box })
-  })
-
   it('workspace 使用 workspaceId::roleId 复合键', () => {
     const box = { activeChatId: 'chat-w' }
     const target = resolveNotifyTarget({
@@ -81,12 +72,10 @@ describe('readNotifyBox', () => {
     const state = {
       data: {
         chatsByRole: { role: { id: 'role-box' } },
-        chatsByGroup: { group: { id: 'group-box' } },
         chatsByWorkspace: { 'ws::role': { id: 'workspace-box' } },
       },
     }
     expect(readNotifyBox(state, 'role', 'role')).toEqual({ id: 'role-box' })
-    expect(readNotifyBox(state, 'group', 'group')).toEqual({ id: 'group-box' })
     expect(readNotifyBox(state, 'workspace', 'ws::role')).toEqual({ id: 'workspace-box' })
     expect(readNotifyBox(state, 'role', '')).toBeNull()
   })

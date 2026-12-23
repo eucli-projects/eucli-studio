@@ -34,7 +34,6 @@ function makeState(): any {
     activeRunCards: [],
     data: {
       chatsByRole: { 'role-1': { activeChatId: '', chatMetas: [], chats: [] } },
-      chatsByGroup: { 'group-1': { activeChatId: '', chatMetas: [], chats: [] } },
     },
   }
 }
@@ -53,9 +52,9 @@ function makeHarness(options: HarnessOptions = {}) {
   const sync = createTargetChatSync({
     getState: () => state,
     reloadChatBody,
-    upsertLoadedChat: (kind, targetId, chat) => {
-      const box = kind === 'group' ? state.data.chatsByGroup[targetId] : state.data.chatsByRole[targetId]
-      writeChatListProjection(box, { kind: 'upsert', chat, fallbackTitle: kind === 'group' ? '群聊' : '新聊天' })
+    upsertLoadedChat: (_kind, targetId, chat) => {
+      const box = state.data.chatsByRole[targetId]
+      writeChatListProjection(box, { kind: 'upsert', chat, fallbackTitle: '新聊天' })
       return chat
     },
     hasActiveRun: () => options.hasActiveRun === true,
@@ -66,7 +65,6 @@ function makeHarness(options: HarnessOptions = {}) {
 }
 
 const roleScope: TargetChatScope = { kind: 'role', targetId: 'role-1' }
-const groupScope: TargetChatScope = { kind: 'group', targetId: 'group-1' }
 
 describe('syncTargetChats', () => {
   it('列表事实来自索引：裁剪到索引里的会话，顺序以索引为准', async () => {
@@ -85,20 +83,19 @@ describe('syncTargetChats', () => {
     expect(state.data.chatsByRole['role-1'].activeChatId).toBe('chat-1')
   })
 
-  // 回归：群聊对账必须重新取权威正文，而不是命中文案缓存。
-  it('群聊 force 对账重新取正文（本地时间戳相同也不跳过）', async () => {
+  it('force 对账重新取正文（本地时间戳相同也不跳过）', async () => {
     const { sync, state, reloadChatBody } = makeHarness({
-      body: { id: 'chat-1', title: '群聊会话', updatedAt: 1000, messages: [{ id: 'm1', content: '权威正文' }] },
+      body: { id: 'chat-1', title: '角色会话', updatedAt: 1000, messages: [{ id: 'm1', content: '权威正文' }] },
     })
-    writeChatListProjection(state.data.chatsByGroup['group-1'], {
+    writeChatListProjection(state.data.chatsByRole['role-1'], {
       kind: 'replace',
       chats: [{ id: 'chat-1', updatedAt: 1000, messages: [] }],
       chatMetas: [],
     })
 
-    await sync.syncTargetChats(groupScope, snapshot(1, ['chat-1'], 'chat-1'), { force: true })
-    expect(reloadChatBody).toHaveBeenCalledWith(groupScope, 'chat-1', { authoritative: true })
-    expect(state.data.chatsByGroup['group-1'].chats[0].messages[0].content).toBe('权威正文')
+    await sync.syncTargetChats(roleScope, snapshot(1, ['chat-1'], 'chat-1'), { force: true })
+    expect(reloadChatBody).toHaveBeenCalledWith(roleScope, 'chat-1', { authoritative: true })
+    expect(state.data.chatsByRole['role-1'].chats[0].messages[0].content).toBe('权威正文')
   })
 
   it('索引时间与本地不一致时以后台事实为准重取正文（不判断谁更新）', async () => {
@@ -134,13 +131,13 @@ describe('syncTargetChats', () => {
 })
 
 describe('syncChatById', () => {
-  it('角色 / 群聊共用同一实现，都走权威正文重取', async () => {
+  it('按会话 ID 走权威正文重取', async () => {
     const { sync, state, reloadChatBody } = makeHarness({
       body: { id: 'chat-1', title: '会话', updatedAt: 1, messages: [{ id: 'm1', content: '新正文' }] },
     })
-    await sync.syncChatById(groupScope, 'chat-1')
-    expect(reloadChatBody).toHaveBeenCalledWith(groupScope, 'chat-1', { authoritative: true })
-    expect(state.data.chatsByGroup['group-1'].chats[0].messages[0].content).toBe('新正文')
+    await sync.syncChatById(roleScope, 'chat-1')
+    expect(reloadChatBody).toHaveBeenCalledWith(roleScope, 'chat-1', { authoritative: true })
+    expect(state.data.chatsByRole['role-1'].chats[0].messages[0].content).toBe('新正文')
   })
 
   it('事件驱动的会话变更不因本地运行卡而跳过：后台落盘事实必须落地', async () => {

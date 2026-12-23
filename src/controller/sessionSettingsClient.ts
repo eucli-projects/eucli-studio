@@ -5,11 +5,6 @@ type RoleSessionInput = {
   sessionId: string
 }
 
-type GroupSessionInput = {
-  groupId: string
-  sessionId: string
-}
-
 type WorkspaceSessionInput = {
   workspaceId: string
   roleId: string
@@ -43,18 +38,6 @@ export async function updateRoleSessionSettings(netRequest: EbNetRequest, input:
   const response = await netRequest({
     method: 'PATCH',
     path: `/api/roles/${encodeURIComponent(roleId)}/sessions/${encodeURIComponent(sessionId)}/settings`,
-    body: settingsBody(patch),
-  })
-  return response?.body
-}
-
-export async function updateGroupSessionSettings(netRequest: EbNetRequest, input: GroupSessionInput, patch: SessionSettingsPatch) {
-  const groupId = text(input.groupId)
-  const sessionId = text(input.sessionId)
-  if (!groupId || !sessionId) throw new Error('当前会话无效')
-  const response = await netRequest({
-    method: 'PATCH',
-    path: `/api/groups/${encodeURIComponent(groupId)}/sessions/${encodeURIComponent(sessionId)}/settings`,
     body: settingsBody(patch),
   })
   return response?.body

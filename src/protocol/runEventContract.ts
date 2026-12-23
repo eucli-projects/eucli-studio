@@ -22,7 +22,6 @@ export type RunEventEnvelope = {
 export type RunStateSnapshot = {
   id: string
   roleId: string
-  groupId: string
   workspaceId: string
   sessionId: string
   inputMessageId: string
@@ -108,7 +107,6 @@ export function readRunLifecycleSnapshot(runIdRaw: unknown, payloadRaw: unknown)
   return {
     id: runId,
     roleId: text(payload.roleId),
-    groupId: text(payload.groupId),
     workspaceId: text(payload.workspaceId),
     sessionId: text(payload.sessionId),
     inputMessageId: text(payload.inputMessageId),

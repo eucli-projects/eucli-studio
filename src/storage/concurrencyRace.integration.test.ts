@@ -36,7 +36,6 @@ function stateWithChat() {
           chats: [chat],
         },
       },
-      chatsByGroup: {},
     },
   }
 }
@@ -47,7 +46,6 @@ describe('并发竞态：删除后旧请求不得回填', () => {
     const state = {
       data: {
         chatsByRole: { 'role-race': { activeChatId: '', chatMetas: [], chats: [] } },
-        chatsByGroup: {},
       },
     }
     const requestStarted = deferred<void>()

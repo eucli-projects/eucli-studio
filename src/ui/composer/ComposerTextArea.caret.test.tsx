@@ -20,10 +20,6 @@ function Harness(props: {
       onChange={setValue}
       inputRef={props.inputRef}
       disabled={false}
-      activeTargetKind="role"
-      activeGroup={null}
-      roles={[]}
-      formatModelRefText={() => ''}
       minRows={3}
       radius={8}
       insertApi={props.onApi}

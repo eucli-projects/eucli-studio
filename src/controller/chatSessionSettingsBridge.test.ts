@@ -33,7 +33,7 @@ function createHarness(options: { failRequest?: boolean } = {}) {
     upsertLoadedChat: () => true,
   })
 
-  const target: any = { kind: 'role', targetId: 'r-1', roleId: 'r-1', groupId: '', workspaceId: '', sessionId: 's-1', chat }
+  const target: any = { kind: 'role', targetId: 'r-1', roleId: 'r-1', workspaceId: '', sessionId: 's-1', chat }
 
   async function run() {
     return bridge.applyChatSettingsAction(

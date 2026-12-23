@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   isAiToolConfigDirty,
   isConversationImageConfigDirty,
-  isGroupDraftDirty,
   isHookPromptLibraryDirty,
   isModelGroupsDirty,
   isModelRequestConfigDirty,
@@ -145,7 +144,7 @@ describe('设置页未保存脏状态判定（纯领域规则）', () => {
     })
   })
 
-  describe('角色、群组与工作区', () => {
+  describe('角色与工作区', () => {
     it('角色：新建恒为脏；已有角色逐字段比对并在改回原值后恢复干净', () => {
       expect(isRoleDraftDirty(null, {}, true)).toBe(true)
       expect(isRoleDraftDirty(null, {}, false)).toBe(false)
@@ -190,37 +189,6 @@ describe('设置页未保存脏状态判定（纯领域规则）', () => {
           false,
         ),
       ).toBe(true)
-    })
-
-    it('群组：新建恒为脏；已有群组比对成员、轮流顺序、模式与随机参数', () => {
-      expect(isGroupDraftDirty(null, {}, true)).toBe(true)
-      const group = {
-        id: 'g1',
-        name: '讨论组',
-        avatarImage: '',
-        prompt: '一起讨论',
-        mode: 'roundRobin',
-        memberRoleIds: ['r1', 'r2'],
-        roundRobinOrder: ['r1', 'r2'],
-        random: { weightsByRoleId: { r1: 1, r2: 2 }, minCount: 1, maxCount: 2 },
-      }
-      const cleanDraft = {
-        groupName: '讨论组',
-        groupAvatarImage: '',
-        groupAvatarImageCropSrc: '',
-        groupPrompt: '一起讨论',
-        groupMode: 'roundRobin',
-        groupMemberRoleIds: ['r1', 'r2'],
-        groupRoundRobinOrder: ['r1', 'r2'],
-        groupRandomWeights: { r1: 1, r2: 2 },
-        groupRandomMinCount: 1,
-        groupRandomMaxCount: 2,
-      }
-      expect(isGroupDraftDirty(group, cleanDraft, false)).toBe(false)
-      expect(isGroupDraftDirty(group, { ...cleanDraft, groupMode: 'random' }, false)).toBe(true)
-      expect(isGroupDraftDirty(group, { ...cleanDraft, groupRoundRobinOrder: ['r2', 'r1'] }, false)).toBe(true)
-      expect(isGroupDraftDirty(group, { ...cleanDraft, groupRandomWeights: { r1: 3, r2: 2 } }, false)).toBe(true)
-      expect(isGroupDraftDirty(group, { ...cleanDraft, groupRandomMaxCount: 1 }, false)).toBe(true)
     })
 
     it('工作区：空目录占位行与健康状态不算脏；修改字段、目录、角色或图标即为脏', () => {

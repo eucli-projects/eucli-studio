@@ -37,34 +37,29 @@ function snapshot(
   }
 }
 
-function makeState(kind: 'role' | 'group' = 'role'): any {
+function makeState(): any {
   return {
     loading: false,
     data: {
-      ui: { activeRoleId: 'role-1', activeTargetKind: kind, activeGroupId: kind === 'group' ? 'group-1' : '', activeWorkspaceId: '' },
+      ui: { activeRoleId: 'role-1', activeTargetKind: 'role', activeWorkspaceId: '' },
       roles: [],
       chatsByRole: { 'role-1': { activeChatId: '', chatMetas: [], chats: [] } },
-      groups: [],
-      chatsByGroup: kind === 'group' ? { 'group-1': { activeChatId: '', chatMetas: [], chats: [] } } : {},
     },
     draft: {
       activeRoleId: 'role-1',
-      activeGroupId: kind === 'group' ? 'group-1' : '',
       activeWorkspaceId: '',
-      activeTargetKind: kind,
+      activeTargetKind: 'role',
     },
   }
 }
 
-function upsertIntoState(state: any, kind: 'role' | 'group', targetId: string, chat: any) {
-  const root = kind === 'group' ? 'chatsByGroup' : 'chatsByRole'
-  const box = (state.data[root][targetId] ||= { activeChatId: '', chatMetas: [], chats: [] })
-  writeChatListProjection(box, { kind: 'upsert', chat, fallbackTitle: kind === 'group' ? '群聊' : '新聊天' })
+function upsertIntoState(state: any, kind: 'role', targetId: string, chat: any) {
+  const box = (state.data.chatsByRole[targetId] ||= { activeChatId: '', chatMetas: [], chats: [] })
+  writeChatListProjection(box, { kind: 'upsert', chat, fallbackTitle: '新聊天' })
   return chat
 }
 
 type HarnessOptions = {
-  kind?: 'role' | 'group'
   revisions: number[]
   ids?: string[]
   // 索引摘要携带的会话版本：断线恢复只比较它，不猜时间。
@@ -78,11 +73,11 @@ type HarnessOptions = {
 }
 
 function makeHarness(options: HarnessOptions) {
-  const kind = options.kind || 'role'
-  const targetId = kind === 'group' ? 'group-1' : 'role-1'
+  const kind = 'role' as const
+  const targetId = 'role-1'
   const scope: ProjectionScope = { kind, targetId }
   const scopeKey = projectionScopeKey(scope)
-  const state = makeState(kind)
+  const state = makeState()
   let call = 0
   const refreshChatIndex = vi.fn(async () => {
     const revision = options.revisions[Math.min(call, options.revisions.length - 1)]
@@ -94,7 +89,7 @@ function makeHarness(options: HarnessOptions) {
     if (!body) return null
     return { ...body, id: chatId }
   })
-  const upsertLoadedChat = vi.fn((loadedKind: 'role' | 'group', tid: string, chat: any) => upsertIntoState(state, loadedKind, tid, chat))
+  const upsertLoadedChat = vi.fn((loadedKind: 'role', tid: string, chat: any) => upsertIntoState(state, loadedKind, tid, chat))
   const emit = vi.fn()
   const polling = createUiPolling({
     getState: () => state,
@@ -106,8 +101,7 @@ function makeHarness(options: HarnessOptions) {
     onReconnected: options.onReconnected,
     activeTargetKind: () => kind,
     activeChatFromData: () => {
-      const root = kind === 'group' ? 'chatsByGroup' : 'chatsByRole'
-      const box = (state.data as any)[root][targetId]
+      const box = state.data.chatsByRole[targetId]
       const id = String(box?.activeChatId || '')
       return box?.chats?.find((item: any) => String(item?.id || '') === id) || null
     },
@@ -242,27 +236,7 @@ describe('uiPolling 版本门', () => {
 })
 
 describe('uiPolling 对账取回权威正文', () => {
-  // 回归 2：群聊强制对账过去走缓存正文，本地时间戳没变就永远读不到新正文。
-  it('群聊强制对账必须重新取正文（不看本地时间戳）', async () => {
-    const { polling, state, reloadChatBody } = makeHarness({
-      kind: 'group',
-      revisions: [7, 7],
-      bodies: { 'chat-1': { title: '群聊会话', messages: [{ id: 'm1', content: '权威正文' }], updatedAt: 1000 } },
-    })
-    // 本地已有一条同 updatedAt 的会话：普通对账不会重取。
-    upsertIntoState(state, 'group', 'group-1', { id: 'chat-1', title: '旧标题', messages: [], updatedAt: 1000 })
-
-    await polling.uiPollTick()
-    reloadChatBody.mockClear()
-
-    await polling.uiPollTick({ force: true })
-    expect(reloadChatBody).toHaveBeenCalledTimes(1)
-    const box = state.data.chatsByGroup['group-1']
-    const chat = box.chats.find((item: any) => item.id === 'chat-1')
-    expect(chat.messages[0].content).toBe('权威正文')
-  })
-
-  it('角色强制对账同样走权威重取', async () => {
+  it('角色强制对账必须重新取正文（不看本地时间戳）', async () => {
     const { polling, state, reloadChatBody } = makeHarness({
       revisions: [7, 7],
       bodies: { 'chat-1': { title: '角色会话', messages: [{ id: 'm1', content: '新正文' }], updatedAt: 1000 } },
@@ -291,7 +265,7 @@ describe('uiPolling 对账取回权威正文', () => {
   it('运行中的会话不被对账覆盖', async () => {
     const { polling, state, reloadChatBody } = makeHarness({ revisions: [7, 7] })
     writeActiveChatSelection(state.data.chatsByRole['role-1'], 'chat-1')
-    ;(state as any).activeRunCards = [{ kind: 'eb-role-run', runId: 'r1', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1', status: 'running' }]
+    ;(state as any).activeRunCards = [{ kind: 'eb-role-run', runId: 'r1', roleId: 'role-1', workspaceId: '', sessionId: 'chat-1', status: 'running' }]
 
     await polling.uiPollTick({ force: true })
     expect(reloadChatBody).not.toHaveBeenCalled()
@@ -446,7 +420,7 @@ describe('uiPolling notice 对账', () => {
 function sessionChangePayload(overrides: Record<string, any> = {}) {
   return {
     targetKind: 'message',
-    location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1' },
+    location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-1' },
     changeType: 'message_added',
     version: 3,
     occurredAt: '2026-06-03T10:00:00.000Z',
@@ -550,7 +524,7 @@ describe('uiPolling 会话变更广播', () => {
     harness.polling.startUiPollers()
 
     emitSessionChange(listener!, {
-      location: { kind: 'group', roleId: '', groupId: 'group-1', workspaceId: '', sessionId: 'chat-1' },
+      location: { kind: 'role', roleId: 'role-2', workspaceId: '', sessionId: 'chat-1' },
       version: 9,
     })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -563,25 +537,25 @@ describe('uiPolling 会话变更广播', () => {
     let listener: ((event: any) => void) | null = null
     const harness = makeHarness({
       revisions: [7],
-      bodies: { 'chat-g': { title: '群聊会话', version: 4, messages: [{ id: 'm1', content: '后台新正文' }], updatedAt: 4000 } },
+      bodies: { 'chat-bg': { title: '后台角色会话', version: 4, messages: [{ id: 'm1', content: '后台新正文' }], updatedAt: 4000 } },
       emitOnSubscribe: (fn) => { listener = fn },
     })
-    const groupBox = (harness.state.data.chatsByGroup['group-1'] ||= { activeChatId: 'chat-g', chatMetas: [], chats: [] })
-    writeChatListProjection(groupBox, {
+    const otherRoleBox = (harness.state.data.chatsByRole['role-2'] ||= { activeChatId: 'chat-bg', chatMetas: [], chats: [] })
+    writeChatListProjection(otherRoleBox, {
       kind: 'replace',
-      chats: [{ id: 'chat-g', title: '群聊会话', updatedAt: 1000, sessionVersion: 3, messages: [] }],
-      chatMetas: [{ id: 'chat-g', title: '群聊会话', updatedAt: 1000 }],
+      chats: [{ id: 'chat-bg', title: '后台角色会话', updatedAt: 1000, sessionVersion: 3, messages: [] }],
+      chatMetas: [{ id: 'chat-bg', title: '后台角色会话', updatedAt: 1000 }],
     })
     harness.polling.startUiPollers()
 
     emitSessionChange(listener!, {
-      location: { kind: 'group', roleId: '', groupId: 'group-1', workspaceId: '', sessionId: 'chat-g' },
+      location: { kind: 'role', roleId: 'role-2', workspaceId: '', sessionId: 'chat-bg' },
       version: 4,
     })
     await new Promise((resolve) => setTimeout(resolve, 20))
 
-    expect(harness.reloadChatBody).toHaveBeenCalledWith({ kind: 'group', targetId: 'group-1' }, 'chat-g', { authoritative: true })
-    expect(groupBox.chats[0].sessionVersion).toBe(4)
+    expect(harness.reloadChatBody).toHaveBeenCalledWith({ kind: 'role', targetId: 'role-2' }, 'chat-bg', { authoritative: true })
+    expect(otherRoleBox.chats[0].sessionVersion).toBe(4)
     expect(harness.emit).not.toHaveBeenCalled()
     harness.polling.stopUiPollers()
   })
@@ -591,7 +565,7 @@ function makeWorkspaceHarness() {
   const state: any = {
     loading: false,
     data: {
-      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeWorkspaceId: 'ws-1' },
       chatsByWorkspace: {
         'ws-1::role-1': {
           activeChatId: 'chat-1',
@@ -600,7 +574,7 @@ function makeWorkspaceHarness() {
         },
       },
     },
-    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeWorkspaceId: 'ws-1' },
   }
   let listener: ((event: any) => void) | null = null
   const syncWorkspaceChatById = vi.fn(async (_workspaceId: string, _roleId: string, chatId: string) => {
@@ -638,7 +612,7 @@ describe('uiPolling 工作区会话变更广播', () => {
       name: AI_CHAT_DIRECT_EVENT.eucliBoxSessionChange,
       payload: {
         targetKind: 'message',
-        location: { kind: 'workspace', roleId: 'role-1', groupId: '', workspaceId: 'ws-1', sessionId: 'chat-1' },
+        location: { kind: 'workspace', roleId: 'role-1', workspaceId: 'ws-1', sessionId: 'chat-1' },
         changeType: 'message_edited',
         version,
         occurredAt: '2026-06-03T10:00:00.000Z',
@@ -684,7 +658,7 @@ describe('uiPolling 工作区断线恢复版本核对', () => {
     const state: any = {
       loading: false,
       data: {
-        ui: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+        ui: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeWorkspaceId: 'ws-1' },
         chatsByWorkspace: {
           'ws-1::role-1': {
             activeChatId: 'chat-1',
@@ -693,7 +667,7 @@ describe('uiPolling 工作区断线恢复版本核对', () => {
           },
         },
       },
-      draft: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+      draft: { activeTargetKind: 'workspace', activeRoleId: 'role-1', activeWorkspaceId: 'ws-1' },
     }
     const refreshWorkspaceChats = vi.fn(async () => ({
       chatVersions: { 'chat-1': options.serverVersion },

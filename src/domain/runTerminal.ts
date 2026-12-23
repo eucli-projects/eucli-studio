@@ -19,13 +19,12 @@ import { workspaceRoleTargetId } from './workspaceRoleTarget'
 // 因此这里把「终态事实」一次性投影到全部派生事实：任何终态来源（事件、探针、
 // 写路径收尾、启动恢复）都只调用本模块，禁止各自再写一份。
 
-export type RunTargetKind = 'role' | 'group' | 'workspace'
+export type RunTargetKind = 'role' | 'workspace'
 
 export type RunTerminalInput = {
   runId: string
   status: string
   roleId?: string
-  groupId?: string
   workspaceId?: string
   sessionId?: string
   // 已知归属消息（run 卡的 lastMessageId / 事件消息 id）。
@@ -42,18 +41,15 @@ export function assistantRunStatusFromRunStatus(value: unknown): AssistantRunSta
   return null
 }
 
-export function resolveRunTarget(roleIdRaw: unknown, groupIdRaw: unknown, workspaceIdRaw: unknown): { targetKind: RunTargetKind; targetId: string } {
+export function resolveRunTarget(roleIdRaw: unknown, workspaceIdRaw: unknown): { targetKind: RunTargetKind; targetId: string } {
   const roleId = String(roleIdRaw || '').trim()
-  const groupId = String(groupIdRaw || '').trim()
   const workspaceId = String(workspaceIdRaw || '').trim()
   if (workspaceId) return { targetKind: 'workspace', targetId: workspaceRoleTargetId(workspaceId, roleId) || workspaceId }
-  if (groupId) return { targetKind: 'group', targetId: groupId }
   return { targetKind: 'role', targetId: roleId }
 }
 
 function chatBoxFor(state: any, targetKind: RunTargetKind, targetId: string) {
   if (!state?.data || !targetId) return null
-  if (targetKind === 'group') return state.data.chatsByGroup?.[targetId] || null
   if (targetKind === 'workspace') return (state.data as any).chatsByWorkspace?.[targetId] || null
   return state.data.chatsByRole?.[targetId] || null
 }
@@ -115,7 +111,6 @@ export function settleRunInState(state: any, input: RunTerminalInput, card?: EbR
   // 第一条终态胜出：后到的措辞不得翻案，一律以已登记的终态为准。
   const status = resolveFirstTerminalStatusFact(settledRunStatus(state, runId), input.status)
   const roleId = String(input.roleId || card?.roleId || '').trim()
-  const groupId = String(input.groupId || card?.groupId || '').trim()
   const workspaceId = String(input.workspaceId || card?.workspaceId || '').trim()
   const sessionId = String(input.sessionId || card?.sessionId || '').trim()
   const messageIds = new Set<string>()
@@ -130,7 +125,7 @@ export function settleRunInState(state: any, input: RunTerminalInput, card?: EbR
 
   const removed = removeEbRoleRunCard(state, runId) || card || null
 
-  const { targetKind, targetId } = resolveRunTarget(roleId, groupId, workspaceId)
+  const { targetKind, targetId } = resolveRunTarget(roleId, workspaceId)
   const box = chatBoxFor(state, targetKind, targetId)
   const chats = Array.isArray(box?.chats) ? box.chats : []
   let changed = !!removed
@@ -151,7 +146,6 @@ export function settleRunByCard(state: any, card: EbRoleRunCard | null | undefin
     runId: card.runId,
     status,
     roleId: card.roleId,
-    groupId: card.groupId,
     workspaceId: card.workspaceId,
     sessionId: card.sessionId,
     messageIds: [card.lastMessageId, card.anchorMessageId, card.inputMessageId],

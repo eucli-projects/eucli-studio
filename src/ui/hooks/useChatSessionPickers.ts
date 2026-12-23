@@ -3,7 +3,7 @@ import { parseWorkspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import { useEvent } from './useEvent'
 
 
-type TargetKind = 'role' | 'group' | 'workspace'
+type TargetKind = 'role' | 'workspace'
 
 export function useChatSessionPickers(deps: {
   controller: any
@@ -13,7 +13,6 @@ export function useChatSessionPickers(deps: {
   setPage: React.Dispatch<React.SetStateAction<'chat' | 'settings'>>
   setSettingsTab: (tab: any) => void
   activeTargetKind: TargetKind
-  activeGroup: any
   activeWorkspace: any
   activeRole: any
   activeChatTargetId: any
@@ -37,7 +36,6 @@ export function useChatSessionPickers(deps: {
     setPage,
     setSettingsTab,
     activeTargetKind,
-    activeGroup,
     activeRole,
     setFavoriteChatMenu,
   } = deps
@@ -84,8 +82,7 @@ export function useChatSessionPickers(deps: {
       if (!target.workspaceId || !target.roleId) return
       ok = await Promise.resolve(controller.actions.renameWorkspaceChat?.(target.workspaceId, target.roleId, chatId, nextText))
     } else {
-      const action = targetKind === 'group' ? controller.actions.renameGroupChat : controller.actions.renameChat
-      ok = await Promise.resolve(action?.(targetId, chatId, nextText))
+      ok = await Promise.resolve(controller.actions.renameChat?.(targetId, chatId, nextText))
     }
     if (ok === true) closeEditingChatTitle()
   })
@@ -95,11 +92,11 @@ export function useChatSessionPickers(deps: {
     setFavoriteChatMenu({ folderId: '', targetKind: 'role', targetId: '', roleId: '', chatId: '', title: '', x: 0, y: 0 })
     setConfirmDelChat({ targetKind: 'role', targetId: '', chatId: '' })
     setEditingChatTitle({ targetKind: 'role', targetId: '', chatId: '', text: '' })
-  }, [page, activeRole?.id, (activeGroup as any)?.id, activeTargetKind, setFavoriteChatMenu, setEditingChatTitle])
+  }, [page, activeRole?.id, activeTargetKind, setFavoriteChatMenu, setEditingChatTitle])
 
   const closeChatMenu = useEvent(() => setChatMenu({ targetKind: 'role', targetId: '', chatId: '', title: '', x: 0, y: 0 }))
   const onChatContextMenu = useEvent((e: React.MouseEvent, targetKind: TargetKind, targetId: string, chatId: string, title: string) => {
-    const kind = targetKind === 'group' ? 'group' : targetKind === 'workspace' ? 'workspace' : 'role'
+    const kind: TargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
     const tid = String(targetId || '')
     const cid = String(chatId || '')
     if (!tid || !cid) return

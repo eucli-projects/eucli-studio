@@ -12,9 +12,9 @@ import { createGenerationGuard, createInflightRegistry } from './cacheGuard'
 //   2. 读路径只读缓存，不写盘、不回写索引；
 //   3. 缓存键含连接身份（epoch），连接换代即整份作废。
 
-export type ProjectionScopeKind = 'role' | 'group'
+export type ProjectionScopeKind = 'role'
 
-// 正文 / 偏好 / 窗口这三条通道只认 role 与 group。
+// 正文 / 偏好 / 窗口这三条通道只认 role。
 export type ProjectionScope = {
   kind: ProjectionScopeKind
   targetId: string
@@ -33,8 +33,6 @@ export type SessionIndexScope = {
 export type CatalogSnapshot = {
   roleOrder: string[]
   roleFolders: Record<string, string>
-  groupOrder: string[]
-  groupFolders: Record<string, string>
   providerOrder: string[]
   providerFolders: Record<string, string>
   modelGroupOrder: string[]
@@ -110,8 +108,6 @@ export function emptyCatalogSnapshot(): CatalogSnapshot {
   return {
     roleOrder: [],
     roleFolders: {},
-    groupOrder: [],
-    groupFolders: {},
     providerOrder: [],
     providerFolders: {},
     modelGroupOrder: [],
@@ -124,8 +120,6 @@ export function normalizeCatalogSnapshot(raw: any): CatalogSnapshot {
   return {
     roleOrder: normalizeStringList(source.roleOrder),
     roleFolders: normalizeStringMap(source.roleFolders),
-    groupOrder: normalizeStringList(source.groupOrder),
-    groupFolders: normalizeStringMap(source.groupFolders),
     providerOrder: normalizeStringList(source.providerOrder),
     providerFolders: normalizeStringMap(source.providerFolders),
     modelGroupOrder: normalizeStringList(source.modelGroupOrder),
@@ -136,7 +130,7 @@ export function normalizeCatalogSnapshot(raw: any): CatalogSnapshot {
 export function normalizeChatIndexSnapshot(raw: any, scope: SessionIndexScope): ChatIndexSnapshot | null {
   if (!raw || typeof raw !== 'object') return null
   const key = projectionScopeKey(scope)
-  const fallbackTitle = scope.kind === 'group' ? '群聊' : scope.kind === 'workspace' ? '工作区会话' : '新聊天'
+  const fallbackTitle = scope.kind === 'workspace' ? '工作区会话' : '新聊天'
   const chatIds = normalizeStringList((raw as any).chatIds)
   const chatMetas = chatMetasFromBox(raw, fallbackTitle)
   const updatedRaw = (raw as any).chatUpdatedAt && typeof (raw as any).chatUpdatedAt === 'object' ? (raw as any).chatUpdatedAt : {}
@@ -160,7 +154,7 @@ export function normalizeChatIndexSnapshot(raw: any, scope: SessionIndexScope): 
 }
 
 export type SplitProjectionCacheDeps = {
-  // catalog 的 4 个 index key 由调用方注入（迁移期一次 storageGetMany，之后是 sessionIndex.get）
+  // catalog 的 3 个 index key 由调用方注入（迁移期一次 storageGetMany，之后是 sessionIndex.get）
   loadCatalog: () => Promise<CatalogSnapshot>
   loadChatIndex: (scope: SessionIndexScope) => Promise<ChatIndexSnapshot | null>
   getVersions: () => ProjectionVersions

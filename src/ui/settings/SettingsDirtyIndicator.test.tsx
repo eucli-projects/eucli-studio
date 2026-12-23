@@ -4,11 +4,10 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createModelGroupsController, defaultModelGroupsState } from '../../controller/modelGroups'
-import { NEW_GROUP_ID, NEW_PROVIDER_ID, NEW_ROLE_ID, NEW_WORKSPACE_ID } from '../../domain/constants'
+import { NEW_PROVIDER_ID, NEW_ROLE_ID, NEW_WORKSPACE_ID } from '../../domain/constants'
 import { isModelGroupsDirty } from '../../domain/settingsDirty'
 import { AiToolsSettingsPanel } from './AiToolsSettingsPanel'
 import { ColorThemeSettingsSection } from './ColorThemeSettingsSection'
-import { GroupsSettingsPanel } from './GroupsSettingsPanel'
 import { HookPromptsSettingsPanel } from './HookPromptsSettingsPanel'
 import { ModelGroupsSettingsPanel } from './ModelGroupsSettingsPanel'
 import { PlaceholderEditor } from './PlaceholderEditor'
@@ -37,8 +36,6 @@ function noopController() {
       saveProvider: () => {},
       createRoleInPlace: () => {},
       saveRole: () => {},
-      createGroupInPlace: () => {},
-      saveGroup: () => {},
       createWorkspaceInPlace: () => {},
       saveWorkspace: () => {},
     },
@@ -154,7 +151,7 @@ describe('全部设置页保存按钮右上角未保存黄点', () => {
     expect(isModelGroupsDirty(state.modelGroups)).toBe(false)
   })
 
-  it('角色、群组、工作区管理：干净无黄点，改动或新建草稿显示黄点', async () => {
+  it('角色、工作区管理：干净无黄点，改动或新建草稿显示黄点', async () => {
     const controller = noopController()
     const role = {
       id: 'r1',
@@ -217,60 +214,6 @@ describe('全部设置页保存按钮右上角未保存黄点', () => {
           placeholders={null}
           draft={{ ...cleanRoleDraft, editRoleId: NEW_ROLE_ID }}
           activeRoleId="r1"
-        />,
-      )
-    })
-    expect(host!.querySelector('[data-testid="unsaved-dot"]')).not.toBeNull()
-
-    const group = {
-      id: 'g1',
-      name: '群一',
-      avatarImage: '',
-      prompt: '',
-      mode: 'roundRobin',
-      memberRoleIds: ['r1'],
-      roundRobinOrder: ['r1'],
-      random: { weightsByRoleId: { r1: 1 }, minCount: 1, maxCount: 1 },
-    }
-    const cleanGroupDraft = {
-      groupEditorInPlace: true,
-      editGroupId: 'g1',
-      groupName: '群一',
-      groupAvatarImage: '',
-      groupAvatarImageCropSrc: '',
-      groupPrompt: '',
-      groupMode: 'roundRobin',
-      groupMemberRoleIds: ['r1'],
-      groupRoundRobinOrder: ['r1'],
-      groupRandomWeights: { r1: 1 },
-      groupRandomMinCount: 1,
-      groupRandomMaxCount: 1,
-    }
-    await act(async () => {
-      root.render(
-        <GroupsSettingsPanel
-          controller={controller}
-          loading={false}
-          groups={[group]}
-          roles={[role]}
-          draft={cleanGroupDraft}
-          activeGroupId="g1"
-          activeTargetKind="group"
-        />,
-      )
-    })
-    expect(host!.querySelector('[data-testid="unsaved-dot"]')).toBeNull()
-
-    await act(async () => {
-      root.render(
-        <GroupsSettingsPanel
-          controller={controller}
-          loading={false}
-          groups={[group]}
-          roles={[role]}
-          draft={{ ...cleanGroupDraft, editGroupId: NEW_GROUP_ID }}
-          activeGroupId="g1"
-          activeTargetKind="group"
         />,
       )
     })

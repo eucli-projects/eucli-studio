@@ -6,8 +6,6 @@ import { latestCacheRate, latestContextTokens } from '../../domain/message'
 import { formatContextTokens } from '../../domain/messageMetaLine'
 import { formatCacheRate } from '../../domain/cacheRate'
 
-type TargetKind = 'role' | 'group' | 'workspace'
-
 const EMPTY_ASYNC_TOOL_TASKS: any[] = []
 
 function sameItemArray<T>(prev: T[], next: T[]): boolean {
@@ -31,7 +29,6 @@ export function useChatMessageView(deps: {
   // 我最后一次发起的那次运行：它的消息可能还没落进当前显示的这一串。
   followRunId: string
   activeChat: any
-  activeTargetKind: TargetKind
 }) {
   const {
     renderChat,
@@ -45,7 +42,6 @@ export function useChatMessageView(deps: {
     activeChatRunCards,
     followRunId,
     activeChat,
-    activeTargetKind,
   } = deps
 
   const prevAllMessagesRef = React.useRef<any[]>([])
@@ -188,7 +184,6 @@ export function useChatMessageView(deps: {
       pending: true,
       streaming: !!latestActiveVisibleRunCard?.stream,
       createdAt: isFinite(t) && t > 0 ? t : Date.now(),
-      speakerRoleId: activeTargetKind === 'group' ? String(latestActiveVisibleRunCard?.roleId || '').trim() : '',
       displayOnlyPendingRunTail: true,
       assistantRun: {
         generationId: runId,
@@ -199,7 +194,7 @@ export function useChatMessageView(deps: {
         updatedAt: Number(latestActiveVisibleRunCard?.updatedAt || t || Date.now()),
       },
     }
-  }, [showActiveRunTailPending, latestActiveVisibleRunCard, activeTargetKind, activeRunTailAnchorMs])
+  }, [showActiveRunTailPending, latestActiveVisibleRunCard, activeRunTailAnchorMs])
   // 输入框旁的上下文规模与缓存率都取当前分支最后一条带真值的消息：
   // 与消息行同一个字段，两处数字必然一致。
   const activeContextTokenUsageText = React.useMemo(() => formatContextTokens(latestContextTokens(renderMessages)), [renderMessages])

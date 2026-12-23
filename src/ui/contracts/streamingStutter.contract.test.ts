@@ -548,8 +548,8 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
     const overlayComponents = collectJsxLocalComponents(overlaySource, overlayImports)
 
     const discovered = [...shellComponents, ...workspaceComponents, ...overlayComponents]
-    // 防回归自检：ShellFrame 下当前有 9 个（ShellFrame + 8 个弹窗），ChatWorkspaceShell 下有 6 个，OverlaySurface 下有 9 个。
-    expect(shellComponents.length).toBeGreaterThanOrEqual(9)
+    // 防回归自检：ShellFrame 下当前有 8 个（ShellFrame + 7 个弹窗），ChatWorkspaceShell 下有 6 个，OverlaySurface 下有 9 个。
+    expect(shellComponents.length).toBeGreaterThanOrEqual(8)
     expect(workspaceComponents.length).toBeGreaterThanOrEqual(6)
     expect(overlayComponents.length).toBeGreaterThanOrEqual(8)
 

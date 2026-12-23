@@ -42,7 +42,7 @@ export function useSidebarNavigation(input: {
   controller: any
   data: any
   sidebarVisible: boolean
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   activeRole: any
   activeWorkspaceId: string
   roles: any[]
@@ -51,7 +51,7 @@ export function useSidebarNavigation(input: {
   pendingRoleChat: any
   pendingWorkspaceChat: any
   requestSwitch: (chatId: any, options?: { force?: boolean }) => void
-  clearChatSessionRunNotice: (targetKind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) => void
+  clearChatSessionRunNotice: (targetKind: 'role' | 'workspace', targetId: string, chatId: string) => void
 }) {
   const {
     controller,
@@ -85,7 +85,7 @@ export function useSidebarNavigation(input: {
   React.useEffect(() => {
     const previous = lastTargetKindRef.current
     lastTargetKindRef.current = activeTargetKind
-    if (activeTargetKind === previous || activeTargetKind === 'group') return
+    if (activeTargetKind === previous) return
     setView(activeTargetKind)
   }, [activeTargetKind])
 
@@ -157,7 +157,6 @@ export function useSidebarNavigation(input: {
     if (initRef.current) return
     if (!sidebarVisible) return
     if (!data) return
-    if (activeTargetKind !== 'role' && activeTargetKind !== 'workspace') return
     if (activeTargetKind === 'role') {
       if (!roles.length) return
       restoreRoleNavigation()

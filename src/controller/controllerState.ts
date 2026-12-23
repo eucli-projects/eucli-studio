@@ -36,12 +36,11 @@ export function createInitialControllerState() {
     relaySettings: defaultRelaySettingsState(),
     chatSettings: { savingByTarget: {} as Record<string, any> },
     pendingChat: null as any,
-    pendingGroupChat: null as any,
     pendingWorkspaceChat: null as any,
     // 正文加载失败的唯一记录点：按 kind+targetId+chatId 分格存放。
     // UI 只读「当前目标会话」那一格进入 FAILED 终态（错误占位 + 重试），
     // 并发失败互不覆盖；任何一次成功加载只清空自己这一格。
-    chatLoadFailures: {} as Record<string, { kind: 'role' | 'group' | 'workspace'; targetId: string; chatId: string; reason: string }>,
+    chatLoadFailures: {} as Record<string, { kind: 'role' | 'workspace'; targetId: string; chatId: string; reason: string }>,
     branchDraft: null as any,
     // 最后一次由我发起的运行身份：受理时写入。视图据此把位置搬到这次运行的节点，只搬一次。
     followRun: '',
@@ -50,7 +49,6 @@ export function createInitialControllerState() {
       images: [] as DraftImageItem[],
       activeTargetKind: 'role' as string,
       activeRoleId: '',
-      activeGroupId: '',
       activeWorkspaceId: '',
 
       editRoleId: '',
@@ -74,18 +72,6 @@ export function createInitialControllerState() {
       roleToolSearch: '',
       roleToolAddSelected: [] as string[],
 
-      editGroupId: '',
-      groupName: '',
-      groupAvatarImage: '',
-      groupAvatarImageCropSrc: '',
-      groupPrompt: '',
-      groupMode: 'roundRobin' as string,
-      groupMemberRoleIds: [] as string[],
-      groupRoundRobinOrder: [] as string[],
-      groupRandomWeights: {} as Record<string, number>,
-      groupRandomMinCount: 1,
-      groupRandomMaxCount: 2,
-
       editWorkspaceId: '',
       workspaceName: '',
       workspaceDescription: '',
@@ -108,7 +94,6 @@ export function createInitialControllerState() {
       providerRegisteredModels: [] as any[],
 
       deleteRoleId: '',
-      deleteGroupId: '',
       deleteWorkspaceId: '',
       deleteProviderId: '',
       renderSafetyPolicyTarget: '',

@@ -6,7 +6,7 @@ import { replaceMessageText, editAssistantMessageBlock, deleteAssistantMessageBl
 import { applyEditSnapshotParts } from './sessionEditSnapshot'
 import type { MessageMutationOperation } from '../domain/messageMutationConflicts'
 import { submitToolConfirmation as submitToolConfirmationRequest } from './ebRoleRun'
-import { deleteGroupSessionMessage, deleteGroupSessionMessageSubtree, deleteRoleSessionMessage, deleteRoleSessionMessageSubtree, deleteWorkspaceSessionMessage, deleteWorkspaceSessionMessageSubtree, updateGroupSessionMessage, updateRoleSessionMessage, updateWorkspaceSessionMessage } from './ebRoleSession'
+import { deleteRoleSessionMessage, deleteRoleSessionMessageSubtree, deleteWorkspaceSessionMessage, deleteWorkspaceSessionMessageSubtree, updateRoleSessionMessage, updateWorkspaceSessionMessage } from './ebRoleSession'
 import type { createChatOperationsShared } from './chatOperationsShared'
 import { refreshScopes } from '../domain/uiRefreshScope'
 
@@ -14,7 +14,7 @@ export function createChatMessageOperations(shared: ReturnType<typeof createChat
   const { deps, refreshTargetSession, invalidateChatBodyAfterWrite, activeTargetSessionMutationTarget, ensureTargetSessionMessageMutationAllowed } = shared
   const { getState, netRequest, showToast, emitScope, loadEditSnapshot } = deps
 
-  function notifyTargetStructure(target: { targetKind: 'role' | 'group' | 'workspace'; targetId: string; sessionId: string }) {
+  function notifyTargetStructure(target: { targetKind: 'role' | 'workspace'; targetId: string; sessionId: string }) {
     const targetId = String(target?.targetId || '').trim()
     const sessionId = String(target?.sessionId || '').trim()
     if (!targetId || !sessionId) return
@@ -25,7 +25,7 @@ export function createChatMessageOperations(shared: ReturnType<typeof createChat
   // 写路径快照：view 是被裁剪的视图（只发 content、不发 text part），
   // 直接拿它回写 PATCH 会把历史 parts 削掉一块。因此 PATCH 前必须先取 edit 快照。
   // 工作区会话不走 scope 化协议，保持原样。
-  async function ensureEditSnapshot(target: { targetKind: 'role' | 'group' | 'workspace'; targetId: string; sessionId: string; chat: any }) {
+  async function ensureEditSnapshot(target: { targetKind: 'role' | 'workspace'; targetId: string; sessionId: string; chat: any }) {
     if (!loadEditSnapshot) return
     if (target.targetKind === 'workspace') return
     const snapshot = await loadEditSnapshot(target.targetKind, target.targetId, target.sessionId).catch(() => null)
@@ -107,8 +107,7 @@ export function createChatMessageOperations(shared: ReturnType<typeof createChat
       return false
     }
     try {
-      if (target.targetKind === 'group') await updateGroupSessionMessage(netRequest, { groupId: target.groupId, sessionId: target.sessionId, messageId: mid, content: String(message.content ?? ''), parts: Array.isArray(message.parts) ? message.parts : [] })
-      else if (target.targetKind === 'workspace') await updateWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid, content: String(message.content ?? ''), parts: Array.isArray(message.parts) ? message.parts : [] })
+      if (target.targetKind === 'workspace') await updateWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid, content: String(message.content ?? ''), parts: Array.isArray(message.parts) ? message.parts : [] })
       else await updateRoleSessionMessage(netRequest, { roleId: target.roleId, sessionId: target.sessionId, messageId: mid, content: String(message.content ?? ''), parts: Array.isArray(message.parts) ? message.parts : [] })
     } catch (e: any) {
       replaceChatMessageById(target.chat, mid, beforeMessage)
@@ -133,8 +132,7 @@ export function createChatMessageOperations(shared: ReturnType<typeof createChat
     if (!ensureTargetSessionMessageMutationAllowed(target, mid, 'delete')) return false
     if (typeof netRequest !== 'function') { showToast?.('e-b 请求通道不可用', { kind: 'error' }); return false }
     try {
-      if (target.targetKind === 'group') await deleteGroupSessionMessage(netRequest, { groupId: target.groupId, sessionId: target.sessionId, messageId: mid })
-      else if (target.targetKind === 'workspace') await deleteWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
+      if (target.targetKind === 'workspace') await deleteWorkspaceSessionMessage(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
       else await deleteRoleSessionMessage(netRequest, { roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
       await refreshTargetSession(target.targetKind, target.targetId, target.sessionId)
       notifyTargetStructure(target)
@@ -155,8 +153,7 @@ export function createChatMessageOperations(shared: ReturnType<typeof createChat
     if (!ensureTargetSessionMessageMutationAllowed(target, mid, 'delete-subtree')) return false
     if (typeof netRequest !== 'function') { showToast?.('e-b 请求通道不可用', { kind: 'error' }); return false }
     try {
-      if (target.targetKind === 'group') await deleteGroupSessionMessageSubtree(netRequest, { groupId: target.groupId, sessionId: target.sessionId, messageId: mid })
-      else if (target.targetKind === 'workspace') await deleteWorkspaceSessionMessageSubtree(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
+      if (target.targetKind === 'workspace') await deleteWorkspaceSessionMessageSubtree(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
       else await deleteRoleSessionMessageSubtree(netRequest, { roleId: target.roleId, sessionId: target.sessionId, messageId: mid })
       await refreshTargetSession(target.targetKind, target.targetId, target.sessionId)
       notifyTargetStructure(target)

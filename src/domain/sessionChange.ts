@@ -9,7 +9,7 @@
 import { workspaceRoleTargetId } from './workspaceRoleTarget'
 
 export type SessionChangeTargetKind = 'session' | 'message'
-export type SessionChangeLocationKind = 'role' | 'group' | 'workspace'
+export type SessionChangeLocationKind = 'role' | 'workspace'
 
 export type SessionChangeType =
   | 'message_added'
@@ -21,7 +21,6 @@ export type SessionChangeType =
 export type SessionChangeLocation = {
   kind: SessionChangeLocationKind
   roleId: string
-  groupId: string
   workspaceId: string
   sessionId: string
 }
@@ -34,11 +33,11 @@ export type SessionChange = {
   occurredAt: number
 }
 
-// 三种会话目标都必须能落到客户端视窗：
-// 角色 / 群聊以 targetId 寻址，工作区以 workspaceId + roleId 的组合寻址。
+// 两种会话目标都必须能落到客户端视窗：
+// 角色以 targetId 寻址，工作区以 workspaceId + roleId 的组合寻址。
 export type SessionChangeViewTarget =
   | {
-      kind: 'role' | 'group'
+      kind: 'role'
       targetId: string
       chatId: string
     }
@@ -82,21 +81,17 @@ function normalizeLocation(raw: unknown): SessionChangeLocation | null {
   const source = objectValue(raw)
   const kind = text(source.kind)
   const location: SessionChangeLocation = {
-    kind: kind === 'role' || kind === 'group' || kind === 'workspace' ? kind : 'role',
+    kind: kind === 'role' || kind === 'workspace' ? kind : 'role',
     roleId: text(source.roleId),
-    groupId: text(source.groupId),
     workspaceId: text(source.workspaceId),
     sessionId: text(source.sessionId),
   }
   if (!location.sessionId) return null
   if (kind === 'role') {
-    return location.roleId && !location.groupId && !location.workspaceId ? location : null
-  }
-  if (kind === 'group') {
-    return location.groupId && !location.roleId && !location.workspaceId ? location : null
+    return location.roleId && !location.workspaceId ? location : null
   }
   if (kind === 'workspace') {
-    return location.workspaceId && location.roleId && !location.groupId ? location : null
+    return location.workspaceId && location.roleId ? location : null
   }
   return null
 }
@@ -125,14 +120,11 @@ export function normalizeSessionChange(raw: unknown): SessionChange | null {
 }
 
 // sessionChangeViewTarget 把事件定位映射成客户端视窗地址。
-// 工作区会话与角色 / 群聊共享同一条事实路径，只是目标身份由 workspaceId + roleId 组成。
+// 工作区会话与角色共享同一条事实路径，只是目标身份由 workspaceId + roleId 组成。
 export function sessionChangeViewTarget(change: SessionChange): SessionChangeViewTarget | null {
   const { location } = change
   if (location.kind === 'role') {
     return { kind: 'role', targetId: location.roleId, chatId: location.sessionId }
-  }
-  if (location.kind === 'group') {
-    return { kind: 'group', targetId: location.groupId, chatId: location.sessionId }
   }
   if (location.kind === 'workspace') {
     const targetId = workspaceRoleTargetId(location.workspaceId, location.roleId)

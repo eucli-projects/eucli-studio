@@ -5,7 +5,6 @@ function createHarness() {
   const state: any = {
     data: {
       roles: [],
-      groups: [],
       workspaces: [],
       chatsByRole: {
         'role-a': {
@@ -14,19 +13,11 @@ function createHarness() {
           chats: [],
         },
       },
-      chatsByGroup: {
-        'group-1': {
-          activeChatId: 'old-group-chat',
-          chatMetas: [{ id: 'old-group-chat', title: '旧群会话' }],
-          chats: [],
-        },
-      },
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+      ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
     },
-    draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+    draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
     pendingChat: { roleId: 'role-a', chat: { id: 'draft-chat', title: '新聊天', messages: [] } },
-    pendingGroupChat: { groupId: 'group-1', chat: { id: 'draft-group-chat', title: '群聊', messages: [] } },
   }
   const persistActiveChatSelection = vi.fn(async () => {})
   const shared = createChatOperationsShared({
@@ -63,16 +54,5 @@ describe('pending 会话落成真实会话后的偏好持久化', () => {
     expect(await harness.shared.activateResolvedPendingSelection('role', 'role-a', 'new-real-chat', 'draft-chat')).toBe(false)
 
     expect(harness.persistActiveChatSelection).toHaveBeenCalledTimes(1)
-  })
-
-  it('群聊草稿落成真实会话时同样持久化群聊偏好', async () => {
-    const harness = createHarness()
-
-    const activated = await harness.shared.activateResolvedPendingSelection('group', 'group-1', 'new-group-chat', 'draft-group-chat')
-
-    expect(activated).toBe(true)
-    expect(harness.state.data.chatsByGroup['group-1'].activeChatId).toBe('new-group-chat')
-    expect(harness.state.pendingGroupChat).toBeNull()
-    expect(harness.persistActiveChatSelection).toHaveBeenCalledWith('group', 'group-1', 'new-group-chat')
   })
 })

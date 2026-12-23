@@ -15,8 +15,6 @@ function catalog(): CatalogSnapshot {
   return normalizeCatalogSnapshot({
     roleOrder: ['role-1', 'role-2'],
     roleFolders: { 'role-1': '角色一', 'role-2': '角色二' },
-    groupOrder: ['group-1'],
-    groupFolders: { 'group-1': '群组一' },
     providerOrder: ['p1'],
     providerFolders: { p1: '供应商一' },
     modelGroupOrder: [],
@@ -429,12 +427,7 @@ describe('会话索引快照归一', () => {
     expect(snapshot?.scope).toBe('role:role-1')
   })
 
-  it('群聊与角色的 fallback 标题不同', () => {
-    const group = normalizeChatIndexSnapshot(
-      { chatIds: ['g1'] },
-      { kind: 'group', targetId: 'group-1' },
-    )
-    expect(group?.chatMetas[0]?.title).toBe('群聊')
+  it('缺标题的索引项补默认标题', () => {
     const role = normalizeChatIndexSnapshot({ chatIds: ['c1'] }, { kind: 'role', targetId: 'role-1' })
     expect(role?.chatMetas[0]?.title).toBe('新聊天')
   })

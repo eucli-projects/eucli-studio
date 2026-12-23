@@ -12,7 +12,6 @@ function card(patch: Record<string, any> = {}) {
     kind: 'eb-role-run',
     runId: 'run-1',
     roleId: 'role-a',
-    groupId: '',
     workspaceId: '',
     sessionId: 'session-1',
     inputMessageId: 'message-1',
@@ -36,16 +35,10 @@ function state(cards: any[]) {
 function data(patch: Record<string, any> = {}) {
   return {
     roles: [{ id: 'role-a', name: '角色A', avatarImage: 'role-a.png' }],
-    groups: [{ id: 'group-a', name: '群组A', avatarImage: 'group-a.png' }],
     workspaces: [{ id: 'workspace-a', name: '工作区A' }],
     chatsByRole: {
       'role-a': {
         chatMetas: [{ id: 'session-1', title: '角色会话' }],
-      },
-    },
-    chatsByGroup: {
-      'group-a': {
-        chatMetas: [{ id: 'group-session', title: '群组会话' }],
       },
     },
     chatsByWorkspace: {
@@ -86,17 +79,6 @@ describe('运行中会话汇总', () => {
     expect(entries[0].targetName).toBe('工作区A / 角色A')
     expect(entries[0].avatarImage).toBe('role-a.png')
     expect(entries[0].title).toBe('工作区会话')
-  })
-
-  it('群组入口关闭时不汇总群组会话', () => {
-    const input = {
-      state: state([card({ groupId: 'group-a', sessionId: 'group-session' })]),
-      data: data(),
-      includeGroups: false,
-    }
-
-    expect(collectRunningSessions(input)).toEqual([])
-    expect(collectRunningSessions({ ...input, includeGroups: true })).toHaveLength(1)
   })
 
   it('缺少会话标题时用会话短标识兜底', () => {
@@ -156,7 +138,6 @@ describe('运行会话的会话引用口径', () => {
       targetKind: 'role',
       targetId: 'role-a',
       roleId: 'role-a',
-      groupId: '',
       workspaceId: '',
       sessionId: 'session-1',
       title: '角色会话',
@@ -183,18 +164,13 @@ describe('运行会话的会话引用口径', () => {
     ).toEqual({ targetKind: 'workspace', targetId: 'workspace-a', roleId: 'role-a', chatId: 'workspace-session' })
   })
 
-  it('角色与群组目标直接使用条目里的目标标识', () => {
+  it('角色目标直接使用条目里的目标标识', () => {
     expect(runningSessionChatRef(entry())).toEqual({
       targetKind: 'role',
       targetId: 'role-a',
       roleId: '',
       chatId: 'session-1',
     })
-    expect(
-      runningSessionChatRef(
-        entry({ targetKind: 'group', targetId: 'group-a', groupId: 'group-a', roleId: 'role-a', sessionId: 'group-session' }),
-      ),
-    ).toEqual({ targetKind: 'group', targetId: 'group-a', roleId: '', chatId: 'group-session' })
   })
 
   it('工作区缺角色或缺会话时不产出引用', () => {

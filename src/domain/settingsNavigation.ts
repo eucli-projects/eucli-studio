@@ -13,7 +13,6 @@ export type SettingsTabValue =
   | 'tasks'
   | 'session'
   | 'workspaces'
-  | 'groups'
   | 'services'
   | 'eb'
   | 'appearance'
@@ -37,7 +36,6 @@ export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'tasks',
   'session',
   'workspaces',
-  'groups',
   'services',
   'eb',
   'appearance',

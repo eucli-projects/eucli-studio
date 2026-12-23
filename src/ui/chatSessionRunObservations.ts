@@ -14,7 +14,7 @@ export type ChatSessionRunObservation = {
   changedAt: number
 }
 
-export function chatSessionRunNoticeKey(targetKind: 'role' | 'group' | 'workspace', targetId: unknown, chatId: unknown) {
+export function chatSessionRunNoticeKey(targetKind: 'role' | 'workspace', targetId: unknown, chatId: unknown) {
   const tid = String(targetId || '').trim()
   const cid = String(chatId || '').trim()
   if (!tid || !cid) return ''
@@ -34,7 +34,7 @@ export function chatSessionRunSummaryFromListItem(item: any) {
 
 export function collectChatSessionRunObservations(data: any): ChatSessionRunObservation[] {
   const byKey = new Map<string, ChatSessionRunObservation>()
-  const collectBox = (targetKind: 'role' | 'group' | 'workspace', targetId: string, box: any) => {
+  const collectBox = (targetKind: 'role' | 'workspace', targetId: string, box: any) => {
     if (!targetId || !box || typeof box !== 'object') return
     const add = (item: any) => {
       const chatId = String(item?.id || '').trim()
@@ -50,8 +50,6 @@ export function collectChatSessionRunObservations(data: any): ChatSessionRunObse
 
   const roleBoxes = data?.chatsByRole && typeof data.chatsByRole === 'object' ? data.chatsByRole : {}
   for (const [targetId, box] of Object.entries(roleBoxes)) collectBox('role', String(targetId || ''), box)
-  const groupBoxes = data?.chatsByGroup && typeof data.chatsByGroup === 'object' ? data.chatsByGroup : {}
-  for (const [targetId, box] of Object.entries(groupBoxes)) collectBox('group', String(targetId || ''), box)
   const workspaceBoxes = (data as any)?.chatsByWorkspace && typeof (data as any).chatsByWorkspace === 'object' ? (data as any).chatsByWorkspace : {}
   for (const [targetId, box] of Object.entries(workspaceBoxes)) collectBox('workspace', String(targetId || ''), box)
   return Array.from(byKey.values())

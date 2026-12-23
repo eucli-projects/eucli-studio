@@ -20,10 +20,6 @@ describe('会话来源标签', () => {
     expect(sessionSourceLabel(source({ targetKind: 'workspace', targetName: '工作区一' }))).toBe('工作区一')
   })
 
-  it('群聊来源只显示群名', () => {
-    expect(sessionSourceLabel(source({ targetKind: 'group', targetName: '甲群', roleName: '' }))).toBe('甲群')
-  })
-
   it('名字两端空白不进标签，空角色名不算有效来源', () => {
     expect(sessionSourceLabel(source({ targetKind: 'workspace', targetName: ' 工作区一 ', roleName: '  ' }))).toBe('工作区一')
   })

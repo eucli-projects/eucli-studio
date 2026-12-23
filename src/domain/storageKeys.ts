@@ -27,10 +27,6 @@ export function roleFolderName(role: any) {
   return safeDirName(role?.name, '角色')
 }
 
-export function groupFolderName(group: any) {
-  return safeDirName(group?.name, '群组')
-}
-
 export function providerFolderName(provider: any) {
   return safeDirName(provider?.name || provider?.id, '供应商')
 }
@@ -45,22 +41,6 @@ export function splitRoleKey(folder: unknown) {
 
 export function splitChatKey(folder: unknown, chatId: unknown) {
   return `chats/${String(folder || '')}/${String(chatId || '')}/chat`
-}
-
-export function splitGroupsIndexKey() {
-  return 'groups/index'
-}
-
-export function splitGroupKey(folder: unknown) {
-  return `groups/${String(folder || '')}/group`
-}
-
-export function splitGroupChatKey(folder: unknown, chatId: unknown) {
-  return `groups/${String(folder || '')}/chats/${String(chatId || '')}`
-}
-
-export function splitGroupChatIndexKey(folder: unknown) {
-  return `groups/${String(folder || '')}/chats/index`
 }
 
 export function splitProviderKey(folder: unknown) {

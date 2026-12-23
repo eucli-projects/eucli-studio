@@ -81,7 +81,6 @@ function normalizeAsyncToolTasks(raw: unknown) {
       id: String(task?.id || '').trim(),
       runId: String(task?.runId || '').trim(),
       roleId: String(task?.roleId || '').trim(),
-      groupId: String(task?.groupId || '').trim(),
       workspaceId: String(task?.workspaceId || '').trim(),
       sessionId: String(task?.sessionId || '').trim(),
       taskName: String(task?.taskName || task?.toolName || '').trim(),
@@ -151,10 +150,6 @@ export function normalizeSplitMeta(raw: any) {
   const roleOrder = Array.isArray(raw.roleOrder) ? raw.roleOrder.map((x: any) => String(x || '')).filter((x: any) => !!x) : []
   const roleFolders = raw.roleFolders && typeof raw.roleFolders === 'object' ? raw.roleFolders : {}
   const chatIndexByRole = raw.chatIndexByRole && typeof raw.chatIndexByRole === 'object' ? raw.chatIndexByRole : {}
-  const groupOrder = Array.isArray((raw as any).groupOrder) ? (raw as any).groupOrder.map((x: any) => String(x || '')).filter((x: any) => !!x) : []
-  const groupFolders = (raw as any).groupFolders && typeof (raw as any).groupFolders === 'object' ? (raw as any).groupFolders : {}
-  const chatIndexByGroup =
-    (raw as any).chatIndexByGroup && typeof (raw as any).chatIndexByGroup === 'object' ? (raw as any).chatIndexByGroup : {}
   const workspaceFolders = (raw as any).workspaceFolders && typeof (raw as any).workspaceFolders === 'object' ? (raw as any).workspaceFolders : {}
   const chatIndexByWorkspace =
     (raw as any).chatIndexByWorkspace && typeof (raw as any).chatIndexByWorkspace === 'object' ? (raw as any).chatIndexByWorkspace : {}
@@ -174,9 +169,6 @@ export function normalizeSplitMeta(raw: any) {
     roleOrder,
     roleFolders,
     chatIndexByRole,
-    groupOrder,
-    groupFolders,
-    chatIndexByGroup,
     workspaceFolders,
     chatIndexByWorkspace,
     providerOrder,
@@ -421,107 +413,6 @@ export function normalizeData(raw: any) {
   }
 
   if (!d.ui || typeof d.ui !== 'object') d.ui = {}
-  if (!Array.isArray((d as any).groups)) (d as any).groups = []
-  const groupList0 = Array.isArray((d as any).groups) ? (d as any).groups : []
-  const roleIdSet = new Set((Array.isArray(d.roles) ? d.roles : []).map((r: any) => String(r?.id || '')).filter(Boolean))
-  ;(d as any).groups = groupList0
-    .filter((g: any) => g && typeof g === 'object')
-    .map((g: any) => {
-      const id = String(g.id || uid('g'))
-      const name = typeof g.name === 'string' && g.name.trim() ? String(g.name || '').trim() : '未命名群组'
-      let avatarImage = typeof g.avatarImage === 'string' ? String(g.avatarImage || '') : ''
-      if (avatarImage && !looksLikeImageDataUrl(avatarImage)) avatarImage = ''
-      const prompt = typeof g.prompt === 'string' ? String(g.prompt || '') : ''
-      const mode0 = String(g.mode || '').trim()
-      const mode = mode0 === 'random' ? 'random' : 'roundRobin'
-
-      const members0 = Array.isArray(g.memberRoleIds) ? g.memberRoleIds : Array.isArray(g.members) ? g.members : []
-      const memberRoleIds = members0.map((x: any) => String(x || '')).filter((x: any) => !!x && roleIdSet.has(x)).slice(0, 50)
-
-      const order0 = Array.isArray(g.roundRobinOrder) ? g.roundRobinOrder : Array.isArray(g.orderRoleIds) ? g.orderRoleIds : []
-      const roundRobinOrder = order0.map((x: any) => String(x || '')).filter((x: any) => !!x && memberRoleIds.includes(x)).slice(0, 80)
-      const orderFinal = roundRobinOrder.length ? roundRobinOrder : memberRoleIds.slice()
-
-      const random0 = g.random && typeof g.random === 'object' ? g.random : {}
-      const weights0 = (random0 as any).weightsByRoleId && typeof (random0 as any).weightsByRoleId === 'object' ? (random0 as any).weightsByRoleId : g.randomWeights
-      const weightsBox = weights0 && typeof weights0 === 'object' ? weights0 : {}
-      const weightsByRoleId: any = {}
-      for (const rid of memberRoleIds) {
-        const w = Number((weightsBox as any)[rid] ?? 1)
-        weightsByRoleId[rid] = isFinite(w) && w >= 0 ? w : 1
-      }
-      let minCount = Number((random0 as any).minCount ?? g.randomMinCount ?? 1)
-      let maxCount = Number((random0 as any).maxCount ?? g.randomMaxCount ?? 2)
-      if (!isFinite(minCount)) minCount = 1
-      if (!isFinite(maxCount)) maxCount = 2
-      minCount = clamp(Math.round(minCount), 1, 20)
-      maxCount = clamp(Math.round(maxCount), 1, 20)
-      if (maxCount < minCount) maxCount = minCount
-
-      return {
-        id,
-        name,
-        avatarImage,
-        prompt,
-        mode,
-        memberRoleIds,
-        roundRobinOrder: orderFinal,
-        random: { weightsByRoleId, minCount, maxCount },
-        createdAt: Number(g.createdAt || now()),
-        updatedAt: Number(g.updatedAt || now()),
-      }
-    })
-
-  if (!(d as any).chatsByGroup || typeof (d as any).chatsByGroup !== 'object') (d as any).chatsByGroup = {}
-  for (const g of (d as any).groups) {
-    const gid = String(g.id || '')
-    if (!gid) continue
-    if (!(d as any).chatsByGroup[gid] || typeof (d as any).chatsByGroup[gid] !== 'object') (d as any).chatsByGroup[gid] = { activeChatId: '', chats: [] }
-    const box = (d as any).chatsByGroup[gid]
-    const chatMetas = chatMetasFromBox(box, '群聊')
-    writeActiveChatSelection(box, readActiveChatSelection(box))
-
-    const chats = (Array.isArray(box.chats) ? box.chats : [])
-      .filter((c: any) => c && typeof c === 'object')
-      .map((c: any) => {
-        const cc = c
-        const cid = String(cc.id || uid('gc'))
-        const title = typeof cc.title === 'string' && cc.title.trim() ? cc.title : '群聊'
-        const createdAt = normalizeTimeMs(cc.createdAt, now())
-        const updatedAt = normalizeTimeMs(cc.updatedAt, createdAt)
-        const messages = Array.isArray(cc.messages) ? cc.messages : []
-        const fallbackHeadMid = messages.length ? String((messages[messages.length - 1] as any)?.id || '') : ''
-        const hasBranching = hasStoredBranching((cc as any).branching)
-        const branching = normalizeChatBranching((cc as any).branching, fallbackHeadMid, createdAt, updatedAt)
-        const activeBranchId = normalizeBranchId((branching as any).activeBranchId)
-
-		const out: any = {
-			id: cid,
-			title,
-			status: readChatRunStatus(cc),
-			createdAt,
-          updatedAt,
-          branching,
-			messages: messages.filter((m: any) => m && typeof m === 'object').map((m: any) => normalizeChatMessage(m, { activeBranchId, toolMessagesAsAssistant: false })),
-		}
-		out.asyncToolTasks = normalizeAsyncToolTasks((cc as any).asyncToolTasks)
-		// windowPartial 是「只加载了一窗」的显式事实：
-		// 列表事实（条数 / 摘要）仍以索引为准，不能被窗口切片覆盖。
-		if ((cc as any).windowPartial === true) out.windowPartial = true
-		Object.assign(out, normalizeSessionFacts(cc))
-
-        // 父子拓扑只由后台事实决定：这里只读取 head 事实，绝不按数组顺序重建拓扑。
-        const headMid = normalizedBranchHeadMid(out.branching?.branches, activeBranchId, out.messages, fallbackHeadMid, hasBranching)
-        try {
-          setChatBranchHeadMid(out, activeBranchId, headMid, { updatedAt })
-        } catch (_) {}
-
-        return out
-      })
-
-    writeChatListProjection(box, { kind: 'replace', chats, chatMetas })
-    reconcileActiveChatSelection(box, undefined, 'chats')
-  }
 
   if (!Array.isArray((d as any).workspaces)) (d as any).workspaces = []
   ;(d as any).workspaces = (Array.isArray((d as any).workspaces) ? (d as any).workspaces : [])
@@ -608,22 +499,17 @@ export function normalizeData(raw: any) {
   }
 
   const targetKind0 = String((d.ui as any).activeTargetKind || '').trim()
-  const targetKind = targetKind0 === 'group' ? 'group' : targetKind0 === 'workspace' ? 'workspace' : 'role'
+  const targetKind = targetKind0 === 'workspace' ? 'workspace' : 'role'
   ;(d.ui as any).activeTargetKind = targetKind
 
   const activeRoleId = String(d.ui.activeRoleId || '')
   if (!activeRoleId || !d.roles.some((r: any) => String(r?.id) === activeRoleId)) d.ui.activeRoleId = String(d.roles[0]?.id || '')
 
-  const activeGroupId = String((d.ui as any).activeGroupId || '').trim()
-  if (activeGroupId && !(d as any).groups.some((g: any) => String(g?.id || '') === activeGroupId)) (d.ui as any).activeGroupId = ''
-
   const activeWorkspaceId = String((d.ui as any).activeWorkspaceId || '').trim()
   if (activeWorkspaceId && !(d as any).workspaces.some((workspace: any) => String(workspace?.id || '') === activeWorkspaceId)) (d.ui as any).activeWorkspaceId = ''
 
-  const hasGroups = !!((d as any).groups && (d as any).groups.length)
   const hasWorkspaces = !!((d as any).workspaces && (d as any).workspaces.length)
-  if (targetKind === 'group' && !hasGroups) (d.ui as any).activeTargetKind = 'role'
-  if (targetKind === 'workspace' && !hasWorkspaces) (d.ui as any).activeTargetKind = hasGroups ? 'group' : 'role'
+  if (targetKind === 'workspace' && !hasWorkspaces) (d.ui as any).activeTargetKind = 'role'
 
   return d
 }

@@ -4,7 +4,7 @@ import { normalizeSessionChange, sessionChangeViewTarget } from './sessionChange
 function event(overrides: Record<string, any> = {}) {
   return {
     targetKind: 'message',
-    location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1' },
+    location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-1' },
     changeType: 'message_added',
     version: 3,
     occurredAt: '2026-06-03T10:00:00.000Z',
@@ -24,7 +24,7 @@ describe('normalizeSessionChange', () => {
     expect(normalizeSessionChange(event({ version: 0 }))).toBeNull()
     expect(normalizeSessionChange(event({ targetKind: 'session' }))).toBeNull()
     expect(normalizeSessionChange(event({
-      location: { kind: 'group', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1' },
+      location: { kind: 'role', roleId: 'role-1', workspaceId: 'ws-1', sessionId: 'chat-1' },
     }))).toBeNull()
     expect(normalizeSessionChange(event({ occurredAt: '' }))).toBeNull()
   })
@@ -37,21 +37,17 @@ describe('normalizeSessionChange', () => {
 })
 
 describe('sessionChangeViewTarget', () => {
-  it('角色与群聊会话映射到视窗地址', () => {
+  it('角色会话映射到视窗地址', () => {
     expect(sessionChangeViewTarget(normalizeSessionChange(event())!)).toEqual({
       kind: 'role',
       targetId: 'role-1',
       chatId: 'chat-1',
     })
-    const group = normalizeSessionChange(event({
-      location: { kind: 'group', roleId: '', groupId: 'group-1', workspaceId: '', sessionId: 'chat-2' },
-    }))!
-    expect(sessionChangeViewTarget(group)).toEqual({ kind: 'group', targetId: 'group-1', chatId: 'chat-2' })
   })
 
   it('工作区会话映射到 workspaceId + roleId 的组合地址', () => {
     const workspace = normalizeSessionChange(event({
-      location: { kind: 'workspace', roleId: 'role-1', groupId: '', workspaceId: 'ws-1', sessionId: 'chat-1' },
+      location: { kind: 'workspace', roleId: 'role-1', workspaceId: 'ws-1', sessionId: 'chat-1' },
     }))!
     expect(sessionChangeViewTarget(workspace)).toEqual({
       kind: 'workspace',
