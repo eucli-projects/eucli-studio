@@ -129,53 +129,6 @@ func stringSlice(value any) []string {
 	return out
 }
 
-func mapKeys[T any](value map[string]T) []string {
-	out := make([]string, 0, len(value))
-	for key := range value {
-		out = append(out, key)
-	}
-	return out
-}
-
-func orderedIDs(preferred []string, actual []string) []string {
-	actualSet := map[string]struct{}{}
-	for _, id := range actual {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		actualSet[id] = struct{}{}
-	}
-	out := []string{}
-	seen := map[string]struct{}{}
-	for _, id := range preferred {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, ok := actualSet[id]; !ok {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		out = append(out, id)
-	}
-	for _, id := range actual {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		out = append(out, id)
-	}
-	return out
-}
-
 func stringField(m map[string]any, key string) string {
 	if m == nil || m[key] == nil {
 		return ""

@@ -18,16 +18,12 @@ const (
 )
 
 var (
-	roleKeyPattern         = regexp.MustCompile(`^roles/([^/]+)/role$`)
-	groupKeyPattern        = regexp.MustCompile(`^groups/([^/]+)/group$`)
-	providerKeyPattern     = regexp.MustCompile(`^providers/([^/]+)/provider$`)
-	modelGroupKeyPattern   = regexp.MustCompile(`^model-groups/([^/]+)/model-group$`)
-	chatKeyPattern         = regexp.MustCompile(`^chats/([^/]+)/([^/]+)/chat$`)
-	roleChatIndexPattern   = regexp.MustCompile(`^chats/([^/]+)/index$`)
-	groupChatKeyPattern    = regexp.MustCompile(`^groups/([^/]+)/chats/([^/]+)$`)
-	groupChatIndexPattern  = regexp.MustCompile(`^groups/([^/]+)/chats/index$`)
-	roleAvatarPathPattern  = regexp.MustCompile(`^roles/([^/]+)/avatar\.(png|jpg|jpeg|webp)$`)
-	groupAvatarPathPattern = regexp.MustCompile(`^groups/([^/]+)/avatar\.(png|jpg|jpeg|webp)$`)
+	roleKeyPattern        = regexp.MustCompile(`^roles/([^/]+)/role$`)
+	providerKeyPattern    = regexp.MustCompile(`^providers/([^/]+)/provider$`)
+	modelGroupKeyPattern  = regexp.MustCompile(`^model-groups/([^/]+)/model-group$`)
+	chatKeyPattern        = regexp.MustCompile(`^chats/([^/]+)/([^/]+)/chat$`)
+	roleChatIndexPattern  = regexp.MustCompile(`^chats/([^/]+)/index$`)
+	roleAvatarPathPattern = regexp.MustCompile(`^roles/([^/]+)/avatar\.(png|jpg|jpeg|webp)$`)
 )
 
 type projectionService struct {
@@ -55,8 +51,6 @@ func (p *projectionService) get(ctx context.Context, key string) (any, error) {
 		return p.providersIndex(ctx)
 	case "model-groups/index":
 		return p.modelGroupsIndex(ctx)
-	case "groups/index":
-		return p.groupsIndex(ctx)
 	case sessionFavoritesKey:
 		return p.loadFavorites(ctx)
 	case sessionDesksKey:
@@ -64,9 +58,6 @@ func (p *projectionService) get(ctx context.Context, key string) (any, error) {
 	}
 	if match := roleKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.roleByFolder(ctx, match[1])
-	}
-	if match := groupKeyPattern.FindStringSubmatch(key); match != nil {
-		return p.groupByFolder(ctx, match[1])
 	}
 	if match := providerKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.providerByFolder(ctx, match[1])
@@ -80,21 +71,12 @@ func (p *projectionService) get(ctx context.Context, key string) (any, error) {
 	if match := chatKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.chatByFolder(ctx, match[1], match[2])
 	}
-	if match := groupChatIndexPattern.FindStringSubmatch(key); match != nil {
-		return p.groupChatIndex(ctx, match[1])
-	}
-	if match := groupChatKeyPattern.FindStringSubmatch(key); match != nil {
-		return p.groupChatByFolder(ctx, match[1], match[2])
-	}
 	return nil, nil
 }
 
 func (p *projectionService) set(ctx context.Context, key string, value any) error {
 	if match := roleKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.saveRole(ctx, match[1], value)
-	}
-	if match := groupKeyPattern.FindStringSubmatch(key); match != nil {
-		return p.saveGroup(ctx, match[1], value)
 	}
 	if match := providerKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.saveProvider(ctx, match[1], value)
@@ -104,9 +86,6 @@ func (p *projectionService) set(ctx context.Context, key string, value any) erro
 	}
 	if match := roleChatIndexPattern.FindStringSubmatch(key); match != nil {
 		return p.saveRoleChatIndex(ctx, match[1], value)
-	}
-	if match := groupChatIndexPattern.FindStringSubmatch(key); match != nil {
-		return p.saveGroupChatIndex(ctx, match[1], value)
 	}
 	if key == "meta/index" {
 		return p.saveMeta(ctx, value)
@@ -126,9 +105,6 @@ func (p *projectionService) set(ctx context.Context, key string, value any) erro
 	if key == "stickers/index" {
 		return p.saveStickers(value)
 	}
-	if key == "groups/index" {
-		return p.saveGroupsIndex(value)
-	}
 	if strings.HasPrefix(key, "runtime/") {
 		return newError("NOT_IMPLEMENTED", "storage key 未接入 e-b 根动作："+key)
 	}
@@ -139,9 +115,6 @@ func (p *projectionService) remove(ctx context.Context, key string) error {
 	if match := roleKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.removeRole(ctx, match[1])
 	}
-	if match := groupKeyPattern.FindStringSubmatch(key); match != nil {
-		return p.removeGroup(ctx, match[1])
-	}
 	if match := providerKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.removeProvider(ctx, match[1])
 	}
@@ -150,12 +123,6 @@ func (p *projectionService) remove(ctx context.Context, key string) error {
 	}
 	if match := chatKeyPattern.FindStringSubmatch(key); match != nil {
 		return p.removeRoleChat(ctx, match[1], match[2])
-	}
-	if match := groupChatIndexPattern.FindStringSubmatch(key); match != nil {
-		return p.saveGroupChatIndex(ctx, match[1], map[string]any{"activeChatId": ""})
-	}
-	if match := groupChatKeyPattern.FindStringSubmatch(key); match != nil {
-		return p.removeGroupChat(ctx, match[1], match[2])
 	}
 	return p.removeSpecialKey(ctx, key)
 }
@@ -176,26 +143,6 @@ func (p *projectionService) removeRole(ctx context.Context, folder string) error
 	_, err = p.config.updateProjection(func(projection *projectionConfig) {
 		delete(projection.RoleFolders, roleID)
 		delete(projection.ActiveChatByRole, roleID)
-	})
-	return err
-}
-
-func (p *projectionService) removeGroup(ctx context.Context, folder string) error {
-	groupID, err := p.groupIDByFolder(ctx, folder)
-	if isNotFoundError(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s", groupID)}); err != nil {
-		return err
-	}
-	p.model.catalog.groups.invalidate()
-	p.model.sessions.invalidate(groupScope(groupID))
-	_, err = p.config.updateProjection(func(projection *projectionConfig) {
-		delete(projection.GroupFolders, groupID)
-		delete(projection.ActiveChatByGroup, groupID)
 	})
 	return err
 }
@@ -252,18 +199,6 @@ func (p *projectionService) removeRoleChat(ctx context.Context, folder string, c
 	return err
 }
 
-func (p *projectionService) removeGroupChat(ctx context.Context, folder string, chatID string) error {
-	groupID, err := p.groupIDByFolder(ctx, folder)
-	if err != nil {
-		return err
-	}
-	_, err = p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s/sessions/%s", groupID, chatID)})
-	if err == nil {
-		p.model.sessions.invalidate(groupScope(groupID))
-	}
-	return err
-}
-
 func (p *projectionService) removeSpecialKey(ctx context.Context, key string) error {
 	if key == sessionFavoritesKey {
 		return p.saveFavorites(ctx, map[string]any{"folders": []any{}, "chatRefsByFolderId": map[string]any{}})
@@ -271,7 +206,7 @@ func (p *projectionService) removeSpecialKey(ctx context.Context, key string) er
 	if key == sessionDesksKey {
 		return p.saveDesks(ctx, map[string]any{"folders": []any{}, "chatRefsByFolderId": map[string]any{}})
 	}
-	if key == "meta/index" || key == "chats/index" || key == "providers/index" || key == "model-groups/index" || key == "groups/index" || strings.HasPrefix(key, "runtime/") {
+	if key == "meta/index" || key == "chats/index" || key == "providers/index" || key == "model-groups/index" || strings.HasPrefix(key, "runtime/") {
 		return newError("NOT_IMPLEMENTED", "storage key 未接入 e-b 根动作："+key)
 	}
 	if key == "stickers/index" {
@@ -282,10 +217,6 @@ func (p *projectionService) removeSpecialKey(ctx context.Context, key string) er
 
 func roleScope(roleID string) sessionScope {
 	return sessionScope{Kind: sessionScopeKindRole, TargetID: roleID}
-}
-
-func groupScope(groupID string) sessionScope {
-	return sessionScope{Kind: sessionScopeKindGroup, TargetID: groupID}
 }
 
 // resetReadModel 是「连接换代 / 索引重建」语义：
@@ -421,7 +352,7 @@ func (p *projectionService) loadAssistConfig(ctx context.Context, path string) (
 
 // ensureMetaInputs 为旧 storage key 路径（meta/index）预热读模型。
 //
-// 旧 meta 形状仍携带 chatIndexByRole / chatIndexByGroup（形状不变），
+// 旧 meta 形状仍携带 chatIndexByRole（形状不变），
 // 所以这条旧路径需要把每个 scope 的索引预热出来，与旧实现等价——
 // 这是「前端不改也不会坏」的前提。
 //
@@ -441,11 +372,6 @@ func (p *projectionService) ensureMetaInputs(ctx context.Context) error {
 			_, _ = p.ensureSessionIndex(ctx, roleScope(id))
 		}
 	}
-	for _, group := range p.model.catalog.groups.items() {
-		if id := stringField(group, "id"); id != "" {
-			_, _ = p.ensureSessionIndex(ctx, groupScope(id))
-		}
-	}
 	return nil
 }
 
@@ -456,10 +382,7 @@ func (p *projectionService) ensureCatalog(ctx context.Context) error {
 	if err := p.ensureProviders(ctx); err != nil {
 		return err
 	}
-	if err := p.ensureModelGroups(ctx); err != nil {
-		return err
-	}
-	return p.ensureGroups(ctx)
+	return p.ensureModelGroups(ctx)
 }
 
 func (p *projectionService) ensureRoles(ctx context.Context) error {
@@ -469,11 +392,6 @@ func (p *projectionService) ensureRoles(ctx context.Context) error {
 
 func (p *projectionService) ensureProviders(ctx context.Context) error {
 	_, err := p.model.catalog.providers.load(ctx, "providers", p.listProviders)
-	return err
-}
-
-func (p *projectionService) ensureGroups(ctx context.Context) error {
-	_, err := p.model.catalog.groups.load(ctx, "groups", p.listGroups)
 	return err
 }
 
@@ -530,13 +448,7 @@ func (p *projectionService) ensureSessionIndex(ctx context.Context, scope sessio
 			return buildSessionIndex(sessions, "工作区会话", projection.UpdatedAt), nil
 		})
 	}
-	return p.model.sessions.load(ctx, scope, func(loadCtx context.Context) (map[string]any, error) {
-		sessions, err := p.listGroupSessions(loadCtx, scope.TargetID)
-		if err != nil {
-			return nil, err
-		}
-		return buildSessionIndex(sessions, "群聊", projection.UpdatedAt), nil
-	})
+	return nil, newError("BAD_REQUEST", "会话 scope 无效")
 }
 
 // buildSessionIndex 只装数据事实：activeChatId 是 UI 偏好，由读取方现场组装。
@@ -598,7 +510,6 @@ func (p *projectionService) meta() (any, error) {
 	}
 	roles := p.model.catalog.roles.items()
 	providers := p.model.catalog.providers.items()
-	groups := p.model.catalog.groups.items()
 	modelGroups := p.model.catalog.modelGroups.items()
 
 	roleOrder := []string{}
@@ -633,23 +544,6 @@ func (p *projectionService) meta() (any, error) {
 		modelGroupOrder = append(modelGroupOrder, id)
 		modelGroupFolders[id] = folderFor(projection.ModelGroupFolders, id, stringField(group, "name"), "模型组")
 	}
-	groupByID := map[string]map[string]any{}
-	for _, group := range groups {
-		id := stringField(group, "id")
-		if id == "" {
-			continue
-		}
-		groupByID[id] = group
-	}
-	groupOrder := []string{}
-	groupFolders := map[string]string{}
-	chatIndexByGroup := map[string]any{}
-	for _, id := range orderedIDs(projection.GroupOrder, mapKeys(groupByID)) {
-		group := groupByID[id]
-		groupOrder = append(groupOrder, id)
-		groupFolders[id] = folderFor(projection.GroupFolders, id, stringField(group, "name"), "群组")
-		chatIndexByGroup[id] = p.composeSessionIndex(groupScope(id), projection.ActiveChatByGroup[id])
-	}
 
 	mermaidFix := objectMap(assist["mermaidFix"])
 	chatTitleNaming := objectMap(assist["chatTitleNaming"])
@@ -670,9 +564,6 @@ func (p *projectionService) meta() (any, error) {
 		"roleOrder":          roleOrder,
 		"roleFolders":        roleFolders,
 		"chatIndexByRole":    chatIndexByRole,
-		"groupOrder":         groupOrder,
-		"groupFolders":       groupFolders,
-		"chatIndexByGroup":   chatIndexByGroup,
 		"providerOrder":      providerOrder,
 		"providerFolders":    providerFolders,
 		"modelGroupOrder":    modelGroupOrder,

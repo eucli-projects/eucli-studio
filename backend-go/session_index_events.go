@@ -28,7 +28,7 @@ type runIndexEnvelope struct {
 }
 
 // runSessionIndexScope 从运行事件解析出需要失效的会话索引 scope。
-// 群聊优先（群会话归属群 scope），否则按角色；两者都没有则不是索引信号。
+// 按角色解析；缺少 roleId 则不是索引信号。
 func runSessionIndexScope(raw json.RawMessage) (sessionScope, bool) {
 	var envelope runIndexEnvelope
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -36,9 +36,6 @@ func runSessionIndexScope(raw json.RawMessage) (sessionScope, bool) {
 	}
 	if !isSessionIndexRunEvent(envelope.Type) {
 		return sessionScope{}, false
-	}
-	if groupID := strings.TrimSpace(stringField(envelope.Payload, "groupId")); groupID != "" {
-		return groupScope(groupID), true
 	}
 	if roleID := strings.TrimSpace(stringField(envelope.Payload, "roleId")); roleID != "" {
 		return roleScope(roleID), true

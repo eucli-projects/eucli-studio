@@ -99,14 +99,11 @@ func (p sessionWindowParams) query() map[string]any {
 // sessionRoutePath 是 scope → 业务端会话路由的唯一映射点。
 // 会话正文与窗口共用它，避免两条路径各拼一遍。
 func sessionRoutePath(scope sessionScope, chatID string) (string, error) {
-	if !scope.valid() {
+	if !scope.valid() || scope.Kind != sessionScopeKindRole {
 		return "", newError("BAD_REQUEST", "会话 scope 无效")
 	}
 	if strings.TrimSpace(chatID) == "" {
 		return "", newError("BAD_REQUEST", "会话 id 不能为空")
-	}
-	if scope.Kind == sessionScopeKindGroup {
-		return "/api/groups/" + scope.TargetID + "/sessions/" + chatID, nil
 	}
 	return "/api/roles/" + scope.TargetID + "/sessions/" + chatID, nil
 }

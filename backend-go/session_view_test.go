@@ -82,23 +82,6 @@ func TestSessionViewPatchesBoxViewEndpoint(t *testing.T) {
 	}
 }
 
-func TestSessionViewRoutesGroupScope(t *testing.T) {
-	server, requests := newViewPatchBox(t)
-	svc := newViewPatchService(t, server.URL)
-
-	payload, _ := json.Marshal(map[string]any{
-		"scope":  map[string]any{"kind": "group", "targetId": "group-1"},
-		"chatId": "chat-1",
-		"head":   "m-head",
-	})
-	if _, err := svc.dispatch(context.Background(), "aiChat.session.view", payload); err != nil {
-		t.Fatalf("session.view error = %v", err)
-	}
-	if got := (*requests)[0].Path; got != "/api/groups/group-1/sessions/chat-1/view" {
-		t.Fatalf("path = %q", got)
-	}
-}
-
 func TestSessionViewRequiresHead(t *testing.T) {
 	server, requests := newViewPatchBox(t)
 	svc := newViewPatchService(t, server.URL)

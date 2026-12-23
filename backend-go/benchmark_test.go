@@ -12,7 +12,7 @@ import (
 // P0 量化基线：Go 侧 benchmark。
 //
 // 目标不是「跑得快」，而是「有数可依」：
-//   - 四个 index key 的耗时（证明不再走 meta 全站装配）
+//   - 三个 index key 的耗时（证明不再走 meta 全站装配）
 //   - 单 scope 会话索引装配耗时
 //   - 读模型命中 vs 冷启动的差距
 //
@@ -65,8 +65,6 @@ func newBenchBox(b *testing.B, roles, chatsPerRole int) *benchBox {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/providers":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/model-groups":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})

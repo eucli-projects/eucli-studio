@@ -40,52 +40,6 @@ func fromUIRole(value any) map[string]any {
 	}
 }
 
-func toUIGroup(group map[string]any) map[string]any {
-	return map[string]any{
-		"id":              stringField(group, "id"),
-		"name":            fallback(stringField(group, "name"), "未命名群组"),
-		"prompt":          stringField(group, "prompt"),
-		"mode":            fallback(stringField(group, "mode"), "roundRobin"),
-		"memberRoleIds":   stringSlice(group["memberRoleIds"]),
-		"roundRobinOrder": stringSlice(group["roundRobinOrder"]),
-		"random":          normalizeUIGroupRandom(group["random"]),
-		"createdAt":       millisFromAny(group["createdAt"]),
-		"updatedAt":       millisFromAny(group["updatedAt"]),
-	}
-}
-
-func fromUIGroup(value any) map[string]any {
-	group := objectMap(value)
-	now := time.Now().UTC().Format(time.RFC3339)
-	return map[string]any{
-		"id":              stringField(group, "id"),
-		"name":            fallback(stringField(group, "name"), "未命名群组"),
-		"prompt":          stringField(group, "prompt"),
-		"mode":            normalizeGroupMode(stringField(group, "mode")),
-		"memberRoleIds":   stringSlice(group["memberRoleIds"]),
-		"roundRobinOrder": stringSlice(group["roundRobinOrder"]),
-		"random":          normalizeUIGroupRandom(group["random"]),
-		"createdAt":       timeFromMillis(group["createdAt"]),
-		"updatedAt":       now,
-	}
-}
-
-func normalizeGroupMode(value string) string {
-	if strings.TrimSpace(value) == "random" {
-		return "random"
-	}
-	return "roundRobin"
-}
-
-func normalizeUIGroupRandom(value any) map[string]any {
-	random := objectMap(value)
-	return map[string]any{
-		"weightsByRoleId": objectMap(random["weightsByRoleId"]),
-		"minCount":        intField(random, "minCount", 1),
-		"maxCount":        intField(random, "maxCount", 2),
-	}
-}
-
 func normalizeUIToolPolicy(value any) map[string]any {
 	policy := objectMap(value)
 	runModeSource := objectMap(policy["runModes"])

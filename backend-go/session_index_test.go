@@ -45,7 +45,7 @@ func (l *requestLog) reset() {
 	l.mu.Unlock()
 }
 
-// fakeBox 是最小业务端：角色 2 个、群组 1 个、会话各 2 条。
+// fakeBox 是最小业务端：角色 2 个、会话若干条。
 type fakeBox struct {
 	log      *requestLog
 	server   *httptest.Server
@@ -64,9 +64,6 @@ func newFakeBox(t *testing.T) *fakeBox {
 			"/api/roles/role-2/sessions": {
 				{"id": "chat-9", "title": "角色二会话", "createdAt": "2026-06-03T12:00:00Z", "updatedAt": "2026-06-03T12:00:00Z", "lastActive": "2026-06-03T12:00:00Z"},
 			},
-			"/api/groups/group-1/sessions": {
-				{"id": "gchat-1", "title": "群聊一", "createdAt": "2026-06-03T09:00:00Z", "updatedAt": "2026-06-03T09:00:00Z", "lastActive": "2026-06-03T09:00:00Z"},
-			},
 		},
 	}
 	box.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,10 +81,6 @@ func newFakeBox(t *testing.T) *fakeBox {
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/model-groups":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "group-1"}}})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/groups/group-1":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"id": "group-1", "name": "群组一", "updatedAt": "2026-06-03T10:00:00Z"}})
 		default:
 			if sessions, ok := box.sessions[r.URL.Path]; ok && r.Method == http.MethodGet {
 				_ = json.NewEncoder(w).Encode(map[string]any{"data": sessions})
@@ -113,8 +106,8 @@ func (b *fakeBox) store(t *testing.T) *configStore {
 }
 
 // TestIndexKeysDoNotAssembleWholeMeta 钉住 P0-4：
-// 四个 index key 只读自己那一小块，绝不再经过 meta()。
-// meta() 会拉取 providers / model-groups / 群组 / 每个角色的会话索引 —— 这里全部必须为 0。
+// 三个 index key 只读自己那一小块，绝不再经过 meta()。
+// meta() 会拉取 providers / model-groups / 每个角色的会话索引 —— 这里全部必须为 0。
 func TestIndexKeysDoNotAssembleWholeMeta(t *testing.T) {
 	box := newFakeBox(t)
 	store := box.store(t)
@@ -150,23 +143,11 @@ func TestIndexKeysDoNotAssembleWholeMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("providersIndex() error = %v", err)
 	}
-	if box.log.count(http.MethodGet, "/api/roles") != 0 || box.log.count(http.MethodGet, "/api/groups") != 0 {
-		t.Fatalf("providers/index 不应拉取角色或群组：%#v", box.log.items)
+	if box.log.count(http.MethodGet, "/api/roles") != 0 {
+		t.Fatalf("providers/index 不应拉取角色：%#v", box.log.items)
 	}
 	if _, exists := objectMap(providers)["providerOrder"]; !exists {
 		t.Fatalf("providers/index 形状不完整：%#v", providers)
-	}
-
-	box.log.reset()
-	groups, err := projection.groupsIndex(ctx)
-	if err != nil {
-		t.Fatalf("groupsIndex() error = %v", err)
-	}
-	if box.log.count(http.MethodGet, "/api/roles") != 0 || box.log.count(http.MethodGet, "/api/providers") != 0 {
-		t.Fatalf("groups/index 不应拉取角色或供应商：%#v", box.log.items)
-	}
-	if got := stringSlice(objectMap(groups)["groupOrder"]); len(got) != 1 || got[0] != "group-1" {
-		t.Fatalf("groups/index groupOrder = %#v", objectMap(groups)["groupOrder"])
 	}
 
 	box.log.reset()
@@ -174,8 +155,8 @@ func TestIndexKeysDoNotAssembleWholeMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("modelGroupsIndex() error = %v", err)
 	}
-	if box.log.count(http.MethodGet, "/api/roles") != 0 || box.log.count(http.MethodGet, "/api/groups") != 0 {
-		t.Fatalf("model-groups/index 不应拉取角色或群组：%#v", box.log.items)
+	if box.log.count(http.MethodGet, "/api/roles") != 0 || box.log.count(http.MethodGet, "/api/providers") != 0 {
+		t.Fatalf("model-groups/index 不应拉取角色或供应商：%#v", box.log.items)
 	}
 	if _, exists := objectMap(modelGroups)["modelGroupOrder"]; !exists {
 		t.Fatalf("model-groups/index 形状不完整：%#v", modelGroups)
@@ -214,7 +195,7 @@ func TestMetaIsPureAssembly(t *testing.T) {
 	}
 	firstMap := objectMap(first)
 	secondMap := objectMap(second)
-	for _, key := range []string{"schemaVersion", "dataVersion", "roleOrder", "groupOrder", "providerOrder"} {
+	for _, key := range []string{"schemaVersion", "dataVersion", "roleOrder", "providerOrder"} {
 		left, _ := json.Marshal(firstMap[key])
 		right, _ := json.Marshal(secondMap[key])
 		if string(left) != string(right) {
@@ -243,9 +224,6 @@ func TestMetaDoesNotForceLoadColdScopes(t *testing.T) {
 	}
 	if got := box.log.count(http.MethodGet, "/api/roles/role-2/sessions"); got != 0 {
 		t.Fatalf("sessionIndex.get 不应预热未请求的 scope，实际 %d 次：%#v", got, box.log.items)
-	}
-	if got := box.log.count(http.MethodGet, "/api/groups/group-1/sessions"); got != 0 {
-		t.Fatalf("sessionIndex.get 不应预热群组 scope，实际 %d 次：%#v", got, box.log.items)
 	}
 
 	// 未预热的 scope 在 meta 里是空索引（meta 不替它做 I/O）。
@@ -588,24 +566,24 @@ func TestStorageGetManyIsMigrationShim(t *testing.T) {
 	svc := newBusinessReadyTestService(store, nil)
 
 	payload, _ := json.Marshal(map[string]any{
-		"keys": []string{"chats/index", "providers/index", "model-groups/index", "groups/index"},
+		"keys": []string{"chats/index", "providers/index", "model-groups/index"},
 	})
 	result, err := svc.dispatch(context.Background(), "aiChat.storageGetMany", payload)
 	if err != nil {
 		t.Fatalf("storageGetMany error = %v", err)
 	}
 	values := objectMap(objectMap(result)["values"])
-	for _, key := range []string{"chats/index", "providers/index", "model-groups/index", "groups/index"} {
+	for _, key := range []string{"chats/index", "providers/index", "model-groups/index"} {
 		if _, exists := values[key]; !exists {
 			t.Fatalf("storageGetMany 缺少 %q：%#v", key, values)
 		}
 	}
-	// 四个 key 走同一个投影服务，但彼此独立：只允许一次 /api/roles 与一次 /api/groups。
+	// 三个 key 走同一个投影服务，但彼此独立：只允许一次 /api/roles 与一次 /api/providers。
 	if got := box.log.count(http.MethodGet, "/api/roles"); got != 1 {
 		t.Fatalf("/api/roles 请求次数 = %d, want 1：%#v", got, box.log.items)
 	}
-	if got := box.log.count(http.MethodGet, "/api/groups"); got != 1 {
-		t.Fatalf("/api/groups 请求次数 = %d, want 1：%#v", got, box.log.items)
+	if got := box.log.count(http.MethodGet, "/api/providers"); got != 1 {
+		t.Fatalf("/api/providers 请求次数 = %d, want 1：%#v", got, box.log.items)
 	}
 
 	if _, err := svc.dispatch(context.Background(), "aiChat.storageGetMany", json.RawMessage(`{"keys":[]}`)); err == nil {

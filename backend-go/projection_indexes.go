@@ -4,9 +4,9 @@ import (
 	"context"
 )
 
-// 四个 index key 不再走 meta()：
-// meta() 是「全站装配」，为拿 4 个字段而装配全部实体与会话索引，
-// 在切换热路径上等于把 O(R²+G²) 的代价塞进每个 index 读取。
+// 三个 index key 不再走 meta()：
+// meta() 是「全站装配」，为拿 3 个字段而装配全部实体与会话索引，
+// 在切换热路径上等于把 O(R²) 的代价塞进每个 index 读取。
 // 这里改成只取自己需要的那一小块，返回形状保持不变。
 
 func (p *projectionService) chatsIndex(ctx context.Context) (any, error) {
@@ -87,36 +87,6 @@ func (p *projectionService) modelGroupsIndex(ctx context.Context) (any, error) {
 	}, nil
 }
 
-func (p *projectionService) groupsIndex(ctx context.Context) (any, error) {
-	if err := p.ensureGroups(ctx); err != nil {
-		return nil, err
-	}
-	cfg, err := p.config.snapshot()
-	if err != nil {
-		return nil, err
-	}
-	projection := normalizeProjection(cfg.Projection)
-	groupByID := map[string]map[string]any{}
-	for _, group := range p.model.catalog.groups.items() {
-		id := stringField(group, "id")
-		if id == "" {
-			continue
-		}
-		groupByID[id] = group
-	}
-	groupOrder := []string{}
-	groupFolders := map[string]string{}
-	for _, id := range orderedIDs(projection.GroupOrder, mapKeys(groupByID)) {
-		groupOrder = append(groupOrder, id)
-		groupFolders[id] = folderFor(projection.GroupFolders, id, stringField(groupByID[id], "name"), "群组")
-	}
-	return map[string]any{
-		"groupOrder":   groupOrder,
-		"groupFolders": groupFolders,
-		"updatedAt":    stableUpdatedAt(projection.UpdatedAt),
-	}, nil
-}
-
 func (p *projectionService) roleChatIndex(ctx context.Context, folder string) (any, error) {
 	roleID, err := p.roleIDByFolder(ctx, folder)
 	if err != nil {
@@ -125,20 +95,8 @@ func (p *projectionService) roleChatIndex(ctx context.Context, folder string) (a
 	return p.sessionsIndexForRole(ctx, roleID)
 }
 
-func (p *projectionService) groupChatIndex(ctx context.Context, folder string) (any, error) {
-	groupID, err := p.groupIDByFolder(ctx, folder)
-	if err != nil {
-		return nil, err
-	}
-	return p.sessionsIndexForGroup(ctx, groupID)
-}
-
 func (p *projectionService) sessionsIndexForRole(ctx context.Context, roleID string) (any, error) {
 	return p.sessionsIndex(ctx, roleScope(roleID), "新聊天")
-}
-
-func (p *projectionService) sessionsIndexForGroup(ctx context.Context, groupID string) (any, error) {
-	return p.sessionsIndex(ctx, groupScope(groupID), "群聊")
 }
 
 // sessionsIndex 是「单 scope 会话索引」的唯一装配点：
@@ -153,9 +111,6 @@ func (p *projectionService) sessionsIndex(ctx context.Context, scope sessionScop
 	}
 	projection := normalizeProjection(cfg.Projection)
 	preferred := projection.ActiveChatByRole[scope.TargetID]
-	if scope.Kind == sessionScopeKindGroup {
-		preferred = projection.ActiveChatByGroup[scope.TargetID]
-	}
 	snapshot, err := p.ensureSessionIndex(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -178,31 +133,6 @@ func (p *projectionService) saveRoleChatIndex(ctx context.Context, folder string
 			return
 		}
 		projection.ActiveChatByRole[roleID] = activeChatID
-	})
-	return err
-}
-
-func (p *projectionService) saveGroupChatIndex(ctx context.Context, folder string, value any) error {
-	groupID, err := p.groupIDByFolder(ctx, folder)
-	if err != nil {
-		return err
-	}
-	activeChatID := stringField(objectMap(value), "activeChatId")
-	_, err = p.config.updateProjection(func(projection *projectionConfig) {
-		if activeChatID == "" {
-			delete(projection.ActiveChatByGroup, groupID)
-			return
-		}
-		projection.ActiveChatByGroup[groupID] = activeChatID
-	})
-	return err
-}
-
-func (p *projectionService) saveGroupsIndex(value any) error {
-	index := objectMap(value)
-	groupOrder := stringSlice(index["groupOrder"])
-	_, err := p.config.updateProjection(func(projection *projectionConfig) {
-		projection.GroupOrder = groupOrder
 	})
 	return err
 }

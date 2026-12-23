@@ -75,7 +75,7 @@ func TestIsRunCancelPath(t *testing.T) {
 		"/api/runs/run-1/cancel/":         true,
 		"/api/runs/run-1":                 false,
 		"/api/runs/run-1/retry":           false,
-		"/api/groups/g/sessions/s/cancel": false,
+		"/api/roles/r/sessions/s/cancel": false,
 	}
 	for path, want := range cases {
 		if got := isRunCancelPath(path); got != want {

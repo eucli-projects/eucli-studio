@@ -174,7 +174,7 @@ func TestMetaStillReadsAssistConfig(t *testing.T) {
 			t.Fatalf("unexpected method %s %s", r.Method, r.URL.Path)
 		}
 		switch r.URL.Path {
-		case "/api/roles", "/api/providers", "/api/model-groups", "/api/groups":
+		case "/api/roles", "/api/providers", "/api/model-groups":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		case "/api/assist/mermaid-fix/config":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
