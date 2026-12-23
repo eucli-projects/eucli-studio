@@ -165,7 +165,6 @@ const USE_EFFECT_HISTORY_FILES = [
   'src/ui/hooks/usePanZoomStage.ts',
   'src/ui/hooks/useSessionRunObservations.ts',
   'src/ui/hooks/useSessionScrollNav.ts',
-  'src/ui/hooks/useSidebarNavigation.ts',
   'src/ui/hooks/useSidebarResize.ts',
   'src/ui/scroll/CustomScrollbar.tsx',
   'src/ui/scroll/useStickFollow.ts',

@@ -17,8 +17,8 @@ vi.mock('../components/ChatTopBar', () => ({
   ChatTopBar: () => null,
 }))
 
-vi.mock('../components/ChatSidebar', () => ({
-  ChatSidebar: () => null,
+vi.mock('../components/SidebarBPanel', () => ({
+  SidebarBPanel: () => null,
 }))
 
 vi.mock('../composer/ChatComposer', () => ({
@@ -35,9 +35,11 @@ const STABLE_PROPS = {
   onTopbarPointerDown: () => {},
   onCloseSettings: () => {},
   nav: {
+    isHome: false,
     canCreateChat: true,
     treeOpen: false,
     chatNav: { olderId: null, newerId: null, lockedReason: '' },
+    onOpenHome: () => {},
     onOpenFavorites: () => {},
     onOpenRunningSessions: () => {},
     onCreateChat: () => {},

@@ -542,6 +542,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     refreshWorkspacePromptPreview,
     saveWorkspaceEditor,
     deleteWorkspaceEditor,
+    createChatForWorkspaceRole,
     createChatForActiveWorkspace,
     pickChatForActiveWorkspace,
     renameWorkspaceChatTitle,
@@ -912,6 +913,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     save: saveDesksOnly,
     emitScope,
     showToast: api.ui?.showToast,
+    onDiscardPendingChats: (pendingChatIds) => {
+      for (const id of pendingChatIds) chatNavigationActions.discardPendingChat?.(id)
+    },
   })
   const deskActions = createDeskActions({ deskOps })
 
@@ -1038,6 +1042,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     saveProviderInlineEditor,
     createProvider,
     deleteProvider,
+    createChatForRole: createEntityChatForRole,
     createChatForActiveTarget: createEntityChatForActiveTarget,
     pickChatForActiveTarget: pickEntityChatForActiveTarget,
     renameChatTitle,
@@ -1398,6 +1403,8 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     setActiveWorkspace,
     setWorkspaceRole,
     createChatForActiveTarget,
+    createChatForRole: createEntityChatForRole,
+    createChatForWorkspaceRole,
     pickChatForActiveTarget,
     pickDraftImages,
     addDraftImagesFromFiles,
@@ -1449,9 +1456,10 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   const actions: Record<string, any> = {
     emit,
     hydrateSessionIndexScopes: (scopes: SessionIndexScope[]) => hydrateSessionIndexScopes(scopes),
+    refreshWorkspaceSessionList: (workspaceId: string, roleId: string) =>
+      workspaceManager.refreshActiveWorkspaceChats(workspaceId, roleId),
     ...appearanceActions,
     ...perfLogActions,
-    ...deskActions,
     ...deskActions,
     ...chatNavigationActions,
     ...aiServiceActionSet,

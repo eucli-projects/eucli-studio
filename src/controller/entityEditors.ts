@@ -7,7 +7,12 @@ import { writeChatListProjection } from '../domain/chatListProjection'
 import { NEW_PROVIDER_ID, NEW_ROLE_ID } from '../domain/constants'
 import { emptyRoleToolPolicy, normalizeRoleToolPolicy } from '../domain/toolPolicy'
 import { modelCandidateKey, normalizeDefaultCandidateId, normalizeRoleModelCandidates } from '../domain/roleModelCandidates'
-import { clearPendingChatForTarget, createPendingChatEntry } from '../domain/pendingChat'
+import {
+  createPendingChatEntry,
+  deactivateActivePendingChat,
+  registerPendingChat,
+} from '../domain/pendingChat'
+import { findDeskDraftByPending } from '../domain/deskDrafts'
 import type { SessionWriteGuard } from '../storage/sessionWriteGuard'
 import { firstChatIdInBox, readActiveChatSelection, writeActiveChatSelection } from '../domain/activeChatSelection'
 import { activateComposerDraftForCurrentSession, saveActiveComposerDraftMirror } from '../domain/sessionComposerDrafts'
@@ -671,17 +676,20 @@ export function createEntityEditors(deps: {
     }
   }
 
-  // ===== Create chat for active =====
+  // ===== Create chat for role =====
 
-  function createChatForActiveRole() {
+  function createChatForRole(roleIdRaw: any) {
     const state = getState()
-    const role = sa.activeRole()
+    const rid = String(roleIdRaw || '').trim()
+    const role = sa.getRoleById(rid)
     if (!role) return showToast?.('请先选择角色', { kind: 'error' })
-    const rid = String(role.id || '')
     const pending = createPendingChatEntry('role', rid, '新聊天')
     if (!pending) return
     saveActiveComposerDraftMirror(state)
-    state.pendingChat = pending
+    ;(state.draft as any).activeTargetKind = 'role'
+    state.draft.activeRoleId = rid
+    sa.ensureChatsBoxBare(rid)
+    registerPendingChat(state, pending, { activate: true })
     state.branchDraft = null
     state.sideTab = 'chats'
     activateComposerDraftForCurrentSession(state)
@@ -696,6 +704,12 @@ export function createEntityEditors(deps: {
     }
   }
 
+  function createChatForActiveRole() {
+    const role = sa.activeRole()
+    if (!role) return showToast?.('请先选择角色', { kind: 'error' })
+    return createChatForRole(role.id)
+  }
+
   async function createChatForActiveTarget() {
     return createChatForActiveRole()
   }
@@ -708,7 +722,7 @@ export function createEntityEditors(deps: {
     if (!role || !state.data) return
     const targetId = String(role.id || '')
     saveActiveComposerDraftMirror(state)
-    clearPendingChatForTarget(state, 'role', role.id)
+    deactivateActivePendingChat(state, { retainIds: (id) => !!findDeskDraftByPending(id) })
     const box = sa.ensureChatsBoxBare(targetId)
     if (!box) return
     const cid = String(chatId || '')
@@ -866,6 +880,7 @@ export function createEntityEditors(deps: {
     saveProviderInlineEditor,
     createProvider,
     deleteProvider,
+    createChatForRole,
     createChatForActiveRole,
     createChatForActiveTarget,
     pickChatForActiveRole,

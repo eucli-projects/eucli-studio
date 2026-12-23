@@ -4,7 +4,13 @@ import { writeChatListProjection } from '../domain/chatListProjection'
 import { NEW_WORKSPACE_ID } from '../domain/constants'
 import { activeEbRunCardsForTarget } from '../domain/activeRunCards'
 import { moveListItemById, type ListMovePosition } from '../domain/listOrdering'
-import { clearPendingChatForTarget, createPendingChatEntry, pendingChatForTarget } from '../domain/pendingChat'
+import {
+  createPendingChatEntry,
+  deactivateActivePendingChat,
+  pendingChatForTarget,
+  registerPendingChat,
+} from '../domain/pendingChat'
+import { findDeskDraftByPending } from '../domain/deskDrafts'
 import { activateComposerDraftForCurrentSession, saveActiveComposerDraftMirror } from '../domain/sessionComposerDrafts'
 import { workspaceRegisteredRoleIds, workspaceRolesInScope } from '../domain/workspaceRoleScope'
 import { normalizeWorkspaceRoleIds, workspaceMatchesWrite } from '../domain/workspaceEntity'
@@ -461,6 +467,7 @@ export function createWorkspaceManager(deps: {
     const workspaceId = text(workspaceIdRaw)
     if (!workspaceId) return
     saveActiveComposerDraftMirror(state)
+    deactivateActivePendingChat(state, { retainIds: (id) => !!findDeskDraftByPending(id) })
     state.branchDraft = null
     activateWorkspaceTarget(state, workspaceId)
     activateComposerDraftForCurrentSession(state)
@@ -475,6 +482,7 @@ export function createWorkspaceManager(deps: {
     const roleId = text(roleIdRaw)
     if (!roleId) return
     saveActiveComposerDraftMirror(state)
+    deactivateActivePendingChat(state, { retainIds: (id) => !!findDeskDraftByPending(id) })
     state.branchDraft = null
     const workspaceId = text(activeWorkspace()?.id || (state.draft as any)?.activeWorkspaceId || (state.data.ui as any)?.activeWorkspaceId)
     activateWorkspaceTarget(state, workspaceId, roleId)
@@ -844,32 +852,51 @@ export function createWorkspaceManager(deps: {
     }
   }
 
-  function createChatForActiveWorkspace() {
+  function createChatForWorkspaceRole(workspaceIdRaw: unknown, roleIdRaw: unknown) {
     const state = getState()
-    const workspace = activeWorkspace()
-    const role = activeRole()
+    const workspaceId = text(workspaceIdRaw)
+    const roleId = text(roleIdRaw)
+    const workspace = (Array.isArray((state?.data as any)?.workspaces) ? (state.data as any).workspaces : []).find(
+      (item: any) => text(item?.id) === workspaceId,
+    ) || null
     if (!workspace) return showToast?.('请先选择工作区', { kind: 'error' })
+    const allRoles = Array.isArray(state?.data?.roles) ? state.data.roles : []
+    const role = allRoles.find((item: any) => text(item?.id) === roleId) || null
     if (!role) {
-      const hasRegisteredRoles = workspaceRolesInScope(workspace, state?.data?.roles).length > 0
-      return showToast?.(hasRegisteredRoles ? '请先选择角色' : '当前工作区还没有注册角色，请先注册角色', { kind: 'error' })
+      const hasRegisteredRoles = workspaceRolesInScope(workspace, allRoles).length > 0
+      return showToast?.(
+        hasRegisteredRoles ? '请先选择角色' : '当前工作区还没有注册角色，请先注册角色',
+        { kind: 'error' },
+      )
     }
-    const pending = createPendingChatEntry('workspace', text((workspace as any).id), '工作区会话', text((role as any).id))
+    const pending = createPendingChatEntry('workspace', workspaceId, '工作区会话', roleId)
     if (!pending) return
     saveActiveComposerDraftMirror(state)
-    state.pendingChat = null
-    ;(state as any).pendingWorkspaceChat = pending
+    activateWorkspaceTarget(state, workspaceId, roleId)
+    registerPendingChat(state, pending, { activate: true })
     state.branchDraft = null
     state.sideTab = 'chats'
     activateComposerDraftForCurrentSession(state)
-    notifyWorkspaceChatCreated(text((workspace as any).id))
+    notifyWorkspaceChatCreated(workspaceId)
     scrollToBottomSoon()
     return {
       pendingChatId: String(pending.chat.id || ''),
       targetKind: 'workspace' as const,
-      targetId: text((workspace as any).id),
-      roleId: text((role as any).id),
+      targetId: workspaceId,
+      roleId,
       title: String(pending.chat.title || ''),
     }
+  }
+
+  function createChatForActiveWorkspace() {
+    const workspace = activeWorkspace()
+    const role = activeRole()
+    if (!workspace) return showToast?.('请先选择工作区', { kind: 'error' })
+    if (!role) {
+      const hasRegisteredRoles = workspaceRolesInScope(workspace, getState()?.data?.roles).length > 0
+      return showToast?.(hasRegisteredRoles ? '请先选择角色' : '当前工作区还没有注册角色，请先注册角色', { kind: 'error' })
+    }
+    return createChatForWorkspaceRole(text((workspace as any).id), text((role as any).id))
   }
 
   async function pickChatForActiveWorkspace(chatIdRaw: unknown) {
@@ -883,8 +910,7 @@ export function createWorkspaceManager(deps: {
     if (!workspaceId || !chatId) return
     const targetId = workspaceRoleTargetId(workspaceId, roleId)
     saveActiveComposerDraftMirror(state)
-    clearPendingChatForTarget(state, 'workspace', workspaceId)
-    clearPendingChatForTarget(state, 'workspace', targetId)
+    deactivateActivePendingChat(state, { retainIds: (id) => !!findDeskDraftByPending(id) })
     let box = ensureWorkspaceBox(state, activeRole, workspaceId, roleId)
     if (!box) return
     if (!boxHasChatRef(box, chatId)) {
@@ -1002,6 +1028,7 @@ export function createWorkspaceManager(deps: {
     refreshWorkspacePromptPreview,
     saveWorkspaceEditor,
     deleteWorkspaceEditor,
+    createChatForWorkspaceRole,
     createChatForActiveWorkspace,
     pickChatForActiveWorkspace,
     renameWorkspaceChatTitle,
