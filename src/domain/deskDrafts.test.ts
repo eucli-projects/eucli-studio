@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addDeskDraft,
+  applyDeskDraftPlacements,
   findDeskDraftByPending,
   getDeskDrafts,
   getDeskDraftsVersion,
   removeDeskDraft,
+  removeDeskDraftsByIds,
   resetDeskDrafts,
 } from './deskDrafts'
 
@@ -49,5 +51,18 @@ describe('桌面临时条目（内存态）', () => {
     const afterAdd = getDeskDraftsVersion()
     removeDeskDraft('draft-1')
     expect(getDeskDraftsVersion()).toBeGreaterThan(afterAdd)
+  })
+
+  it('支持更新草稿的容器与位置序号，并支持批量移除', () => {
+    addDeskDraft({ pendingChatId: 'draft-1', targetKind: 'role', targetId: 'role-a', order: 2 })
+    addDeskDraft({ pendingChatId: 'draft-2', targetKind: 'role', targetId: 'role-a', order: 3 })
+
+    applyDeskDraftPlacements([{ pendingChatId: 'draft-1', groupId: 'g1', order: 0 }])
+    expect(findDeskDraftByPending('draft-1')?.groupId).toBe('g1')
+    expect(findDeskDraftByPending('draft-1')?.order).toBe(0)
+
+    const removed = removeDeskDraftsByIds(['draft-1'])
+    expect(removed.map((it) => it.pendingChatId)).toEqual(['draft-1'])
+    expect(getDeskDrafts().map((it) => it.pendingChatId)).toEqual(['draft-2'])
   })
 })

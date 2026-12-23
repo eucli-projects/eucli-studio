@@ -4,8 +4,14 @@ export function createDeskActions(deps: { deskOps: any }) {
   const { deskOps } = deps
 
   return {
-    addChatToDesk: (targetKind: any, targetId: any, roleId: any, chatId: any, index?: any) =>
-      deskOps.addChatToDesk(targetKind, targetId, roleId, chatId, index),
+    addChatToDesk: (
+      targetKind: any,
+      targetId: any,
+      roleId: any,
+      chatId: any,
+      index?: any,
+      options?: { silent?: boolean; silentIfExists?: boolean },
+    ) => deskOps.addChatToDesk(targetKind, targetId, roleId, chatId, index, options),
     promoteDeskDraft: (pendingChatId: any, chatId: any) => deskOps.promoteDeskDraft(pendingChatId, chatId),
     removeChatFromDesk: (targetKind: any, targetId: any, roleId: any, chatId: any) =>
       deskOps.removeChatFromDesk(targetKind, targetId, roleId, chatId),
