@@ -60,7 +60,11 @@ import {
 } from '../../domain/composerAppearance'
 import { normalizeComposerToolsLayout } from '../../domain/composerToolsLayout'
 import type { AiChatToastOptions } from '../../gateway/capabilities'
-import { resolveSidebarLayout, type SidebarSide } from '../../domain/sidebarLayout'
+import {
+  SIDEBAR_PANEL_DEFINITIONS,
+  resolveSidebarLayout,
+  type SidebarSide,
+} from '../../domain/sidebarLayout'
 import { DESK_HOVER_ROLE_ICON_SETTING_KEY, normalizeDeskHoverRoleIcon } from '../../domain/desks'
 import {
   FAVORITE_HOVER_ROLE_ICON_SETTING_KEY,
@@ -322,35 +326,32 @@ export function AppearanceSettingsPanel(props: { controller: any; loading: boole
             <Box>
               <Typography sx={{ fontWeight: 900 }}>侧边栏</Typography>
               <Typography variant="caption" color="text.secondary">
-                客户端里有两个侧边栏：A 放角色与工作区，B 是预留的另一块。两者必须各占一边，
-                改一侧位置时另一侧会自动换到对面；宽度在界面里拖边缘调整，两边各自独立。
+                窗口保留左、右两个侧边栏槽位，可把各个模块自由分配到左侧或右侧；
+                没有分配模块的侧栏会自动隐藏不占空间，宽度在主界面拖边缘各自调整。
               </Typography>
             </Box>
 
-            <SidebarPlacementRow
-              label="侧边栏 A"
-              side={sidebarLayout.a.side}
-              disabled={loading}
-              onChange={(side) => controller.actions.setSidebarSide?.('a', side)}
-            />
-            <SidebarPlacementRow
-              label="侧边栏 B"
-              side={sidebarLayout.b.side}
-              disabled={loading}
-              onChange={(side) => controller.actions.setSidebarSide?.('b', side)}
-            />
+            {SIDEBAR_PANEL_DEFINITIONS.map((def) => (
+              <SidebarPlacementRow
+                key={def.id}
+                label={def.label}
+                side={sidebarLayout.panels[def.id]}
+                disabled={loading}
+                onChange={(side) => controller.actions.setSidebarPanelSide?.(def.id, side)}
+              />
+            ))}
 
             <SidebarTabsStyleRow
-              label="A 顶部样式"
-              value={sidebarLayout.a.tabsVariant}
+              label="左侧栏样式"
+              value={sidebarLayout.left.tabsVariant}
               disabled={loading}
-              onChange={(next) => controller.actions.setSidebarTabsVariant?.('a', next)}
+              onChange={(next) => controller.actions.setSidebarTabsVariant?.('left', next)}
             />
             <SidebarTabsStyleRow
-              label="B 顶部样式"
-              value={sidebarLayout.b.tabsVariant}
+              label="右侧栏样式"
+              value={sidebarLayout.right.tabsVariant}
               disabled={loading}
-              onChange={(next) => controller.actions.setSidebarTabsVariant?.('b', next)}
+              onChange={(next) => controller.actions.setSidebarTabsVariant?.('right', next)}
             />
 
             <Stack direction="row" spacing={1} alignItems="center">

@@ -28,7 +28,7 @@ describe('外观通知地址', () => {
     })
 
     actions.setChatFontSize(18, false)
-    actions.setSidebarWidth('a', 320)
+    actions.setSidebarWidth('left', 320)
 
     expect(emitScope.mock.calls.map((call) => call[0])).toEqual(['settings', 'settings'])
     expect(emit).not.toHaveBeenCalled()
@@ -67,37 +67,37 @@ describe('模型按钮显示供应商开关', () => {
   })
 })
 
-describe('侧边栏 A / B 布局动作', () => {
-  it('调整一侧位置会让另一侧翻到对面，并落盘', () => {
+describe('侧边栏槽位布局动作', () => {
+  it('自由分配模块到左侧或右侧并落盘', () => {
     const { state, saveMeta, actions } = setup()
 
-    actions.setSidebarSide('b', 'left')
+    actions.setSidebarPanelSide('favorites', 'right')
 
     expect(state.data.settings.sidebarLayout).toEqual({
-      a: { side: 'right', width: 260, tabsVariant: 'soft' },
-      b: { side: 'left', width: 260, tabsVariant: 'soft' },
+      left: { width: 260, tabsVariant: 'soft' },
+      right: { width: 260, tabsVariant: 'soft' },
+      panels: { desk: 'left', favorites: 'right' },
     })
     expect(saveMeta).toHaveBeenCalledTimes(1)
   })
 
-  it('宽度按侧边栏身份分别保存', () => {
+  it('宽度按左右槽位分别保存', () => {
     const { state, actions } = setup()
 
-    actions.setSidebarWidth('b', 380)
+    actions.setSidebarWidth('right', 380)
 
-    expect(state.data.settings.sidebarLayout.b.width).toBe(380)
-    expect(state.data.settings.sidebarLayout.a.width).toBe(260)
-    expect(state.data.settings.sidebarLayout.b.side).toBe('right')
+    expect(state.data.settings.sidebarLayout.right.width).toBe(380)
+    expect(state.data.settings.sidebarLayout.left.width).toBe(260)
   })
 
   it('两侧的顶部样式各存一份', () => {
     const { state, actions } = setup()
 
-    actions.setSidebarTabsVariant('a', 'pill')
-    actions.setSidebarTabsVariant('b', 'dot')
+    actions.setSidebarTabsVariant('left', 'pill')
+    actions.setSidebarTabsVariant('right', 'dot')
 
-    expect(state.data.settings.sidebarLayout.a.tabsVariant).toBe('pill')
-    expect(state.data.settings.sidebarLayout.b.tabsVariant).toBe('dot')
+    expect(state.data.settings.sidebarLayout.left.tabsVariant).toBe('pill')
+    expect(state.data.settings.sidebarLayout.right.tabsVariant).toBe('dot')
   })
 })
 

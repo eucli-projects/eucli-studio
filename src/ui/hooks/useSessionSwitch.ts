@@ -109,6 +109,12 @@ export function useSessionSwitch(controller: any, activeChat: any, preferredChat
     [controller, selectedId],
   )
 
+  // 切回内存临时会话或新建草稿时，目标会话正文已同步就绪；清空未兑现的正式切换请求，
+  // 避免在途的正式会话切换继续压住已激活的临时会话。
+  const clearRequested = React.useCallback(() => {
+    setRequestedId('')
+  }, [])
+
   // 重试入口：失败之后重新发起同一目标的加载。
   // 它复用控制器既有动作（不新造加载通道），并清掉失败态以便重新进入切换。
   // 关键：序号必须继续前进（RETRY），不能用归零式 RESET——
@@ -144,6 +150,7 @@ export function useSessionSwitch(controller: any, activeChat: any, preferredChat
     notifyPainted,
     notifyLoadFailed,
     requestSwitch,
+    clearRequested,
     retryLoad,
   }
 }

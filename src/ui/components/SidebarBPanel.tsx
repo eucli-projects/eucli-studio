@@ -1,11 +1,13 @@
 import * as React from 'react'
-import type { SidebarSide } from '../../domain/sidebarLayout'
+import {
+  SIDEBAR_PANEL_DEFINITIONS,
+  type SidebarPanelId,
+  type SidebarSide,
+} from '../../domain/sidebarLayout'
 import {
   deskAllRefs,
   hasExpandedDeskGroups,
   normalizeDesks,
-  planDeskGroupDisband,
-  resolveDeskRows,
   type DeskEntry,
   type DeskGroup,
   type DeskGroupDisbandPlan,
@@ -14,18 +16,18 @@ import { sessionRefScopes } from '../../domain/sessionRefScope'
 import {
   getDeskDrafts,
   getDeskDraftsVersion,
-  removeDeskDraft,
-  resolveDeskDraftEntries,
   subscribeDeskDrafts,
   type DeskDraft,
 } from '../../domain/deskDrafts'
+import {
+  planUnifiedDeskGroupDisband,
+  resolveUnifiedDeskRows,
+} from '../../domain/deskUnified'
 import { refreshScopes } from '../../domain/uiRefreshScope'
-import { useRenderProbe } from '../../diagnostics/renderProbe'
 import { workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import type { ChatSessionRunNotice } from '../chatSessionRunObservations'
 import { deskEntryNoticeKey, resolveDeskNoticeDot, type DeskNoticeDotKind } from '../deskNotice'
 import { useScopedUiVersion, useScopedUiVersions } from '../hooks/useScopedUiVersion'
-import type { DeskSidebarTab } from '../../domain/sidebarNavigationMemory'
 import type { SidebarTabsVariant } from '../../domain/sidebarTabs'
 import { SidebarFrame } from './SidebarFrame'
 import { SidebarTabsHeader, type SidebarTabItem } from './SidebarTabsHeader'
@@ -38,14 +40,10 @@ import {
   DeskGroupTagRenameDialog,
   type DeskGroupTagMenuState,
 } from './sidebar-b/DeskGroupTagMenus'
-// 侧边栏 B：工作桌面 / 会话收藏夹。两段都是会话的去处——
-// 桌面只管把眼下要用的会话摆在手边，收藏夹按收藏夹层级浏览。
-// 外壳与 A 共用 SidebarFrame，顶部切换栏与 A 共用 SidebarTabsHeader。
-// 返回上一层属于收藏夹分类自己的工具行，落在 FavoriteFoldersBrowser 里，不占侧边栏级顶部栏。
-const DESK_TABS: readonly SidebarTabItem<DeskSidebarTab>[] = [
-  { value: 'desk', label: '工作桌面' },
-  { value: 'favorites', label: '会话收藏夹' },
-]
+
+const PANEL_LABEL_BY_ID: Readonly<Record<SidebarPanelId, string>> = Object.fromEntries(
+  SIDEBAR_PANEL_DEFINITIONS.map((def) => [def.id, def.label]),
+) as Record<SidebarPanelId, string>
 
 // 内存草稿是模块级可变状态：订阅版本号，再按版本取快照。
 function useDeskDrafts(): DeskDraft[] {
@@ -55,14 +53,16 @@ function useDeskDrafts(): DeskDraft[] {
 
 export type SidebarBPanelProps = {
   side: SidebarSide
+  /** 当前槽位分配到的侧边栏模块列表（缺省兼容旧测试：全部模块）。 */
+  panels?: readonly SidebarPanelId[]
   width: number
   sidebarRef: React.Ref<HTMLElement>
   resizing: boolean
   onSplitterPointerDown: (e: React.PointerEvent) => void
   topbarOpacity: number
   topbarBlur: number
-  tab: DeskSidebarTab
-  onTabChange: (tab: DeskSidebarTab) => void
+  tab: SidebarPanelId
+  onTabChange: (tab: SidebarPanelId) => void
   tabsVariant: SidebarTabsVariant
   favoritesBrowser: FavoriteFoldersBrowserProps
   controller: any
@@ -76,21 +76,27 @@ export type SidebarBPanelProps = {
   hoverShowsRoleIcon: boolean
   onOpenDeskEntry: (entry: DeskEntry) => void
   onRemoveDeskEntry: (entry: DeskEntry) => void
+  onOpenDeskDraft?: (draft: DeskDraft) => void
+  onRemoveDeskDraft?: (draft: DeskDraft) => void
   onDismissDeskNotice: (entry: DeskEntry) => void
   onDeskEntryContextMenu: (event: React.MouseEvent, entry: DeskEntry) => void
 }
 
+const DEFAULT_PANELS: readonly SidebarPanelId[] = ['desk', 'favorites']
+
+// 通用侧边栏槽位面板：左、右两个侧边栏共用它，只渲染当前被分配到该侧的模块。
+// 未来扩展新的侧边栏系统时，只需在注册表登记并在下方分派对应渲染分支即可。
 export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPanelProps) {
-  useRenderProbe('sidebarB')
   const {
     side,
+    panels = DEFAULT_PANELS,
     width,
     sidebarRef,
     resizing,
     onSplitterPointerDown,
     topbarOpacity,
     topbarBlur,
-    tab,
+    tab: requestedTab,
     onTabChange,
     tabsVariant,
     favoritesBrowser,
@@ -103,18 +109,29 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
     hoverShowsRoleIcon,
     onOpenDeskEntry,
     onRemoveDeskEntry,
+    onOpenDeskDraft,
+    onRemoveDeskDraft,
     onDismissDeskNotice,
     onDeskEntryContextMenu,
   } = props
 
-  // 面板自己订阅桌面数据域：后端 sessions/desks 变更（增删、清理）就让清单重算；
-  // 再按每条引用所在会话列表订阅，改名与会话增删也能跟上。
-  const desksVersion = useScopedUiVersion(controller, refreshScopes.entities('desks'))
-  const deskSource = (data as any)?.desks
-  const desks = React.useMemo(() => normalizeDesks(deskSource), [deskSource, desksVersion])
+  const activeTab: SidebarPanelId = panels.includes(requestedTab) ? requestedTab : panels[0] || 'desk'
+  const hasDeskPanel = panels.includes('desk')
 
-  // 订阅范围把组内成员也算上：组里的会话改名、增删同样要跟上。
-  const allRefs = React.useMemo(() => deskAllRefs(desks), [desks])
+  const tabs = React.useMemo<SidebarTabItem<SidebarPanelId>[]>(
+    () => panels.map((id) => ({ value: id, label: PANEL_LABEL_BY_ID[id] || id })),
+    [panels],
+  )
+
+  // 仅在包含工作桌面模块时订阅桌面数据域；另一侧不含桌面模块时保持零额外订阅。
+  const desksVersion = useScopedUiVersion(controller, refreshScopes.entities('desks'), hasDeskPanel)
+  const deskSource = (data as any)?.desks
+  const desks = React.useMemo(
+    () => (hasDeskPanel ? normalizeDesks(deskSource) : normalizeDesks(null)),
+    [hasDeskPanel, deskSource, desksVersion],
+  )
+
+  const allRefs = React.useMemo(() => (hasDeskPanel ? deskAllRefs(desks) : []), [hasDeskPanel, desks])
   const chatListScopes = React.useMemo(
     () =>
       allRefs.map((ref: any) =>
@@ -125,38 +142,38 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
       ),
     [allRefs],
   )
-  const chatListVersion = useScopedUiVersions(controller, chatListScopes)
+  const chatListVersion = useScopedUiVersions(controller, chatListScopes, hasDeskPanel)
+  const deskDrafts = useDeskDrafts()
 
-  const deskRows = React.useMemo(
-    () => resolveDeskRows(data, desks),
-    [data, desks, desksVersion, chatListVersion],
+  const unifiedRows = React.useMemo(
+    () => (hasDeskPanel ? resolveUnifiedDeskRows(data, desks, deskDrafts) : []),
+    [hasDeskPanel, data, desks, deskDrafts, desksVersion, chatListVersion],
   )
-  // 通知点、预取这类按「一条引用」处理的地方，需要一份摊平的条目。
+
   const deskEntries = React.useMemo(() => {
     const out: DeskEntry[] = []
-    for (const row of deskRows) {
+    for (const row of unifiedRows) {
       if (row.kind === 'chat') out.push(row.entry)
-      else for (const chat of row.chats) out.push(chat.entry)
+      else if (row.kind === 'group') {
+        for (const item of row.items) {
+          if (item.kind === 'chat') out.push(item.entry)
+        }
+      }
     }
     return out
-  }, [deskRows])
+  }, [unifiedRows])
 
-  // 桌面是跨 target 的引用清单：会话标题这类事实不在引用里，得靠各 target 的会话索引。
-  // 启动阶段已按桌面引用批量预热过一轮，首帧就是真标题；
-  // 这里只负责运行期新增的条目——同一批 pending 引用一次批量拉回，不再逐个往返。
-  // 去重 + 失败静默：一个 target 拉不到不影响桌面其余条目。
   const prefetchedDeskScopesRef = React.useRef(new Set<string>())
   const pendingDeskScopes = React.useMemo(
     () => sessionRefScopes(deskEntries.filter((entry) => entry.status === 'pending')),
     [deskEntries],
   )
   React.useEffect(() => {
-    if (tab !== 'desk') return
+    if (!hasDeskPanel || activeTab !== 'desk') return
     const scopes = pendingDeskScopes.filter(
       (scope) => !prefetchedDeskScopesRef.current.has(`${scope.kind}:${scope.targetId}`),
     )
     if (!scopes.length) return
-    // 先记账再发请求：失败的 target 本代不再重试，避免每次渲染都打一遍后端。
     for (const scope of scopes) prefetchedDeskScopesRef.current.add(`${scope.kind}:${scope.targetId}`)
     void (async () => {
       try {
@@ -165,27 +182,16 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
         // 预取失败保持占位：索引下一轮刷新时条目自会恢复真标题。
       }
     })()
-  }, [controller, pendingDeskScopes, tab])
-  const deskDrafts = useDeskDrafts()
-  // 草稿也让图标与来源信息跟上：解析走正式条目同一份函数，草稿不是另一套形状。
-  const deskDraftEntries = React.useMemo(
-    () => resolveDeskDraftEntries(data, deskDrafts),
-    [data, deskDrafts],
-  )
+  }, [controller, hasDeskPanel, pendingDeskScopes, activeTab])
 
-  // 分组标签与混排顺序都来自后端那一份清单：新建、改名、换色、折叠、拖拽都写回去。
   const [groupMenu, setGroupMenu] = React.useState<DeskGroupTagMenuState>(null)
   const [renameTarget, setRenameTarget] = React.useState<DeskGroup | null>(null)
-  // 移出确认框不带整个 group，只带「这一下会带走多少、留下多少」——
-  // 那份事实由数据层算，界面照着念，不自己描述后果。
   const [removePlan, setRemovePlan] = React.useState<DeskGroupDisbandPlan | null>(null)
 
   const openGroupMenu = React.useCallback((event: React.MouseEvent, group: DeskGroup) => {
     setGroupMenu({ mouseX: event.clientX, mouseY: event.clientY, group })
   }, [])
 
-  // 通知点按桌面引用键落表：条目一旦挪位置 / 增删，跟着桌面清单重算。
-  // 正在看的会话不画点——提醒的意义在于「不在眼前」，切走时运行通知那边也会销账。
   const noticeDotByKey = React.useMemo(() => {
     const out: Record<string, DeskNoticeDotKind> = {}
     for (const entry of deskEntries) {
@@ -201,10 +207,26 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
     return out
   }, [deskEntries, activeChatId, chatSessionRunNotices, waitingConfirmationKeys])
 
+  const handleOpenDraft = React.useCallback(
+    (draft: DeskDraft) => {
+      onOpenDeskDraft?.(draft)
+    },
+    [onOpenDeskDraft],
+  )
+
+  const handleRemoveDraft = React.useCallback(
+    (draft: DeskDraft) => {
+      onRemoveDeskDraft?.(draft)
+    },
+    [onRemoveDeskDraft],
+  )
+
+  const sideLabel = side === 'left' ? '左侧边栏' : '右侧边栏'
+
   return (
     <SidebarFrame
-      sidebarId="b"
-      ariaLabel="侧边栏 B"
+      sidebarId={side}
+      ariaLabel={sideLabel}
       side={side}
       width={width}
       sidebarRef={sidebarRef}
@@ -214,15 +236,15 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
       topbarBlur={topbarBlur}
       header={
         <SidebarTabsHeader
-          ariaLabel="侧边栏 B 页签"
-          tabs={DESK_TABS}
-          value={tab}
+          ariaLabel={`${sideLabel}页签`}
+          tabs={tabs}
+          value={activeTab}
           onChange={onTabChange}
           variant={tabsVariant}
         />
       }
     >
-      {tab === 'desk' ? (
+      {activeTab === 'desk' ? (
         <>
           <DeskToolbar
             hasExpandedGroups={hasExpandedDeskGroups(desks)}
@@ -230,9 +252,8 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
             onCreateGroup={() => controller.actions?.createDeskGroup?.()}
           />
           <DeskChatList
-            rows={deskRows}
+            rows={unifiedRows}
             desks={desks}
-            drafts={deskDraftEntries}
             activeChatId={activeChatId}
             runningChatIds={runningChatIds}
             noticeDotByKey={noticeDotByKey}
@@ -241,7 +262,8 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
             onRemove={onRemoveDeskEntry}
             onDismissNotice={onDismissDeskNotice}
             onContextMenu={onDeskEntryContextMenu}
-            onRemoveDraft={(draft) => removeDeskDraft(draft.pendingChatId)}
+            onOpenDraft={handleOpenDraft}
+            onRemoveDraft={handleRemoveDraft}
             onMove={(activeUnitId, overUnitId) => controller.actions?.moveDeskUnit?.(activeUnitId, overUnitId)}
             onMoveToGroupEnd={(activeUnitId, groupId) =>
               controller.actions?.moveDeskUnitToGroupEnd?.(activeUnitId, groupId)
@@ -257,7 +279,7 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
             onSetColor={(groupId, color) => controller.actions?.setDeskGroupColor?.(groupId, color)}
             onRemove={(group) => controller.actions?.dissolveDeskGroup?.(group.id)}
             onRemoveWithChats={(group) =>
-              setRemovePlan(planDeskGroupDisband(desks, group.id, 'remove-with-chats'))
+              setRemovePlan(planUnifiedDeskGroupDisband(desks, deskDrafts, group.id, 'remove-with-chats'))
             }
           />
           <DeskGroupTagRenameDialog

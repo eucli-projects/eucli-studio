@@ -68,7 +68,6 @@ describe('侧边栏 B 会话行', () => {
           <DeskChatList
             rows={entries.map((entry) => ({ kind: 'chat' as const, rowId: deskChatRowId(entry.key), entry }))}
             desks={undefined}
-            drafts={[]}
             activeChatId=""
             runningChatIds={new Set(runningChatIds)}
             noticeDotByKey={options.noticeDotByKey || {}}
@@ -77,6 +76,7 @@ describe('侧边栏 B 会话行', () => {
             onRemove={noop}
             onDismissNotice={options.onDismissNotice || noop}
             onContextMenu={noop}
+            onOpenDraft={noop}
             onRemoveDraft={noop}
             onMove={noop}
             onMoveToGroupEnd={noop}

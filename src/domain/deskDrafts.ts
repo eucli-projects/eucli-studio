@@ -1,7 +1,8 @@
-// 工作桌面的「临时条目」：按住 Ctrl 新建会话时，先在这里挂一条内存记录。
+// 工作桌面的「临时条目」：新建未发送的会话先在这里挂一条内存记录。
 // 它只活在当前客户端进程里——后端根本还没有这条会话，写不进去也不该写。
-// 会话真实建立（发送后拿到 chatId）时，把它转成正式引用写进后端桌面数据，同时从这里摘掉；
-// 客户端重启后这里自然是空的，临时条目随之消失，这是预期行为。
+// 临时条目支持自由拖拽（包括在顶层换位与拖进/拖出分组），并能随时点击切回继续输入；
+// 会话真实建立（发送后拿到 chatId）时，按它此刻占的位置（含分组）原位转成正式引用写进后端，
+// 同时从这里摘掉；客户端重启后这里自然是空的，临时条目随之消失，这是预期行为。
 
 import { resolveDeskTargetMeta, type DeskTargetMeta } from './desks'
 
@@ -15,7 +16,15 @@ export type DeskDraft = {
   roleId: string
   title: string
   addedAt: number
-  /** 在桌面上占的位置（合并列表里的序号），转正时按它插回原位。 */
+  /** 所在分组 id；空串表示在顶层。 */
+  groupId: string
+  /** 在所属容器（顶层或该分组内）合并序列里的位置索引。 */
+  order: number
+}
+
+export type DeskDraftPlacement = {
+  pendingChatId: string
+  groupId: string
   order: number
 }
 
@@ -56,6 +65,8 @@ export function addDeskDraft(input: {
   targetId: string
   roleId?: string
   title?: string
+  groupId?: string
+  order?: number
 }): DeskDraft | null {
   const pendingChatId = String(input.pendingChatId || '').trim()
   const targetId = String(input.targetId || '').trim()
@@ -66,6 +77,12 @@ export function addDeskDraft(input: {
   const roleId = kind === 'workspace' ? String(input.roleId || '').trim() : ''
   if (kind === 'workspace' && !roleId) return null
 
+  const groupId = String(input.groupId || '').trim()
+  const order =
+    typeof input.order === 'number' && Number.isFinite(input.order) && input.order >= 0
+      ? Math.floor(input.order)
+      : drafts.length
+
   const draft: DeskDraft = {
     pendingChatId,
     targetKind: kind,
@@ -73,11 +90,38 @@ export function addDeskDraft(input: {
     roleId,
     title: String(input.title || '').trim() || '新聊天',
     addedAt: Date.now(),
-    order: drafts.length,
+    groupId,
+    order,
   }
   drafts = drafts.concat([draft])
   bump()
   return { ...draft }
+}
+
+/** 批量更新内存草稿的容器与序号（拖拽、分组解散或转正后由统一视图回写）。 */
+export function applyDeskDraftPlacements(placements: readonly DeskDraftPlacement[]): void {
+  if (!drafts.length) return
+  const byId = new Map<string, DeskDraftPlacement>()
+  for (const item of placements) {
+    const id = String(item.pendingChatId || '').trim()
+    if (!id) continue
+    byId.set(id, {
+      pendingChatId: id,
+      groupId: String(item.groupId || '').trim(),
+      order: Math.max(0, Math.floor(Number(item.order) || 0)),
+    })
+  }
+  let changed = false
+  const next = drafts.map((draft) => {
+    const placement = byId.get(draft.pendingChatId)
+    if (!placement) return draft
+    if (draft.groupId === placement.groupId && draft.order === placement.order) return draft
+    changed = true
+    return { ...draft, groupId: placement.groupId, order: placement.order }
+  })
+  if (!changed) return
+  drafts = next
+  bump()
 }
 
 export function removeDeskDraft(pendingChatId: unknown): DeskDraft | null {
@@ -88,6 +132,16 @@ export function removeDeskDraft(pendingChatId: unknown): DeskDraft | null {
   drafts = drafts.filter((draft) => draft.pendingChatId !== id)
   bump()
   return { ...found }
+}
+
+export function removeDeskDraftsByIds(pendingChatIds: readonly string[]): DeskDraft[] {
+  const drop = new Set(pendingChatIds.map((id) => String(id || '').trim()).filter(Boolean))
+  if (!drop.size || !drafts.length) return []
+  const removed = drafts.filter((draft) => drop.has(draft.pendingChatId)).map((draft) => ({ ...draft }))
+  if (!removed.length) return []
+  drafts = drafts.filter((draft) => !drop.has(draft.pendingChatId))
+  bump()
+  return removed
 }
 
 export function resetDeskDrafts(): void {

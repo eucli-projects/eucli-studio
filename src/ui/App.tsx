@@ -45,7 +45,6 @@ import { ToolWorkDirectoryPromptDialog } from './dialogs/ToolWorkDirectoryPrompt
 import { MermaidDialog } from './dialogs/MermaidDialog'
 import { ImageDialog } from './dialogs/ImageDialog'
 import { StandaloneWindowControls, type WindowControlActions } from './components/StandaloneWindowControls'
-import { resolveSortMovePosition } from './components/SortableDnd'
 import { SidebarResizeLine } from './components/SidebarResizeLine'
 import { SessionMessagePage } from './components/SessionMessagePage'
 import type { AiChatDataDirectory } from './settings/DataSettingsPanel'
@@ -91,20 +90,28 @@ import type { ReleaseCandidatesViews, StudioBootstrap } from '../domain/release'
 import { getColorThemeColors, resolveColorThemePreview } from '../domain/colorTheme'
 import { isTransparentChatBg, normalizeWallpaperSettings, wallpaperVeilAlpha } from '../domain/wallpaper'
 import { useWallpaperImage } from './wallpaper/useWallpaperImage'
-import { resolveSidebarLayout } from '../domain/sidebarLayout'
+import {
+  SIDEBAR_LAYOUT_SETTING_KEY,
+  panelsOnSidebarSide,
+  resolveSidebarLayout,
+  type SidebarPanelId,
+} from '../domain/sidebarLayout'
+import { getSidebarSlotTab, setSidebarSlotTab } from '../domain/sidebarNavigationMemory'
 import {
   DESK_HOVER_ROLE_ICON_SETTING_KEY,
   normalizeDeskHoverRoleIcon,
+  normalizeDesks,
   type DeskEntry,
 } from '../domain/desks'
 import {
   FAVORITE_HOVER_ROLE_ICON_SETTING_KEY,
   normalizeFavoriteHoverRoleIcon,
 } from '../domain/favoriteFolderSettings'
-import { addDeskDraft } from '../domain/deskDrafts'
+import { addDeskDraft, getDeskDrafts, removeDeskDraft, type DeskDraft } from '../domain/deskDrafts'
+import { nextDeskRootAppendOrder } from '../domain/deskUnified'
+import { defaultHomeRoute, type HomeRoute } from '../domain/homeNavigation'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { sessionRefScopes } from '../domain/sessionRefScope'
-import { useSidebarNavigation } from './hooks/useSidebarNavigation'
 import { useSessionScrollNav } from './hooks/useSessionScrollNav'
 import { resolveSessionScrollTop, type SessionScrollIntent } from './scroll/sessionScrollNav'
 import { createSessionScrollAnimator } from './scroll/sessionScrollAnimation'
@@ -114,7 +121,7 @@ import { ChatTreeModal } from './chatTree/ChatTreeModal'
 import { ShellFrame } from './surfaces/ShellFrame'
 import { TopBarSurface } from './surfaces/TopBarSurface'
 import { SidebarSurface } from './surfaces/SidebarSurface'
-import { SidebarBPanel } from './components/SidebarBPanel'
+import { HomeBrowserSurface } from './surfaces/HomeBrowserSurface'
 import { ComposerSurface } from './surfaces/ComposerSurface'
 import { SessionViewport } from './surfaces/SessionViewport'
 import { SettingsSurface } from './surfaces/SettingsSurface'
@@ -428,8 +435,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   // 目标解析只有一个来源：domain/sessionSwitchTarget。
   // App 这里只提供「控制器偏好」这一格，selectedId 的合成由 hook 内部统一完成。
   const preferredActiveChatId = String(activeChatSelectionBox?.activeChatId || '').trim()
-  const pendingRoleChat = (s as any)?.pendingChat
-  const pendingWorkspaceChat = (s as any)?.pendingWorkspaceChat
   const chatSwitch = useSessionSwitch(controller, activeChat, preferredActiveChatId)
   const renderChat = chatSwitch.renderChat
   const renderChatId = chatSwitch.renderChatId
@@ -466,6 +471,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const openRunningSession = useEvent((entry: RunningSessionEntry) => {
     jumpToRunningSession(entry)
     setRunningSessionsOpen(false)
+    setPage('chat')
+    setCenterView('chat')
   })
   const chatSettingsSavingByTarget = (s as any)?.chatSettings?.savingByTarget
   const activeChatSettingsTargetKey = activeChatTargetId && activeChatId
@@ -658,45 +665,59 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const composerInputRef = React.useRef<HTMLTextAreaElement | HTMLInputElement | null>(null)
   const roleSessionControlsEnabled = !!activeRole
 
-  // 界面布局：聊天页有两个侧边栏身份 A / B，各自一份宽度，侧别由布局不变量保证互斥。
-  // 设置页仍用顶栏返回条。
-  const sidebarLayout = resolveSidebarLayout(data?.settings)
+  // 界面布局：保留左 / 右两个物理侧边栏槽位，各自独立保存宽度与样式；
+  // 各侧边栏模块（工作桌面、会话收藏夹及未来扩展模块）自由分配到左侧或右侧，空槽位自动隐藏不占空间。
+  // 必须按 settingsVersion + 原始引用 memo，避免流式期间新建对象击穿侧边栏 React.memo 边界。
+  const sidebarLayoutSource = (data?.settings as any)?.[SIDEBAR_LAYOUT_SETTING_KEY]
+  const sidebarLayout = React.useMemo(
+    () => resolveSidebarLayout(data?.settings),
+    [sidebarLayoutSource, settingsVersion],
+  )
+  const leftSidebarPanels = React.useMemo(
+    () => panelsOnSidebarSide(sidebarLayout, 'left'),
+    [sidebarLayout],
+  )
+  const rightSidebarPanels = React.useMemo(
+    () => panelsOnSidebarSide(sidebarLayout, 'right'),
+    [sidebarLayout],
+  )
   const sidebarVisible = page === 'chat'
-  const sidebarResizeA = useSidebarResize({
-    side: sidebarLayout.a.side,
-    onCommit: (w) => controller.actions.setSidebarWidth?.('a', w),
+  const sidebarResizeLeft = useSidebarResize({
+    side: 'left',
+    onCommit: (w) => controller.actions.setSidebarWidth?.('left', w),
   })
-  const sidebarResizeB = useSidebarResize({
-    side: sidebarLayout.b.side,
-    onCommit: (w) => controller.actions.setSidebarWidth?.('b', w),
+  const sidebarResizeRight = useSidebarResize({
+    side: 'right',
+    onCommit: (w) => controller.actions.setSidebarWidth?.('right', w),
   })
 
-  const sidebarNavigation = useSidebarNavigation({
-    controller,
-    data,
-    sidebarVisible,
-    activeTargetKind,
-    activeRole,
-    activeWorkspaceId,
-    roles,
-    workspaces,
-    selectedActiveChatId: chatSwitch.selectedChatId,
-    pendingRoleChat,
-    pendingWorkspaceChat,
-    requestSwitch: chatSwitch.requestSwitch,
-    clearChatSessionRunNotice,
+  const [sidebarTabVersion, setSidebarTabVersion] = React.useState(0)
+  const leftSidebarTab = getSidebarSlotTab('left', leftSidebarPanels) || 'desk'
+  const rightSidebarTab = getSidebarSlotTab('right', rightSidebarPanels) || 'desk'
+  const onChangeLeftSidebarTab = useEvent((tab: SidebarPanelId) => {
+    setSidebarSlotTab('left', tab)
+    setSidebarTabVersion((value) => value + 1)
   })
-  const {
-    switchSession,
-    memoryVersion: sidebarMemoryVersion,
-    deskTab: deskSidebarTab,
-    selectRole: onSelectRoleInSidebar,
-    selectWorkspace: onSelectWorkspaceInSidebar,
-    selectWorkspaceRole: onSelectWorkspaceRoleInSidebar,
-    selectSession: onSelectSidebarSession,
-    changeTab: onChangeSidebarTab,
-    changeDeskTab: onChangeDeskTab,
-  } = sidebarNavigation
+  const onChangeRightSidebarTab = useEvent((tab: SidebarPanelId) => {
+    setSidebarSlotTab('right', tab)
+    setSidebarTabVersion((value) => value + 1)
+  })
+
+  // 中间区域视图：默认自动恢复上次会话，若无任何可恢复会话则落在主页。
+  const [centerView, setCenterView] = React.useState<'auto' | 'chat' | 'home'>('auto')
+  const [homeRoute, setHomeRoute] = React.useState<HomeRoute>(() => defaultHomeRoute('roles'))
+  const lastHomeRootTabRef = React.useRef<'roles' | 'workspaces'>('roles')
+  const onHomeRouteChange = useEvent((next: HomeRoute) => {
+    if (next.kind === 'root') lastHomeRootTabRef.current = next.tab
+    setHomeRoute(next)
+  })
+  const switchSession = useEvent((chatId: any, options?: { force?: boolean }) => {
+    const nextChatId = String(chatId || '').trim()
+    if (!nextChatId) return
+    chatSwitch.requestSwitch(nextChatId, options)
+    setPage('chat')
+    setCenterView('chat')
+  })
 
   const {
     imagePickerEl,
@@ -924,6 +945,16 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const sessionPageKey = !sessionPageBlocked && renderChatId ? renderChatId : ''
   // 可见页只由 PAINTED 推进；切换期间旧页保持可见，直到新页真正画出来。
   const sessionVisibleKey = chatSwitch.visibleKey
+  const hasRecoverableSession =
+    !!sessionPageKey || !!sessionVisibleKey || !!openingChatMeta || !!activeChat || !!preferredActiveChatId
+  const effectiveCenterView: 'chat' | 'home' =
+    centerView !== 'auto'
+      ? centerView
+      : s.loading || !data || hasRecoverableSession
+        ? 'chat'
+        : 'home'
+  const isHomeView = page === 'chat' && effectiveCenterView === 'home'
+  const isChatView = page === 'chat' && effectiveCenterView === 'chat'
   const sessionKeepAliveKeys = useSessionKeepAlive(sessionPageKey, {
     limit: sessionKeepAliveLimit,
     pinnedKey: sessionVisibleKey,
@@ -1085,8 +1116,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   }, [appDataVersion, navigationVersion, activeChatListVersion, activeSessionVersion, s, data, activeTargetKind, activeWorkspaceId, activeRoleId, activeChat])
 
   React.useLayoutEffect(() => {
-    // 只有聊天页有输入区；离开聊天页时清掉偏移，让通知回到默认位置。
-    if (page !== 'chat') {
+    // 只有聊天视图有输入区；离开聊天视图时清掉偏移，让通知回到默认位置。
+    if (!isChatView) {
       document.documentElement.style.removeProperty('--studio-toast-bottom')
       return
     }
@@ -1114,7 +1145,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [page])
+  }, [isChatView])
 
   // 滚动跟随只对「当前可见页」生效：隐藏的保活页不参与任何 scrollTop 写入。
   const pageVisible = sessionVisibleKey === sessionPageKey && !!sessionPageKey
@@ -1124,7 +1155,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   // App 根不消费 following 状态渲染界面：关闭 React state 同步，滚动不触发整页重渲染。
   const stickFollow = useStickFollow({
     scrollRef: chatRootRef,
-    enabled: page === 'chat' && pageVisible,
+    enabled: isChatView && pageVisible,
     viewportKey: sessionPageKey,
     trackFollowingState: false,
   })
@@ -1165,33 +1196,33 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     )
   })
   useSessionScrollNav({
-    enabled: page === 'chat' && pageVisible && !s.modal,
+    enabled: isChatView && pageVisible && !s.modal,
     scrollRef: chatRootRef,
     onIntent: onSessionScrollIntent,
   })
 
   React.useEffect(() => {
-    if (page !== 'chat' || !pageVisible) return
+    if (!isChatView || !pageVisible) return
     if (!chatRootRef.current) return
     if (Date.now() < autoScrollBlockUntilRef.current) return
     if (branchNav.mid) return
     setFollowing(true)
     scheduleStickToBottom()
-  }, [page, pageVisible, sessionPageKey, activeRole?.id, activeChat?.id, activeBranchIdUi, branchDraftKey, branchNav.mid, setFollowing, scheduleStickToBottom])
+  }, [isChatView, pageVisible, sessionPageKey, activeRole?.id, activeChat?.id, activeBranchIdUi, branchDraftKey, branchNav.mid, setFollowing, scheduleStickToBottom])
 
   React.useEffect(() => {
-    if (page !== 'chat' || !pageVisible) return
+    if (!isChatView || !pageVisible) return
     if (!chatRootRef.current) return
     if (Date.now() < autoScrollBlockUntilRef.current) return
     if (!stickToBottomRef.current) return
     scheduleStickToBottom()
-  }, [page, pageVisible, sessionPageKey, allMessages.length, lastMsgId, lastMsgText, activeBranchIdUi, branchDraftKey, scheduleStickToBottom])
+  }, [isChatView, pageVisible, sessionPageKey, allMessages.length, lastMsgId, lastMsgText, activeBranchIdUi, branchDraftKey, scheduleStickToBottom])
 
   // 流式推进走范围刷新，不再触发整页渲染；这里单独订阅最后一条消息的范围，
   // 只做“跟随到底部”的滚动副作用，不引起 React 重渲染。
   // 页面不可见时不订阅：后台页面不该为流式推进继续写 scrollTop。
   React.useEffect(() => {
-    if (page !== 'chat' || !pageVisible) return
+    if (!isChatView || !pageVisible) return
     const mid = String(lastMsgId || '').trim()
     if (!mid || typeof controller?.subscribeScope !== 'function') return
     return controller.subscribeScope(messageRefreshScope(mid), () => {
@@ -1200,10 +1231,10 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       if (!stickToBottomRef.current) return
       scheduleStickToBottom()
     })
-  }, [page, pageVisible, sessionPageKey, lastMsgId, activeBranchIdUi, branchDraftKey, controller, scheduleStickToBottom])
+  }, [isChatView, pageVisible, sessionPageKey, lastMsgId, activeBranchIdUi, branchDraftKey, controller, scheduleStickToBottom])
 
   React.useEffect(() => {
-    if (page !== 'chat') return
+    if (!isChatView) return
     const mid = String(branchNav.mid || '').trim()
     if (!mid) return
 
@@ -1314,8 +1345,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     treeSuppressClickRef,
   })
 
-  // 顶栏按钮配置：侧边栏负责角色 / 工作区导航，顶栏只保留会话操作与全局入口。
-  const canCreateChat = activeTargetKind === 'workspace' ? !!(activeWorkspace && activeRole) : !!activeRole
+  // 顶栏按钮配置：左侧是主页入口，右侧是会话操作与全局入口。
+  const activeTargetCanCreate = activeTargetKind === 'workspace' ? !!(activeWorkspace && activeRole) : !!activeRole
+  const canCreateChat = isHomeView
+    ? homeRoute.kind === 'role-sessions' ||
+      homeRoute.kind === 'workspace-role-sessions' ||
+      activeTargetCanCreate
+    : activeTargetCanCreate
   const runningSessions = React.useMemo(
     () => collectRunningSessions({ state: s, data }),
     // 运行卡与会话标题都在 state/data 内就地更新；
@@ -1326,7 +1362,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const activeRunningSessionKey = runningSessionKey(activeTargetKind, activeChatTargetId, activeChatId)
 
   // 工作桌面条目看运行态：从同一份运行会话清单折出会话标识集合，不另建来源。
-  // 集合内容未变时复用旧 Set 引用，避免 SidebarBPanel 随列表心跳重渲染。
+  // 集合内容未变时复用旧 Set 引用，避免侧边栏随列表心跳重渲染。
   const prevRunningDeskChatIdsRef = React.useRef<Set<string>>(new Set())
   const runningDeskChatIds = React.useMemo(() => {
     const next = new Set(runningSessions.map((it) => String(it.sessionId || '')).filter(Boolean))
@@ -1346,42 +1382,71 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   }, [runningSessions])
 
   // 稳定 handler：所有内联箭头只在这里创建一次，Surface 的 memo 才能真正生效。
+  const onOpenHome = useEvent(() => {
+    if (page !== 'chat') setPage('chat')
+    if (effectiveCenterView === 'home') {
+      setHomeRoute(defaultHomeRoute(lastHomeRootTabRef.current))
+      return
+    }
+    setCenterView('home')
+  })
   const onOpenFavorites = useEvent(() => setFavoritesOpen(true))
   const onCloseFavorites = useEvent(() => setFavoritesOpen(false))
   const onOpenRunningSessions = useEvent(() => setRunningSessionsOpen(true))
   const onCloseRunningSessions = useEvent(() => setRunningSessionsOpen(false))
-  // 新建会话：按住 Ctrl / Cmd 时，同时在桌面挂一条内存临时条目（后端还不知道这条会话）。
-  const onCreateChat = useEvent(async (event?: React.MouseEvent) => {
-    const created = await controller.actions.createChat?.()
-    if (!event?.ctrlKey && !event?.metaKey) return
+
+  // 新建会话后统一追加到工作桌面末尾，并立即切入聊天视口。
+  const appendCreatedPendingToDesk = useEvent((created: any) => {
     if (!created?.pendingChatId) return
+    const currentDesks = normalizeDesks((controller.getState()?.data as any)?.desks)
     addDeskDraft({
       pendingChatId: created.pendingChatId,
       targetKind: created.targetKind,
       targetId: created.targetId,
       roleId: created.roleId,
       title: created.title,
+      order: nextDeskRootAppendOrder(currentDesks, getDeskDrafts()),
     })
+    chatSwitch.clearRequested()
+    setPage('chat')
+    setCenterView('chat')
+  })
+
+  // 顶栏「+」新建聊天：默认直接加入工作桌面，不再要求按住 Ctrl。
+  const onCreateChat = useEvent(async () => {
+    if (isHomeView && homeRoute.kind === 'role-sessions') {
+      const created = await controller.actions.createChatForRole?.(homeRoute.roleId)
+      appendCreatedPendingToDesk(created)
+      return
+    }
+    if (isHomeView && homeRoute.kind === 'workspace-role-sessions') {
+      const created = await controller.actions.createChatForWorkspaceRole?.(
+        homeRoute.workspaceId,
+        homeRoute.roleId,
+      )
+      appendCreatedPendingToDesk(created)
+      return
+    }
+    const created = await controller.actions.createChat?.()
+    appendCreatedPendingToDesk(created)
+  })
+  const onQuickCreateRoleSession = useEvent(async (roleId: string) => {
+    const created = await controller.actions.createChatForRole?.(roleId)
+    appendCreatedPendingToDesk(created)
+  })
+  const onQuickCreateWorkspaceRoleSession = useEvent(async (workspaceId: string, roleId: string) => {
+    const created = await controller.actions.createChatForWorkspaceRole?.(workspaceId, roleId)
+    appendCreatedPendingToDesk(created)
   })
   const onToggleTree = useEvent(() => setTreeOpen((v) => !v))
   const onOpenProviders = useEvent(() => controller.actions.openProviders?.())
 
-  const sidebarMovePosition = React.useCallback(
-    (items: any[], activeId: string, overId: string) =>
-      resolveSortMovePosition(items.map((item: any) => String(item?.id || '')), activeId, overId) || 'before',
-    [],
-  )
-  const onMoveRole = useEvent((activeId: string, overId: string) => {
-    controller.actions.moveRole?.(activeId, overId, sidebarMovePosition(roles, activeId, overId))
-  })
-  const onMoveWorkspace = useEvent((activeId: string, overId: string) => {
-    controller.actions.moveWorkspace?.(activeId, overId, sidebarMovePosition(workspaces, activeId, overId))
-  })
-
   const navControlsProps = React.useMemo(() => ({
+    isHome: isHomeView,
     canCreateChat,
     treeOpen,
     chatNav,
+    onOpenHome,
     onOpenFavorites,
     onOpenRunningSessions,
     onCreateChat,
@@ -1390,9 +1455,11 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     onOpenSettings: openPluginSettings,
     onSwitchChat: switchSession,
   }), [
+    isHomeView,
     canCreateChat,
     treeOpen,
     chatNav,
+    onOpenHome,
     onOpenFavorites,
     onOpenRunningSessions,
     onCreateChat,
@@ -1402,9 +1469,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     switchSession,
   ])
 
-  // Ctrl / Cmd 点侧边栏会话：直接放进工作桌面。工作区目标的标识是「工作区|角色」合成串，
-  // 这里拆回工作区与角色两段，动作层的引用键才拼得对。
-  const addChatToDeskFromSidebar = React.useCallback(
+  // Ctrl / Cmd 点主页会话：只加入工作桌面，不离开当前浏览页。
+  const addChatToDeskOnly = React.useCallback(
     (targetKind: 'role' | 'workspace', targetId: string, chatId: string) => {
       if (targetKind === 'workspace') {
         const target = parseWorkspaceRoleTargetId(targetId)
@@ -1416,6 +1482,33 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     },
     [controller],
   )
+
+  // 从主页点击历史聊天：打开该聊天，并默认静默加入工作桌面末尾（已在桌面则不重复添加）。
+  const openRoleSessionFromHome = useEvent((roleId: string, chatId: string) => {
+    clearChatSessionRunNotice('role', roleId, chatId)
+    controller.actions.setActiveRole?.(roleId)
+    chatSwitch.requestSwitch(chatId, { force: true })
+    void controller.actions.addChatToDesk?.('role', roleId, '', chatId, undefined, {
+      silent: true,
+      silentIfExists: true,
+    })
+    setPage('chat')
+    setCenterView('chat')
+  })
+
+  const openWorkspaceSessionFromHome = useEvent((workspaceId: string, roleId: string, chatId: string) => {
+    const targetKey = workspaceRoleTargetId(workspaceId, roleId)
+    clearChatSessionRunNotice('workspace', targetKey, chatId)
+    controller.actions.setActiveWorkspace?.(workspaceId)
+    controller.actions.setWorkspaceRole?.(roleId)
+    chatSwitch.requestSwitch(chatId, { force: true })
+    void controller.actions.addChatToDesk?.('workspace', workspaceId, roleId, chatId, undefined, {
+      silent: true,
+      silentIfExists: true,
+    })
+    setPage('chat')
+    setCenterView('chat')
+  })
 
   // 收藏夹条目进桌面：条目本身就是拆好的三段（工作区已经是 workspaceId），
   // 直接交给同一个动作。右键菜单与 Ctrl / Cmd 点击都走这里。
@@ -1438,7 +1531,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   )
 
   // Ctrl / Cmd 点运行会话进桌面：运行卡把工作区拆成 workspaceId / roleId，
-  // 由 domain 折成动作层口径，与侧边栏、收藏夹走同一条 addChatToDesk。
+  // 由 domain 折成动作层口径，与主页、收藏夹走同一条 addChatToDesk。
   const addRunningSessionToDesk = React.useCallback(
     (entry: RunningSessionEntry) => {
       const ref = runningSessionChatRef(entry)
@@ -1448,82 +1541,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     [controller],
   )
 
-  const sidebarProps = React.useMemo(() => ({
-    controller,
-    navigationVersion: sidebarMemoryVersion,
-    view: sidebarNavigation.view,
-    onToggleView: sidebarNavigation.toggleView,
-    width: sidebarLayout.a.width,
-    tabsVariant: sidebarLayout.a.tabsVariant,
-    sidebarRef: sidebarResizeA.sidebarRef,
-    resizing: sidebarResizeA.resizing,
-    onSplitterPointerDown: sidebarResizeA.onSplitterPointerDown,
-    topbarOpacity,
-    topbarBlur,
-    roles,
-    workspaceRoles: activeWorkspaceRoles,
-    workspaces,
-    activeRoleId: String((activeRole as any)?.id || ''),
-    activeRoleAvatarImage: String((activeRole as any)?.avatarImage || ''),
-    activeWorkspaceId,
-    activeTargetKind,
-    activeChatId: chatSwitch.selectedChatId,
-    data,
-    pendingRoleChat,
-    pendingWorkspaceChat,
-    formatModelRefText,
-    openPluginSettings,
-    fmtTime: controller.fmtTime,
-    chatSessionRunIndicatorKind,
-    onSelectRole: onSelectRoleInSidebar,
-    onSelectWorkspace: onSelectWorkspaceInSidebar,
-    onSelectWorkspaceRole: onSelectWorkspaceRoleInSidebar,
-    onMoveRole,
-    onMoveWorkspace,
-    onSelectSession: onSelectSidebarSession,
-    onAddSessionToDesk: addChatToDeskFromSidebar,
-    onChatContextMenu,
-    onTabChange: onChangeSidebarTab,
-  }), [
-    controller,
-    sidebarMemoryVersion,
-    sidebarNavigation.view,
-    sidebarNavigation.toggleView,
-    sidebarLayout.a.width,
-    sidebarLayout.a.tabsVariant,
-    sidebarResizeA.sidebarRef,
-    sidebarResizeA.resizing,
-    sidebarResizeA.onSplitterPointerDown,
-    topbarOpacity,
-    topbarBlur,
-    roles,
-    activeWorkspaceRoles,
-    workspaces,
-    activeRole,
-    activeWorkspaceId,
-    activeTargetKind,
-    chatSwitch.selectedChatId,
-    data,
-    pendingRoleChat,
-    pendingWorkspaceChat,
-    formatModelRefText,
-    openPluginSettings,
-    chatSessionRunIndicatorKind,
-    onSelectRoleInSidebar,
-    onSelectWorkspaceInSidebar,
-    onSelectWorkspaceRoleInSidebar,
-    onMoveRole,
-    onMoveWorkspace,
-    onSelectSidebarSession,
-    addChatToDeskFromSidebar,
-    onChatContextMenu,
-    onChangeSidebarTab,
-    settingsVersion,
-    domainVersion,
-  ])
-
-  // 侧边栏 B 是工作桌面：数据在后端 sessions/desks.json。
-  // 条目装配与订阅都在面板内部完成（面板自己订阅 entities:desks），根组件不手写实体订阅。
+  // 工作桌面条目配置：数据在后端 sessions/desks.json。
+  // 条目装配与订阅都在侧边栏面板内部完成（面板自己订阅 entities:desks），根组件不手写实体订阅。
   const deskHoverShowsRoleIcon = normalizeDeskHoverRoleIcon(
     (data?.settings as any)?.[DESK_HOVER_ROLE_ICON_SETTING_KEY],
   )
@@ -1541,6 +1560,28 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       controller.actions.setWorkspaceRole?.(entry.roleId)
     } else controller.actions.setActiveRole?.(entry.targetId)
     chatSwitch.requestSwitch(entry.chatId, { force: true })
+    setPage('chat')
+    setCenterView('chat')
+  })
+
+  const openDeskDraft = useEvent((draft: DeskDraft) => {
+    const opened = controller.actions.openPendingChat?.(draft.pendingChatId, {
+      targetKind: draft.targetKind,
+      targetId: draft.targetId,
+      roleId: draft.roleId,
+      title: draft.title,
+    })
+    if (!opened) return
+    chatSwitch.clearRequested()
+    setPage('chat')
+    setCenterView('chat')
+  })
+
+  const removeDeskDraftEntry = useEvent((draft: DeskDraft) => {
+    removeDeskDraft(draft.pendingChatId)
+    const wasCurrent = String(activeChatId || '') === draft.pendingChatId
+    controller.actions.discardPendingChat?.(draft.pendingChatId)
+    if (wasCurrent) chatSwitch.clearRequested()
   })
 
   const removeDeskEntry = React.useCallback(
@@ -1629,6 +1670,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   })
   const onOpenFavoriteRef = useEvent((entry: FavoriteFolderLevelEntry) => {
     openFavoritedChat(entry.targetKind, entry.targetId, entry.roleId, entry.chatId)
+    setPage('chat')
+    setCenterView('chat')
   })
   const onOpenFavoriteRefMenu = useEvent((event: React.MouseEvent, entry: FavoriteFolderLevelEntry) => {
     onFavoriteChatContextMenu(
@@ -1690,17 +1733,10 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     favoriteHoverShowsRoleIcon,
   ])
 
-  const sidebarBProps = React.useMemo(
+  const sidebarSlotCommonProps = React.useMemo(
     () => ({
-      width: sidebarLayout.b.width,
-      tabsVariant: sidebarLayout.b.tabsVariant,
-      sidebarRef: sidebarResizeB.sidebarRef,
-      resizing: sidebarResizeB.resizing,
-      onSplitterPointerDown: sidebarResizeB.onSplitterPointerDown,
       topbarOpacity,
       topbarBlur,
-      tab: deskSidebarTab,
-      onTabChange: onChangeDeskTab,
       favoritesBrowser: sidebarBFavorites,
       controller,
       data,
@@ -1711,19 +1747,14 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       hoverShowsRoleIcon: deskHoverShowsRoleIcon,
       onOpenDeskEntry: openDeskEntry,
       onRemoveDeskEntry: removeDeskEntry,
+      onOpenDeskDraft: openDeskDraft,
+      onRemoveDeskDraft: removeDeskDraftEntry,
       onDismissDeskNotice: dismissDeskEntryNotice,
       onDeskEntryContextMenu,
     }),
     [
-      sidebarLayout.b.width,
-      sidebarLayout.b.tabsVariant,
-      sidebarResizeB.sidebarRef,
-      sidebarResizeB.resizing,
-      sidebarResizeB.onSplitterPointerDown,
       topbarOpacity,
       topbarBlur,
-      deskSidebarTab,
-      onChangeDeskTab,
       sidebarBFavorites,
       controller,
       data,
@@ -1734,8 +1765,114 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       deskHoverShowsRoleIcon,
       openDeskEntry,
       removeDeskEntry,
+      openDeskDraft,
+      removeDeskDraftEntry,
       dismissDeskEntryNotice,
       onDeskEntryContextMenu,
+    ],
+  )
+
+  const leftSidebarProps = React.useMemo(
+    () => ({
+      ...sidebarSlotCommonProps,
+      side: 'left' as const,
+      panels: leftSidebarPanels,
+      tab: leftSidebarTab,
+      onTabChange: onChangeLeftSidebarTab,
+      navigationVersion: sidebarTabVersion,
+      width: sidebarLayout.left.width,
+      tabsVariant: sidebarLayout.left.tabsVariant,
+      sidebarRef: sidebarResizeLeft.sidebarRef,
+      resizing: sidebarResizeLeft.resizing,
+      onSplitterPointerDown: sidebarResizeLeft.onSplitterPointerDown,
+    }),
+    [
+      sidebarSlotCommonProps,
+      leftSidebarPanels,
+      leftSidebarTab,
+      onChangeLeftSidebarTab,
+      sidebarTabVersion,
+      sidebarLayout.left.width,
+      sidebarLayout.left.tabsVariant,
+      sidebarResizeLeft.sidebarRef,
+      sidebarResizeLeft.resizing,
+      sidebarResizeLeft.onSplitterPointerDown,
+    ],
+  )
+
+  const rightSidebarProps = React.useMemo(
+    () => ({
+      ...sidebarSlotCommonProps,
+      side: 'right' as const,
+      panels: rightSidebarPanels,
+      tab: rightSidebarTab,
+      onTabChange: onChangeRightSidebarTab,
+      navigationVersion: sidebarTabVersion,
+      width: sidebarLayout.right.width,
+      tabsVariant: sidebarLayout.right.tabsVariant,
+      sidebarRef: sidebarResizeRight.sidebarRef,
+      resizing: sidebarResizeRight.resizing,
+      onSplitterPointerDown: sidebarResizeRight.onSplitterPointerDown,
+    }),
+    [
+      sidebarSlotCommonProps,
+      rightSidebarPanels,
+      rightSidebarTab,
+      onChangeRightSidebarTab,
+      sidebarTabVersion,
+      sidebarLayout.right.width,
+      sidebarLayout.right.tabsVariant,
+      sidebarResizeRight.sidebarRef,
+      sidebarResizeRight.resizing,
+      sidebarResizeRight.onSplitterPointerDown,
+    ],
+  )
+
+  // 主页浏览器处于隐藏态时冻结数据 props 的变化，防止聊天流式输出惊动 HomeBrowserSurface。
+  const homeBrowserProps = React.useMemo(
+    () => ({
+      visible: isHomeView,
+      transparentChatBg,
+      controller,
+      data,
+      roles,
+      workspaces,
+      activeChatId: isHomeView ? chatSwitch.selectedChatId : '',
+      route: homeRoute,
+      onRouteChange: onHomeRouteChange,
+      formatModelRefText,
+      fmtTime: controller.fmtTime,
+      chatSessionRunIndicatorKind,
+      onOpenRoleSession: openRoleSessionFromHome,
+      onOpenWorkspaceSession: openWorkspaceSessionFromHome,
+      onAddSessionToDeskOnly: addChatToDeskOnly,
+      onOpenDeskDraft: openDeskDraft,
+      onQuickCreateRoleSession,
+      onQuickCreateWorkspaceRoleSession,
+      onOpenSettings: openPluginSettings,
+      onChatContextMenu,
+    }),
+    [
+      isHomeView,
+      transparentChatBg,
+      controller,
+      data,
+      roles,
+      workspaces,
+      isHomeView ? chatSwitch.selectedChatId : '',
+      homeRoute,
+      onHomeRouteChange,
+      formatModelRefText,
+      chatSessionRunIndicatorKind,
+      openRoleSessionFromHome,
+      openWorkspaceSessionFromHome,
+      addChatToDeskOnly,
+      openDeskDraft,
+      onQuickCreateRoleSession,
+      onQuickCreateWorkspaceRoleSession,
+      openPluginSettings,
+      onChatContextMenu,
+      domainVersion,
     ],
   )
 
@@ -2499,17 +2636,14 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       />
 
       <Box sx={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'row' }}>
-        {sidebarVisible && sidebarLayout.a.side === 'left' ? (
-          <SidebarSurface {...sidebarProps} side="left" />
-        ) : null}
-        {sidebarVisible && sidebarLayout.b.side === 'left' ? (
-          <SidebarBPanel {...sidebarBProps} side="left" />
+        {sidebarVisible && leftSidebarPanels.length > 0 ? (
+          <SidebarSurface {...leftSidebarProps} />
         ) : null}
 
         <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
           <SessionViewport
-            frozen={page !== 'chat'}
-            visible={page === 'chat'}
+            frozen={!isChatView}
+            visible={isChatView}
             chatPaneRef={chatPaneRef}
             transparentChatBg={transparentChatBg}
             switching={chatSwitch.switching}
@@ -2523,6 +2657,8 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             extras={treeElement}
             composer={composerElement}
           />
+
+          <HomeBrowserSurface {...homeBrowserProps} />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。
               弹层是 Portal 浮层、不属于页面内容；一旦被 Freeze 冻结，
@@ -2544,16 +2680,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
           {settingsSurface}
         </Box>
 
-        {sidebarVisible && sidebarLayout.a.side === 'right' ? (
-          <SidebarSurface {...sidebarProps} side="right" />
-        ) : null}
-        {sidebarVisible && sidebarLayout.b.side === 'right' ? (
-          <SidebarBPanel {...sidebarBProps} side="right" />
+        {sidebarVisible && rightSidebarPanels.length > 0 ? (
+          <SidebarSurface {...rightSidebarProps} />
         ) : null}
       </Box>
 
-      <SidebarResizeLine lineRef={sidebarResizeA.lineRef} active={sidebarResizeA.resizing} />
-      <SidebarResizeLine lineRef={sidebarResizeB.lineRef} active={sidebarResizeB.resizing} />
+      <SidebarResizeLine lineRef={sidebarResizeLeft.lineRef} active={sidebarResizeLeft.resizing} />
+      <SidebarResizeLine lineRef={sidebarResizeRight.lineRef} active={sidebarResizeRight.resizing} />
     </>
   )
 })

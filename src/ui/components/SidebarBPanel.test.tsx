@@ -323,12 +323,22 @@ describe('侧边栏 B 的工作桌面', () => {
     expect(draftRow.querySelector('img')!.getAttribute('src')).toBe('role-avatar-src')
   })
 
-  it('临时条目不参与拖拽排序', () => {
+  it('临时条目参与统一拖拽排序，且支持点击切回与高亮', () => {
+    const opened: string[] = []
     addDeskDraft({ pendingChatId: 'draft-1', targetKind: 'role', targetId: 'role-a', title: '待发送会话' })
-    renderPanel()
+    renderPanel({ activeChatId: 'draft-1', onOpenDeskDraft: (draft) => opened.push(draft.pendingChatId) })
 
     const draftRow = host!.querySelector('[data-desk-draft="1"]') as HTMLElement
-    expect(draftRow.getAttribute('aria-roledescription')).toBeNull()
+    expect(draftRow.getAttribute('aria-roledescription')).toBe('sortable')
+    expect(draftRow.getAttribute('aria-current')).toBe('true')
+    act(() => draftRow.click())
+    expect(opened).toEqual(['draft-1'])
+  })
+
+  it('只分配了工作桌面模块时，页签栏仅展示工作桌面', () => {
+    renderPanel({ side: 'left', panels: ['desk'], tab: 'desk' })
+    expect(host!.textContent).toContain('工作桌面')
+    expect(host!.textContent).not.toContain('会话收藏夹')
   })
 
   it('桌面为空时给出空态提示', () => {

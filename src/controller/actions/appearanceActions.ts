@@ -41,7 +41,7 @@ import { normalizeMessageOffscreenSkipEnabled } from '../../domain/messageOffscr
 import { normalizeSessionKeepAliveLimit } from '../../domain/sessionKeepAlive'
 import { normalizeSessionScrollStepPercent } from '../../domain/sessionScrollSettings'
 import {
-  applySidebarSide,
+  applySidebarPanelSide,
   applySidebarTabsVariant,
   applySidebarWidth,
   resolveSidebarLayout,
@@ -441,25 +441,25 @@ export function createAppearanceActions(deps: {
       if (commit) persistMeta()
       notifySettings()
     },
-    // 侧边栏布局是两个身份 A / B 各一份：侧别互斥（改一侧，另一侧翻到对侧），宽度独立。
-    setSidebarSide: (id: any, side: any) => {
+    // 侧边栏布局：保留左、右两个槽位；每个模块自由分配到左或右，宽度与顶部样式按左右槽位独立保存。
+    setSidebarPanelSide: (panelId: any, side: any) => {
       if (!state.data) return
-      const next = applySidebarSide(resolveSidebarLayout(state.data.settings as any), id, side)
+      const next = applySidebarPanelSide(resolveSidebarLayout(state.data.settings as any), panelId, side)
       ;(state.data.settings as any)[SIDEBAR_LAYOUT_SETTING_KEY] = next
       persistMeta()
       notifySettings()
     },
-    setSidebarWidth: (id: any, width: any) => {
+    setSidebarWidth: (side: any, width: any) => {
       if (!state.data) return
-      const next = applySidebarWidth(resolveSidebarLayout(state.data.settings as any), id, width)
+      const next = applySidebarWidth(resolveSidebarLayout(state.data.settings as any), side, width)
       ;(state.data.settings as any)[SIDEBAR_LAYOUT_SETTING_KEY] = next
       persistMeta()
       notifySettings()
     },
-    // 顶部切换栏样式：两侧各存一份，互不影响。
-    setSidebarTabsVariant: (id: any, variant: any) => {
+    // 顶部切换栏样式：左右两侧各存一份，互不影响。
+    setSidebarTabsVariant: (side: any, variant: any) => {
       if (!state.data) return
-      const next = applySidebarTabsVariant(resolveSidebarLayout(state.data.settings as any), id, variant)
+      const next = applySidebarTabsVariant(resolveSidebarLayout(state.data.settings as any), side, variant)
       ;(state.data.settings as any)[SIDEBAR_LAYOUT_SETTING_KEY] = next
       persistMeta()
       notifySettings()
