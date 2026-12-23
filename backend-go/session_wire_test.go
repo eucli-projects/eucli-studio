@@ -86,14 +86,6 @@ func TestSessionRoutePathUsesScopeKind(t *testing.T) {
 		t.Fatalf("path = %q", path)
 	}
 
-	path, err = sessionRoutePath(groupScope("group-1"), "chat-1")
-	if err != nil {
-		t.Fatalf("sessionRoutePath() error = %v", err)
-	}
-	if path != "/api/groups/group-1/sessions/chat-1" {
-		t.Fatalf("path = %q", path)
-	}
-
 	if _, err := sessionRoutePath(sessionScope{}, "chat-1"); err == nil {
 		t.Fatal("非法 scope 必须失败")
 	}

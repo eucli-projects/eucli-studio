@@ -14,7 +14,7 @@ export type FavoriteRefStatus =
 export type FavoriteFolderLevelEntry = {
   /** 引用键：收藏夹内的身份，排序与移动都认它。 */
   key: string
-  targetKind: 'role' | 'group' | 'workspace'
+  targetKind: 'role' | 'workspace'
   targetId: string
   roleId: string
   chatId: string
@@ -22,7 +22,7 @@ export type FavoriteFolderLevelEntry = {
   status: FavoriteRefStatus
   title: string
   snippet: string
-  /** 所属实体名（角色 / 群 / 工作区）。 */
+  /** 所属实体名（角色 / 工作区）。 */
   targetName: string
   /** 工作区来源的条目：所属角色名，用于「工作区/角色」那一行。 */
   roleName: string

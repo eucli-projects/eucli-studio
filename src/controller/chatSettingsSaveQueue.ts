@@ -53,7 +53,6 @@ export function createChatSettingsSaveQueue(deps: {
       kind: target.kind,
       targetId: target.targetId,
       roleId: target.roleId,
-      groupId: target.groupId,
       workspaceId: target.workspaceId,
       sessionId: target.sessionId,
       action,

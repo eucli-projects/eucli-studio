@@ -39,7 +39,7 @@ export function ChatSidebar(props: {
   activeRoleId: string
   activeRoleAvatarImage: string
   activeWorkspaceId: string
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   activeChatId: string
   data: any
   pendingRoleChat: any
@@ -48,7 +48,7 @@ export function ChatSidebar(props: {
   openPluginSettings: (tab: any) => void
   fmtTime: (value: number) => string
   chatSessionRunIndicatorKind: (
-    targetKind: 'role' | 'group' | 'workspace',
+    targetKind: 'role' | 'workspace',
     targetId: string,
     chat: any,
     selected: boolean,
@@ -113,9 +113,7 @@ export function ChatSidebar(props: {
   const chatListTargetId =
     activeTargetKind === 'workspace'
       ? workspaceRoleTargetId(activeWorkspaceId, activeRoleId)
-      : activeTargetKind === 'group'
-        ? String((data as any)?.ui?.activeGroupId || '').trim()
-        : String(activeRoleId || '').trim()
+      : String(activeRoleId || '').trim()
   const chatListVersion = useScopedUiVersion(
     controller,
     refreshScopes.chatList(activeTargetKind, chatListTargetId),

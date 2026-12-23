@@ -65,7 +65,7 @@ export type NotifySwitchSample = {
 }
 
 export type NotifySwitchDetails = {
-  kind: 'role' | 'group' | 'workspace'
+  kind: 'role' | 'workspace'
   targetId: string
   activeChatId: string
   otherChatId: string
@@ -128,7 +128,7 @@ export type NotifyDiagnostics = {
 }
 
 export type NotifyTargetDescriptor = {
-  kind: 'role' | 'group' | 'workspace'
+  kind: 'role' | 'workspace'
   targetId: string
   box: any
 }
@@ -225,11 +225,7 @@ export function resolveNotifyTarget(state: any): NotifyTargetDescriptor {
   const ui = state?.data?.ui || {}
   const kindRaw = text(draft.activeTargetKind || ui.activeTargetKind || 'role')
   const kind: NotifyTargetDescriptor['kind'] =
-    kindRaw === 'group' || kindRaw === 'workspace' ? kindRaw : 'role'
-  if (kind === 'group') {
-    const targetId = text(draft.activeGroupId || ui.activeGroupId)
-    return { kind, targetId, box: state?.data?.chatsByGroup?.[targetId] || null }
-  }
+    kindRaw === 'workspace' ? 'workspace' : 'role'
   if (kind === 'workspace') {
     const targetId = workspaceRoleTargetId(
       text(draft.activeWorkspaceId || ui.activeWorkspaceId),
@@ -243,7 +239,6 @@ export function resolveNotifyTarget(state: any): NotifyTargetDescriptor {
 
 export function readNotifyBox(state: any, kind: NotifyTargetDescriptor['kind'], targetId: string): any {
   if (!targetId) return null
-  if (kind === 'group') return state?.data?.chatsByGroup?.[targetId] || null
   if (kind === 'workspace') return state?.data?.chatsByWorkspace?.[targetId] || null
   return state?.data?.chatsByRole?.[targetId] || null
 }
@@ -363,7 +358,7 @@ export function installNotifyDiagnostics(deps: NotifyDiagnosticsDeps): NotifyDia
       '  __eucliStudioDiagnostics.notify.surfaceCounts()',
       '',
       '场景：',
-      '  switch  在当前 role / group / workspace 的既有会话间真实切换，',
+      '  switch  在当前 role / workspace 的既有会话间真实切换，',
       '          记录全局、navigation、chatList 版本增量；全局增量必须为 0。',
       '          activeChatId 变化后等待结算窗口再读版本，默认 400ms、上限 1500ms。',
       '          会话不足 2 条时 skipped；结束恢复原会话。',

@@ -12,7 +12,7 @@ import (
 
 // 读模型四分（design-1 P1）：
 //
-//	EntityCatalog 角色 / 供应商 / 群组 / 模型组（实体集合事实）
+//	EntityCatalog 角色 / 供应商 / 模型组（实体集合事实）
 //	SessionIndex  每个 scope 一份不可变会话索引快照 + revision
 //	ChatBody      单会话详情（只做并发合流，不保留，避免无失效通道的脏读）
 //	ConfigSurface 客户端投影配置（ui / settings / folder 映射 / 偏好版本）
@@ -24,7 +24,6 @@ import (
 
 const (
 	sessionScopeKindRole      = "role"
-	sessionScopeKindGroup     = "group"
 	sessionScopeKindWorkspace = "workspace"
 )
 
@@ -191,7 +190,6 @@ func (c *entityCache) invalidate() {
 type entityCatalog struct {
 	roles       *entityCache
 	providers   *entityCache
-	groups      *entityCache
 	modelGroups *entityCache
 }
 
@@ -199,7 +197,6 @@ func newEntityCatalog() *entityCatalog {
 	return &entityCatalog{
 		roles:       newEntityCache(),
 		providers:   newEntityCache(),
-		groups:      newEntityCache(),
 		modelGroups: newEntityCache(),
 	}
 }
@@ -207,7 +204,6 @@ func newEntityCatalog() *entityCatalog {
 func (c *entityCatalog) invalidateAll() {
 	c.roles.invalidate()
 	c.providers.invalidate()
-	c.groups.invalidate()
 	c.modelGroups.invalidate()
 }
 
@@ -293,7 +289,7 @@ func (s sessionScope) key() string {
 
 func (s sessionScope) valid() bool {
 	switch s.Kind {
-	case sessionScopeKindRole, sessionScopeKindGroup:
+	case sessionScopeKindRole:
 		return strings.TrimSpace(s.TargetID) != ""
 	case sessionScopeKindWorkspace:
 		return strings.TrimSpace(s.WorkspaceID) != "" && strings.TrimSpace(s.RoleID) != ""

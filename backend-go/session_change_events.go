@@ -21,7 +21,6 @@ const (
 	sessionChangeTargetMessage = "message"
 
 	sessionLocationRole      = "role"
-	sessionLocationGroup     = "group"
 	sessionLocationWorkspace = "workspace"
 
 	sessionChangeMessageAdded          = "message_added"
@@ -34,7 +33,6 @@ const (
 type sessionChangeLocation struct {
 	Kind        string `json:"kind"`
 	RoleID      string `json:"roleId,omitempty"`
-	GroupID     string `json:"groupId,omitempty"`
 	WorkspaceID string `json:"workspaceId,omitempty"`
 	SessionID   string `json:"sessionId"`
 }
@@ -54,11 +52,9 @@ func (location sessionChangeLocation) valid() bool {
 	}
 	switch location.Kind {
 	case sessionLocationRole:
-		return strings.TrimSpace(location.RoleID) != "" && location.GroupID == "" && location.WorkspaceID == ""
-	case sessionLocationGroup:
-		return strings.TrimSpace(location.GroupID) != "" && location.RoleID == "" && location.WorkspaceID == ""
+		return strings.TrimSpace(location.RoleID) != "" && location.WorkspaceID == ""
 	case sessionLocationWorkspace:
-		return strings.TrimSpace(location.WorkspaceID) != "" && strings.TrimSpace(location.RoleID) != "" && location.GroupID == ""
+		return strings.TrimSpace(location.WorkspaceID) != "" && strings.TrimSpace(location.RoleID) != ""
 	default:
 		return false
 	}
@@ -89,13 +85,11 @@ func (event sessionChangeEvent) valid() bool {
 }
 
 // indexScope 把事件定位映射成会话索引 scope。
-// 只有角色 / 群聊有 studio 侧索引；工作区会话不属于当前索引模型。
+// 只有角色有 studio 侧索引；工作区会话不属于当前索引模型。
 func (event sessionChangeEvent) indexScope() (sessionScope, bool) {
 	switch event.Location.Kind {
 	case sessionLocationRole:
 		return roleScope(strings.TrimSpace(event.Location.RoleID)), true
-	case sessionLocationGroup:
-		return groupScope(strings.TrimSpace(event.Location.GroupID)), true
 	default:
 		return sessionScope{}, false
 	}

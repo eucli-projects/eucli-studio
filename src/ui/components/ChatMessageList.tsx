@@ -36,7 +36,7 @@ type ChatMessageListProps = {
   messages: any[]
   roles: any[]
   activeRole: any
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   activeVisibleRunCards: any[]
   prevAiMidByAssistantId: Map<string, string>
   assistantSiblingsByPrevAiMid: Map<string, any[]>

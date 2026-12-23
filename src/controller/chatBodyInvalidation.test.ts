@@ -28,8 +28,6 @@ function makePipeline(backend: Backend) {
   const meta = {
     roleOrder: ['role-1'],
     roleFolders: { 'role-1': '角色一' },
-    groupOrder: ['group-1'],
-    groupFolders: { 'group-1': '群组一' },
     providerOrder: [],
     providerFolders: {},
     modelGroupOrder: [],
@@ -268,8 +266,6 @@ describe('窗口模式下的写后刷新（B1 同源路径）', () => {
     const meta = {
       roleOrder: ['role-1'],
       roleFolders: { 'role-1': '角色一' },
-      groupOrder: [],
-      groupFolders: {},
       providerOrder: [],
       providerFolders: {},
       modelGroupOrder: [],
@@ -345,7 +341,6 @@ describe('窗口模式下的写后刷新（B1 同源路径）', () => {
     } as any
     const meta = {
       roleOrder: ['role-1'], roleFolders: { 'role-1': '角色一' },
-      groupOrder: [], groupFolders: {},
       providerOrder: [], providerFolders: {},
       modelGroupOrder: [], modelGroupFolders: {},
       ui: {}, settings: {}, updatedAt: 1,

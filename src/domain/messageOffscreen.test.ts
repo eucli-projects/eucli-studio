@@ -148,7 +148,6 @@ describe('message offscreen content key', () => {
     expect(keyOf({ streaming: true })).not.toBe(base)
     expect(keyOf({ pending: true })).not.toBe(base)
     expect(keyOf({ displayOnlyPendingRunTail: true })).not.toBe(base)
-    expect(keyOf({ speakerRoleId: 'role-2' })).not.toBe(base)
     expect(keyOf({ modelRef: { modelId: 'model-b' } })).not.toBe(base)
   })
 

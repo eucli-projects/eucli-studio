@@ -3,21 +3,19 @@ import { createChatSessionTarget } from './chatSessionTarget'
 
 function createHarness() {
   let state: any = {
-    draft: { activeRoleId: 'role-1', activeGroupId: 'group-1', activeWorkspaceId: 'workspace-1' },
+    draft: { activeRoleId: 'role-1', activeWorkspaceId: 'workspace-1' },
     data: {
       chatsByRole: { 'role-1': { chats: [{ id: 'role-session' }] } },
-      chatsByGroup: { 'group-1': { chats: [{ id: 'group-session' }] } },
       chatsByWorkspace: { 'workspace-1/role-1': { chats: [{ id: 'workspace-session' }] } },
     },
   }
-  let kind: 'role' | 'group' | 'workspace' = 'role'
+  let kind: 'role' | 'workspace' = 'role'
   let chat: any = state.data.chatsByRole['role-1'].chats[0]
   const target = createChatSessionTarget({
     getState: () => state,
     activeTargetKind: () => kind,
     activeChat: () => chat,
     activeRole: () => ({ id: 'role-1' }),
-    activeGroup: () => ({ id: 'group-1' }),
     activeWorkspace: () => ({ id: 'workspace-1' }),
     pendingChatForTarget: () => null,
     workspaceRoleTargetId: (workspaceId, roleId) => `${workspaceId}/${roleId}`,
@@ -28,7 +26,6 @@ function createHarness() {
 describe('chat settings target protection', () => {
   it.each([
     ['role', 'role-session', ['role', 'role-1', 'role-session']],
-    ['group', 'group-session', ['group', 'group-1', 'group-session']],
     ['workspace', 'workspace-session', ['workspace', 'workspace-1/role-1', 'workspace-session']],
   ] as const)('captures the complete %s target before a switch', (kind, sessionId, key) => {
     const harness = createHarness()

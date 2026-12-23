@@ -35,7 +35,6 @@ function createControllerStub(uiCore: ReturnType<typeof createUiCore>) {
 function createData() {
   return {
     chatsByRole: {},
-    chatsByGroup: {},
     chatsByWorkspace: {},
     favorites: { folders: [] as any[], chatRefsByFolderId: {} as Record<string, any[]> },
   } as any
@@ -46,7 +45,6 @@ function FavoritesHarness(props: { controller: any; data: any }) {
     controller: props.controller,
     data: props.data,
     roles: [],
-    groups: [],
     workspaces: [],
     clearChatSessionRunNotice: noop,
     requestSwitch: noop,

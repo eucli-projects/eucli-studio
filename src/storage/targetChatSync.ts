@@ -9,29 +9,24 @@ import { projectionScopeKey, type ChatIndexSnapshot, type ProjectionScope } from
 import type { SessionWindowRefreshOptions } from './sessionWindowLoader'
 import type { SessionWriteGuard } from './sessionWriteGuard'
 
-// 目标会话对账：角色 / 群聊共用一套实现。
+// 目标会话对账：角色会话索引与正文权威重取。
 //
-// 曾经 role 与 group 各写了一份「把索引快照合并进 UI 状态」的逻辑：
-//   - role 走 reloadChatBody（权威重取）；
-//   - group 走 loadChatBody（命中缓存就返回旧正文）。
-// 两份实现一旦分叉，群聊在强制对账时永远看不到服务端的新正文。
-//
-// 现在只有这一条路径：
+// 统一由这一条路径负责：
 //   - 索引事实来自调用方传入的权威快照（refreshChatIndex 的结果）；
 //   - 正文事实只通过 reloadChatBody 取回，绝不复用缓存；
 //   - 入状态统一走 upsertLoadedChat（会话进入内存状态的唯一入口）；
 //   - force 表示「这次不看本地时间戳，必须取回权威正文」——
 //     断线 / 服务端重建之后本地 updatedAt 不可信，只能强制重取。
 
-export type TargetChatScope = ProjectionScope & { kind: 'role' | 'group' }
+export type TargetChatScope = ProjectionScope & { kind: 'role' }
 
 export type TargetChatSyncDeps = {
   getState: () => any
-  // 权威正文重取（不是缓存命中）：角色 / 群聊必须走同一个入口。
+  // 权威正文重取（不是缓存命中）：
   // 对账路径一律带 authoritative：本地视窗 head 不得挡住后台新增事实。
   reloadChatBody: (scope: ProjectionScope, chatId: string, options?: SessionWindowRefreshOptions) => Promise<any>
   // 会话进入内存状态的唯一入口：负责归一化 + 合并 + 写 meta。
-  upsertLoadedChat: (kind: 'role' | 'group', targetId: string, chat: any) => any
+  upsertLoadedChat: (kind: 'role', targetId: string, chat: any) => any
   // 索引级对账不覆盖运行中的会话：它只负责列表事实，正文由事件路径负责。
   hasActiveRun: (scope: ProjectionScope, chatId: string) => boolean
   // 连接 / 投影代际：正文重取期间换代，旧快照不得写回。
@@ -40,18 +35,9 @@ export type TargetChatSyncDeps = {
   sessionWrites?: SessionWriteGuard
 }
 
-function fallbackTitle(scope: TargetChatScope) {
-  return scope.kind === 'group' ? '群聊' : '新聊天'
-}
-
-function chatsRootKey(scope: TargetChatScope) {
-  return scope.kind === 'group' ? 'chatsByGroup' : 'chatsByRole'
-}
-
 function ensureChatsBox(state: any, scope: TargetChatScope) {
-  const rootKey = chatsRootKey(scope)
-  if (!state.data[rootKey] || typeof state.data[rootKey] !== 'object') state.data[rootKey] = {}
-  const boxes = state.data[rootKey]
+  if (!state.data.chatsByRole || typeof state.data.chatsByRole !== 'object') state.data.chatsByRole = {}
+  const boxes = state.data.chatsByRole
   if (!boxes[scope.targetId] || typeof boxes[scope.targetId] !== 'object') {
     boxes[scope.targetId] = { activeChatId: '', chatMetas: [], chats: [] }
   }
@@ -92,8 +78,7 @@ export function createTargetChatSync(deps: TargetChatSyncDeps) {
     syncingScopes.add(scopeKey)
     const epoch = epochSnapshot()
     try {
-      const title = fallbackTitle(scope)
-      const chatMetas = snapshot.chatMetas.length ? snapshot.chatMetas : chatMetasFromBox(snapshot, title)
+      const chatMetas = snapshot.chatMetas.length ? snapshot.chatMetas : chatMetasFromBox(snapshot, '新聊天')
       const desiredChatIds = chatMetas.map((meta: any) => String(meta?.id || '')).filter((id: string) => !!id)
       const desiredActiveChatId = String(snapshot.activeChatId || '')
       const wantUpdatedAt = snapshot.chatUpdatedAt || {}

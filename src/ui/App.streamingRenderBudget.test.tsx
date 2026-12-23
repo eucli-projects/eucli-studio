@@ -162,7 +162,6 @@ function buildScenario(options: { customTheme: boolean; turns: number; withModel
     draft: {
       activeTargetKind: 'role',
       activeRoleId: 'role-1',
-      activeGroupId: '',
       activeWorkspaceId: '',
       input: '',
       images: [],
@@ -179,7 +178,6 @@ function buildScenario(options: { customTheme: boolean; turns: number; withModel
           defaultModelCandidateId: 'c1',
         },
       ],
-      groups: [],
       workspaces: [],
       favorites: { folders: [], chatRefsByFolderId: {} },
       desks: { entries: [], groups: [] },
@@ -220,7 +218,6 @@ function buildScenario(options: { customTheme: boolean; turns: number; withModel
           chats: [normalizedChat],
         },
       },
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
   }
@@ -242,8 +239,8 @@ function buildScenario(options: { customTheme: boolean; turns: number; withModel
       set: async () => {},
     },
     getState: () => state,
-    loadSplitMeta: async () => ({ roleFolders: { 'role-1': 'role-1' }, groupFolders: {} }),
-    getSplitMetaCache: () => ({ roleFolders: { 'role-1': 'role-1' }, groupFolders: {} }),
+    loadSplitMeta: async () => ({ roleFolders: { 'role-1': 'role-1' } }),
+    getSplitMetaCache: () => ({ roleFolders: { 'role-1': 'role-1' } }),
     loadChatIndex: async () => null,
   })
 
@@ -455,7 +452,7 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       })
       sc.emitDirect('eucliBox.session.change', {
         targetKind: 'session',
-        location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1' },
+        location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-1' },
         changeType: 'session_persisted',
         version: v2,
         occurredAt: sc.nextTs(),
@@ -555,7 +552,7 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       })
       sc.emitDirect('eucliBox.session.change', {
         targetKind: 'session',
-        location: { kind: 'role', roleId: 'role-1', groupId: '', workspaceId: '', sessionId: 'chat-1' },
+        location: { kind: 'role', roleId: 'role-1', workspaceId: '', sessionId: 'chat-1' },
         changeType: 'session_persisted',
         version: v3,
         occurredAt: sc.nextTs(),

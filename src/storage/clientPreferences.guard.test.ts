@@ -8,7 +8,6 @@ import { createEmptyShellData, createSplitStorage } from './splitStorage'
 
 const UI_BASE = {
   activeRoleId: '',
-  activeGroupId: '',
   activeWorkspaceId: '',
   activeTargetKind: 'role',
 }
@@ -22,8 +21,6 @@ function metaDoc(ui: Record<string, any> = UI_BASE, settings: Record<string, any
     settings: JSON.parse(JSON.stringify(settings)),
     roleOrder: [],
     roleFolders: {},
-    groupOrder: [],
-    groupFolders: {},
   }
 }
 

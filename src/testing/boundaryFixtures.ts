@@ -141,14 +141,11 @@ export function rawSessionDataDocument() {
         chats: [rawSessionDocument()],
       },
     },
-    groups: [],
-    chatsByGroup: {},
     workspaces: [],
     chatsByWorkspace: {},
     ui: {
       activeTargetKind: 'role',
       activeRoleId: BOUNDARY_ROLE_ID,
-      activeGroupId: '',
       activeWorkspaceId: '',
     },
   }

@@ -53,21 +53,6 @@ function createRole(id: string, name: string) {
   }
 }
 
-function createGroup(id: string, name: string) {
-  return {
-    id,
-    name,
-    avatarImage: '',
-    prompt: '',
-    mode: 'roundRobin',
-    memberRoleIds: ['role-a'],
-    roundRobinOrder: ['role-a'],
-    random: { weightsByRoleId: { 'role-a': 1 }, minCount: 1, maxCount: 1 },
-    createdAt: 1,
-    updatedAt: 1,
-  }
-}
-
 function createProvider(id: string, name: string) {
   return {
     id,
@@ -85,7 +70,6 @@ function createProvider(id: string, name: string) {
 type EditorHarnessOptions = {
   failRoleSave?: boolean
   failRoleDelete?: boolean
-  failGroupDelete?: boolean
   failProviderSave?: boolean
   failProviderDelete?: boolean
 }
@@ -94,9 +78,7 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
   const state: any = {
     data: {
       roles: [createRole('role-a', '角色A'), createRole('role-b', '角色B')],
-      groups: [createGroup('group-a', '群组A'), createGroup('group-b', '群组B')],
       chatsByRole: { 'role-a': createChatBox(), 'role-b': createChatBox() },
-      chatsByGroup: { 'group-a': createChatBox(), 'group-b': createChatBox() },
       workspaces: [],
       settings: {
         providers: [createProvider('provider-a', '供应商A'), createProvider('provider-b', '供应商B')],
@@ -105,10 +87,8 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
     draft: {
       activeTargetKind: 'role',
       activeRoleId: 'role-a',
-      activeGroupId: 'group-a',
       activeWorkspaceId: '',
       editRoleId: '',
-      editGroupId: '',
       editProviderId: '',
       editWorkspaceId: '',
       roleName: '',
@@ -122,15 +102,6 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
       roleToolAddOpen: false,
       roleToolSearch: '',
       roleToolAddSelected: [],
-      groupName: '',
-      groupAvatarImage: '',
-      groupPrompt: '',
-      groupMode: 'roundRobin',
-      groupMemberRoleIds: [],
-      groupRoundRobinOrder: [],
-      groupRandomWeights: {},
-      groupRandomMinCount: 1,
-      groupRandomMaxCount: 1,
       providerName: '',
       providerBaseUrl: '',
       providerApiKey: '',
@@ -143,7 +114,6 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
       workspaceDirectories: [],
       workspaceRegisteredRoleIds: [],
       deleteRoleId: '',
-      deleteGroupId: '',
       deleteProviderId: '',
       deleteWorkspaceId: '',
     },
@@ -158,9 +128,6 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
   const removeRoleEntity = vi.fn(async () => {
     if (options.failRoleDelete) throw new Error('角色删除失败')
   })
-  const removeGroupEntity = vi.fn(async () => {
-    if (options.failGroupDelete) throw new Error('群组删除失败')
-  })
   const saveProviderEntity = vi.fn(async () => {
     if (options.failProviderSave) throw new Error('供应商保存失败')
   })
@@ -172,8 +139,6 @@ function createEditorHarness(options: EditorHarnessOptions = {}) {
     save: async () => {},
     saveRoleEntity,
     removeRoleEntity,
-    saveGroupEntity: vi.fn(async () => {}),
-    removeGroupEntity,
     saveProviderEntity,
     removeProviderEntity,
     emitScope,
@@ -321,7 +286,6 @@ function createWorkspaceHarness(options: WorkspaceHarnessOptions = {}) {
     draft: {
       activeTargetKind: 'workspace',
       activeRoleId: 'role-a',
-      activeGroupId: '',
       activeWorkspaceId: 'ws-1',
       editWorkspaceId: '',
       workspaceName: '',
@@ -329,7 +293,6 @@ function createWorkspaceHarness(options: WorkspaceHarnessOptions = {}) {
       workspaceDirectories: [],
       workspaceRegisteredRoleIds: [],
       deleteRoleId: '',
-      deleteGroupId: '',
       deleteProviderId: '',
       deleteWorkspaceId: '',
     },
@@ -337,7 +300,6 @@ function createWorkspaceHarness(options: WorkspaceHarnessOptions = {}) {
       roles: [{ id: 'role-a', name: '角色A' }, { id: 'role-b', name: '角色B' }],
       workspaces: Object.values(store),
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
   }
@@ -390,7 +352,6 @@ function createConfirmEntityActions(input: {
   closeModal: (options?: { notify?: boolean }) => void
   showToast: (message: string, options?: any) => void
   deleteRole?: (roleId: string, options?: any) => Promise<boolean>
-  deleteGroup?: (groupId: string, options?: any) => Promise<boolean>
   deleteProvider?: (providerId: string, options?: any) => Promise<boolean>
   deleteWorkspaceEditor?: (workspaceId: string, options?: any) => Promise<boolean>
 }) {
@@ -405,7 +366,6 @@ function createConfirmEntityActions(input: {
     reorderProviders: async () => {},
     moveWorkspace: async () => {},
     deleteRole: input.deleteRole || (async () => false),
-    deleteGroup: input.deleteGroup || (async () => false),
     deleteProvider: input.deleteProvider || (async () => false),
     deleteWorkspaceEditor: input.deleteWorkspaceEditor || (async () => false),
   } as any)
@@ -511,37 +471,6 @@ const SIGNAL_MATRIX: readonly MatrixRow[] = [
     expected: [entities('roles'), navigation, uiShell],
     uiShellCount: 1,
     execute: () => editorSignals({ failRoleDelete: true }, (harness) => harness.editors.deleteRole('role-b')),
-  },
-  {
-    action: '保存已有群组成功',
-    // 保存已有群组成功会同时补发 entities:groups 与关闭弹层触发的 uiShell。
-    expected: [entities('groups'), uiShell],
-    uiShellCount: 1,
-    execute: () =>
-      editorSignals({}, (harness) => {
-        harness.state.draft.editGroupId = 'group-a'
-        harness.state.draft.groupName = '群组A改名'
-        harness.state.draft.groupPrompt = ''
-        harness.state.draft.groupMode = 'roundRobin'
-        harness.state.draft.groupMemberRoleIds = ['role-a']
-        harness.state.draft.groupRoundRobinOrder = ['role-a']
-        harness.state.draft.groupRandomWeights = { 'role-a': 1 }
-        harness.state.draft.groupRandomMinCount = 1
-        harness.state.draft.groupRandomMaxCount = 1
-        return harness.editors.saveGroupEditor()
-      }),
-  },
-  {
-    action: '删除群组成功',
-    expected: [entities('groups'), navigation, uiShell],
-    uiShellCount: 1,
-    execute: () => editorSignals({}, (harness) => harness.editors.deleteGroup('group-b')),
-  },
-  {
-    action: '删除群组失败',
-    expected: [entities('groups'), navigation, uiShell],
-    uiShellCount: 1,
-    execute: () => editorSignals({ failGroupDelete: true }, (harness) => harness.editors.deleteGroup('group-b')),
   },
   {
     action: '供应商排序 moveProvider',

@@ -39,14 +39,12 @@ function makeHarness(options: { persist?: boolean; legacySave?: () => Promise<vo
     loading: false,
     data: {
       roles: [{ id: 'role-1', name: '角色 A' }],
-      groups: [],
       workspaces: [],
       chatsByRole: { 'role-1': { activeChatId: 'chat-1', chats: [chat] } },
-      chatsByGroup: {},
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
     },
-    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
     branchDraft: null,
   }
 

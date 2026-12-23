@@ -30,7 +30,6 @@ describe('刷新地址构造器', () => {
   it('实体、会话列表、会话与弹层地址格式稳定', () => {
     expect(refreshScopes.entities('roles')).toBe('entities:roles')
     expect(refreshScopes.chatList('role', 'role-1')).toBe('chatList:role:role-1')
-    expect(refreshScopes.chatList('group', 'group-1')).toBe('chatList:group:group-1')
     expect(refreshScopes.session('role', 'role-1', 'chat-1')).toBe('session:role:role-1:chat-1')
     expect(refreshScopes.session('workspace', 'ws-1::role-1', 'chat-1')).toBe(
       'session:workspace:ws-1::role-1:chat-1',
@@ -40,11 +39,11 @@ describe('刷新地址构造器', () => {
 
   it('消息地址带完整会话身份，不同会话的同名消息不会相撞', () => {
     const inRole = refreshScopes.message('role', 'role-1', 'chat-1', 'msg-1')
-    const inGroup = refreshScopes.message('group', 'group-1', 'chat-1', 'msg-1')
+    const inWorkspace = refreshScopes.message('workspace', 'ws-1::role-1', 'chat-1', 'msg-1')
 
     expect(inRole).toBe('message:role:role-1:chat-1:msg-1')
-    expect(inGroup).toBe('message:group:group-1:chat-1:msg-1')
-    expect(inRole).not.toBe(inGroup)
+    expect(inWorkspace).toBe('message:workspace:ws-1::role-1:chat-1:msg-1')
+    expect(inRole).not.toBe(inWorkspace)
     expect(inRole).not.toBe(messageRefreshScope('msg-1'))
   })
 

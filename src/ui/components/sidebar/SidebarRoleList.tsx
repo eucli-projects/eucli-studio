@@ -13,7 +13,7 @@ export function SidebarRoleList(props: {
   workspaceId: string
   searchText: string
   activeRoleId: string
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   formatModelRefText: (modelRef: any) => string
   openPluginSettings: (tab: any) => void
   onSelect: (roleId: string) => void

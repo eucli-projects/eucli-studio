@@ -4,12 +4,12 @@ import { normalizeFavorites } from '../domain/favorites'
 import { normalizeDesks } from '../domain/desks'
 import { chatMetasFromBox } from '../domain/chatMeta'
 import { readActiveChatSelection } from '../domain/activeChatSelection'
-import { splitGroupKey, splitRoleKey } from '../domain/storageKeys'
+import { splitRoleKey } from '../domain/storageKeys'
 import { overlayClientPreferences, preferencesOfRead, readClientPreferences } from './clientPreferences'
 import { loadProvidersFromStorage } from './splitIndexes'
 import { loadStickerSettingsFromStorage } from './stickerSettingsPersistence'
 
-export type StateScopeKind = 'role' | 'group'
+export type StateScopeKind = 'role'
 
 export type StateChatIndex = {
   activeChatId?: unknown
@@ -72,8 +72,6 @@ export async function buildStateFromMeta(options: BuildStateFromMetaOptions): Pr
     desks: normalizeDesks(desks),
     roles: [],
     chatsByRole: {},
-    groups: [],
-    chatsByGroup: {},
     ui: preferencesView.ui,
   }
   d.settings.stickers = stickers && typeof stickers === 'object' ? stickers : {}
@@ -89,20 +87,6 @@ export async function buildStateFromMeta(options: BuildStateFromMetaOptions): Pr
     d.chatsByRole[String(role.id || rid)] = {
       activeChatId: readActiveChatSelection(index),
       chatMetas: index?.chatMetas || chatMetasFromBox({}, '新聊天'),
-      chats: [],
-    }
-  }
-
-  for (const gid of meta.groupOrder || []) {
-    const folder = String(meta.groupFolders?.[gid] || '')
-    if (!folder) throw new Error('存储索引损坏：groupFolders 缺失')
-    const group = await storage.get(splitGroupKey(folder))
-    if (!group || typeof group !== 'object') throw new Error('存储损坏：群组文件缺失或无效')
-    d.groups.push(group)
-    const index = await loadChatIndex({ kind: 'group', targetId: gid })
-    d.chatsByGroup[String(group.id || gid)] = {
-      activeChatId: readActiveChatSelection(index),
-      chatMetas: index?.chatMetas || chatMetasFromBox({}, '群聊'),
       chats: [],
     }
   }

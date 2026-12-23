@@ -6,7 +6,7 @@ function desksOf(refs: any[]) {
   return normalizeDesks({ items: refs.map((chat) => ({ type: 'chat', chat })) })
 }
 
-function ref(targetKind: 'role' | 'group' | 'workspace', targetId: string, roleId: string, chatId: string) {
+function ref(targetKind: 'role' | 'workspace', targetId: string, roleId: string, chatId: string) {
   return { targetKind, targetId, roleId, chatId, addedAt: 1 }
 }
 
@@ -16,10 +16,8 @@ function dataOf(overrides: Record<string, any> = {}) {
       { id: 'role-a', name: '甲角色' },
       { id: 'role-b', name: '乙角色' },
     ],
-    groups: [{ id: 'group-a', name: '甲群聊' }],
     workspaces: [{ id: 'ws-1', name: '工作区一' }],
     chatsByRole: { 'role-a': { chatMetas: [{ id: 'chat-1', title: '甲会话' }] } },
-    chatsByGroup: { 'group-a': { chatMetas: [{ id: 'chat-g', title: '群会话' }] } },
     chatsByWorkspace: { 'ws-1::role-b': { chatMetas: [{ id: 'chat-w', title: '工作区会话甲' }] } },
     ...overrides,
   }
@@ -55,21 +53,19 @@ describe('工作桌面条目的会话事实', () => {
     expect(entries[0].title).toBe('新聊天')
   })
 
-  it('索引缺失标题时按目标类型兜底，三种来源各自一致', () => {
+  it('索引缺失标题时按目标类型兜底，两种来源各自一致', () => {
     const data = dataOf({
       chatsByRole: { 'role-a': { chatMetas: [{ id: 'chat-1' }] } },
-      chatsByGroup: { 'group-a': { chatMetas: [{ id: 'chat-g' }] } },
       chatsByWorkspace: { 'ws-1::role-b': { chatMetas: [{ id: 'chat-w' }] } },
     })
     const entries = resolveDeskEntries(
       data,
       desksOf([
         ref('role', 'role-a', '', 'chat-1'),
-        ref('group', 'group-a', '', 'chat-g'),
         ref('workspace', 'ws-1', 'role-b', 'chat-w'),
       ]),
     )
-    expect(entries.map((entry) => entry.title)).toEqual(['新聊天', '群聊', '工作区会话'])
+    expect(entries.map((entry) => entry.title)).toEqual(['新聊天', '工作区会话'])
   })
 })
 

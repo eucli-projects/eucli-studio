@@ -61,9 +61,6 @@ func (s *service) handleSessionIndexGet(ctx context.Context, params json.RawMess
 			return nil, err
 		}
 		preferred := projection.ActiveChatByRole[scope.TargetID]
-		if scope.Kind == sessionScopeKindGroup {
-			preferred = projection.ActiveChatByGroup[scope.TargetID]
-		}
 		indexes = append(indexes, s.projection.composeSessionIndexWithSnapshot(scope, snapshot, preferred))
 	}
 	return map[string]any{
@@ -344,9 +341,6 @@ func (s *service) handleSetActiveChat(ctx context.Context, params json.RawMessag
 	}
 	projection := normalizeProjection(cfg.Projection)
 	current := projection.ActiveChatByRole[scope.TargetID]
-	if scope.Kind == sessionScopeKindGroup {
-		current = projection.ActiveChatByGroup[scope.TargetID]
-	}
 	if req.ExpectedRevision != nil && *req.ExpectedRevision != projection.Revision {
 		return map[string]any{
 			"applied":            false,
@@ -364,14 +358,6 @@ func (s *service) handleSetActiveChat(ctx context.Context, params json.RawMessag
 		}, nil
 	}
 	updated, err := s.config.updateProjection(func(next *projectionConfig) {
-		if scope.Kind == sessionScopeKindGroup {
-			if chatID == "" {
-				delete(next.ActiveChatByGroup, scope.TargetID)
-				return
-			}
-			next.ActiveChatByGroup[scope.TargetID] = chatID
-			return
-		}
 		if chatID == "" {
 			delete(next.ActiveChatByRole, scope.TargetID)
 			return

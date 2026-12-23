@@ -205,23 +205,6 @@ func TestSessionWindowRequiresScopeAndChatID(t *testing.T) {
 	}
 }
 
-// TestGroupSessionRelayUsesGroupRoute 钉住群聊 scope 走群聊路由。
-func TestGroupSessionRelayUsesGroupRoute(t *testing.T) {
-	box := newSessionRelayBox(t)
-	svc := box.service(t)
-
-	params, _ := json.Marshal(map[string]any{
-		"scope":  map[string]any{"kind": "group", "targetId": "group-1"},
-		"chatId": "chat-1",
-	})
-	if _, err := svc.dispatch(context.Background(), "aiChat.session.get", params); err != nil {
-		t.Fatalf("session.get error = %v", err)
-	}
-	if box.lastPath != "/api/groups/group-1/sessions/chat-1" {
-		t.Fatalf("path = %q", box.lastPath)
-	}
-}
-
 // TestSessionBodyIsSingleFlight 钉住会话正文的并发合流。
 func TestSessionBodyIsSingleFlight(t *testing.T) {
 	box := newSessionRelayBox(t)

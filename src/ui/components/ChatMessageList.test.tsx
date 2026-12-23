@@ -25,7 +25,6 @@ function createProps(controller: any, message: any) {
         kind: 'eb-role-run',
         runId: 'run-1',
         roleId: 'role-1',
-        groupId: '',
         workspaceId: '',
         sessionId: 'session-1',
         inputMessageId: 'user-1',

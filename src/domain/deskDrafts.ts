@@ -5,7 +5,7 @@
 
 import { resolveDeskTargetMeta, type DeskTargetMeta } from './desks'
 
-export type DeskDraftTargetKind = 'role' | 'group' | 'workspace'
+export type DeskDraftTargetKind = 'role' | 'workspace'
 
 export type DeskDraft = {
   /** 草稿会话的客户端 id（draft-chat-…），用于和真实会话对应。 */
@@ -62,8 +62,7 @@ export function addDeskDraft(input: {
   if (!pendingChatId || !targetId) return null
   if (drafts.some((draft) => draft.pendingChatId === pendingChatId)) return findDeskDraftByPending(pendingChatId)
 
-  const kind: DeskDraftTargetKind =
-    input.targetKind === 'group' ? 'group' : input.targetKind === 'workspace' ? 'workspace' : 'role'
+  const kind: DeskDraftTargetKind = input.targetKind === 'workspace' ? 'workspace' : 'role'
   const roleId = kind === 'workspace' ? String(input.roleId || '').trim() : ''
   if (kind === 'workspace' && !roleId) return null
 

@@ -25,7 +25,6 @@ import { SOFT_POPOVER_ITEM_SX, SOFT_POPOVER_LIST_SX } from '../softPopoverStyles
 
 const TARGET_KIND_LABEL: Record<RunningSessionEntry['targetKind'], string> = {
   role: '角色',
-  group: '群组',
   workspace: '工作区',
 }
 

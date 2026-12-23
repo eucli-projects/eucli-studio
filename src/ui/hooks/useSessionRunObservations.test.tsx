@@ -33,7 +33,6 @@ function createData(status: string) {
         chatMetas: [],
       },
     },
-    chatsByGroup: {},
     chatsByWorkspace: {},
   } as any
 }

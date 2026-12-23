@@ -19,7 +19,6 @@ import {
   readActiveComposerDraft,
   readComposerDraftByKey,
 } from '../domain/sessionComposerDrafts'
-import { buildGroupSpeakerPlan } from '../domain/groupSpeakerPlan'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { cancelRoleRun, isRunMissingError, runStateFailureError, startRoleRun } from './ebRoleRun'
 import { settleRunByCard, settleRunInState } from '../domain/runTerminal'
@@ -31,7 +30,7 @@ export function createChatRunOperations(
   shared: ReturnType<typeof createChatOperationsShared>,
   draftOperations: { buildRunImages: (draftImages: any[]) => any[] },
 ) {
-  const { deps, sa, cancelledRunIds, startingRoleRunKeys, refreshRoleSession, refreshTargetSession, activeTargetSessionMutationTarget, activeSingleRoleTarget, ensureTargetSessionMessageMutationAllowed, activateResolvedPendingSelection, consumeComposerDraft } = shared
+  const { deps, sa, cancelledRunIds, startingRoleRunKeys, refreshRoleSession, refreshTargetSession, activeSingleRoleTarget, ensureTargetSessionMessageMutationAllowed, activateResolvedPendingSelection, consumeComposerDraft } = shared
   const { getState, netRequest, showToast, ensureActiveChatLoaded, scrollToBottomSoon, promoteDeskDraft } = deps
   const { buildRunImages } = draftOperations
 
@@ -52,7 +51,6 @@ export function createChatRunOperations(
 
   function roleRunStartKey(input: RoleRunInput) {
     const roleId = String(input.roleId || '').trim()
-    const groupId = String(input.groupId || '').trim()
     const workspaceId = String(input.workspaceId || '').trim()
     const sessionId = String(input.sessionId || '').trim()
     const parentMessageId = String(input.parentMessageId || '').trim()
@@ -62,7 +60,7 @@ export function createChatRunOperations(
     const reasoningEffort = String(input.reasoningEffort || '').trim()
     const hookPromptMode = String(input.hookPromptMode || '').trim()
     const hookPromptPresetId = String(input.hookPromptPresetId || '').trim()
-    return [workspaceId ? `workspace:${workspaceId}` : groupId ? `group:${groupId}` : 'role', roleId, sessionId, contextMessageId ? `context:${contextMessageId}` : userMessageId ? `user:${userMessageId}` : `parent:${parentMessageId}`, message, reasoningEffort, roleRunModelOverrideKey(input.modelOverride), hookPromptMode, hookPromptPresetId].join('\n')
+    return [workspaceId ? `workspace:${workspaceId}` : 'role', roleId, sessionId, contextMessageId ? `context:${contextMessageId}` : userMessageId ? `user:${userMessageId}` : `parent:${parentMessageId}`, message, reasoningEffort, roleRunModelOverrideKey(input.modelOverride), hookPromptMode, hookPromptPresetId].join('\n')
   }
 
   function roleRunModelOverrideKey(value: unknown) {
@@ -139,18 +137,17 @@ export function createChatRunOperations(
 
   // noteRunFollowIntent 只记录本地的「跟随意图」：运行卡是后台事实，由运行事件登记，
   // 发送流程不再顺手在本地建卡——同一件事不允许有两个来源。
-  function noteRunFollowIntent(run: EbRunState, fallback: { roleId: string; groupId?: string; workspaceId?: string; sessionId?: string; startedFromPending?: boolean; pendingChatId?: string }) {
+  function noteRunFollowIntent(run: EbRunState, fallback: { roleId: string; workspaceId?: string; sessionId?: string; startedFromPending?: boolean; pendingChatId?: string }) {
     const runId = String(run?.id || '').trim()
     const state = getState()
     if (!runId) return null
 
     const current = findEbRoleRunCard(state, runId)
     const roleId = String(run?.roleId || fallback.roleId || current?.roleId || '').trim()
-    const groupId = String((run as any)?.groupId || fallback.groupId || current?.groupId || '').trim()
     const workspaceId = String((run as any)?.workspaceId || fallback.workspaceId || current?.workspaceId || '').trim()
     const sessionId = String(run?.sessionId || fallback.sessionId || current?.sessionId || '').trim()
-    const targetKind: ChatTargetKind = workspaceId ? 'workspace' : groupId ? 'group' : 'role'
-    const targetId = workspaceId ? workspaceTargetId(workspaceId, roleId) : groupId || roleId
+    const targetKind: ChatTargetKind = workspaceId ? 'workspace' : 'role'
+    const targetId = workspaceId ? workspaceTargetId(workspaceId, roleId) : roleId
     if (fallback.startedFromPending && targetId && sessionId) void activateResolvedPendingSelection(targetKind, targetId, sessionId, fallback.pendingChatId)
   }
 
@@ -160,20 +157,14 @@ export function createChatRunOperations(
     const sid = String(sessionId || '').trim()
     if (!state?.data || !tid || !sid) return false
     if (sa.activeTargetKind() !== targetKind) return false
-    const currentTargetId = targetKind === 'group'
-      ? String(sa.activeGroup()?.id || state.draft?.activeGroupId || state.data?.ui?.activeGroupId || '').trim()
-      : targetKind === 'workspace'
-        ? workspaceTargetId(sa.activeWorkspace?.()?.id || state.draft?.activeWorkspaceId || state.data?.ui?.activeWorkspaceId)
-        : String(state.draft?.activeRoleId || state.data?.ui?.activeRoleId || '').trim()
+    const currentTargetId = targetKind === 'workspace'
+      ? workspaceTargetId(sa.activeWorkspace?.()?.id || state.draft?.activeWorkspaceId || state.data?.ui?.activeWorkspaceId)
+      : String(state.draft?.activeRoleId || state.data?.ui?.activeRoleId || '').trim()
     if (currentTargetId !== tid) return false
-    const box = targetKind === 'group'
-      ? state.data.chatsByGroup && typeof state.data.chatsByGroup === 'object'
-        ? state.data.chatsByGroup[tid]
+    const box = targetKind === 'workspace'
+      ? state.data.chatsByWorkspace && typeof state.data.chatsByWorkspace === 'object'
+        ? state.data.chatsByWorkspace[tid]
         : null
-      : targetKind === 'workspace'
-        ? state.data.chatsByWorkspace && typeof state.data.chatsByWorkspace === 'object'
-          ? state.data.chatsByWorkspace[tid]
-          : null
       : state.data.chatsByRole && typeof state.data.chatsByRole === 'object'
         ? state.data.chatsByRole[tid]
         : null
@@ -207,14 +198,10 @@ export function createChatRunOperations(
     const state = getState()
     const pending = pendingChatForTarget(state, targetKind, targetId)
     if (pending) return String(pending?.id || '').trim() === String(pendingChatId || '').trim()
-    const box = targetKind === 'group'
-      ? state?.data?.chatsByGroup && typeof state.data.chatsByGroup === 'object'
-        ? state.data.chatsByGroup[targetId]
+    const box = targetKind === 'workspace'
+      ? state?.data?.chatsByWorkspace && typeof state.data.chatsByWorkspace === 'object'
+        ? state.data.chatsByWorkspace[targetId]
         : null
-      : targetKind === 'workspace'
-        ? state?.data?.chatsByWorkspace && typeof state.data.chatsByWorkspace === 'object'
-          ? state.data.chatsByWorkspace[targetId]
-          : null
       : state?.data?.chatsByRole && typeof state.data.chatsByRole === 'object'
         ? state.data.chatsByRole[targetId]
         : null
@@ -255,10 +242,9 @@ export function createChatRunOperations(
     const startKey = roleRunStartKey(input)
     if (startingRoleRunKeys.has(startKey)) throw new Error('该位置已有启动中的请求，请稍候')
     const stateBeforeRun = getState()
-      const groupId = String(input.groupId || '').trim()
-      const workspaceId = String(input.workspaceId || '').trim()
-      const targetKind: ChatTargetKind = workspaceId ? 'workspace' : groupId ? 'group' : 'role'
-      const targetId = workspaceId ? workspaceTargetId(workspaceId, input.roleId) : groupId || String(input.roleId || '').trim()
+    const workspaceId = String(input.workspaceId || '').trim()
+    const targetKind: ChatTargetKind = workspaceId ? 'workspace' : 'role'
+    const targetId = workspaceId ? workspaceTargetId(workspaceId, input.roleId) : String(input.roleId || '').trim()
     const pendingAtStart = !String(input.sessionId || '').trim() ? pendingChatForTarget(stateBeforeRun, targetKind, targetId) : null
     const startedFromPending = !!pendingAtStart
     const startedFromPendingChatId = String(pendingAtStart?.id || '').trim()
@@ -278,7 +264,7 @@ export function createChatRunOperations(
     let sessionId = String(state.sessionId || input.sessionId || '').trim()
     let followMessageId = String(state.lastMessageId || '').trim()
     const runAnchorMessageId = String(follow?.ancestorMessageId || input.contextMessageId || input.userMessageId || input.parentMessageId || '').trim()
-    noteRunFollowIntent(state, { roleId: input.roleId, groupId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
+    noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
     // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
     if (startedFromPending && startedFromPendingChatId && sessionId) {
       promoteDeskDraft?.(startedFromPendingChatId, sessionId)
@@ -318,7 +304,7 @@ export function createChatRunOperations(
     state = await probe.track(state, (nextState) => {
       state = nextState
       followMessageId = String(state.lastMessageId || followMessageId || '').trim()
-      noteRunFollowIntent(state, { roleId: input.roleId, groupId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
+      noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
     // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
     if (startedFromPending && startedFromPendingChatId && sessionId) {
       promoteDeskDraft?.(startedFromPendingChatId, sessionId)
@@ -340,7 +326,6 @@ export function createChatRunOperations(
       runId: String(state.id || '').trim(),
       status: String(state.status || '').trim(),
       roleId: String(state.roleId || input.roleId || '').trim(),
-      groupId,
       workspaceId,
       sessionId,
       messageIds: [followMessageId, runAnchorMessageId],
@@ -375,7 +360,7 @@ export function createChatRunOperations(
     if (!tid) return null
     if (sid) return latestEbRunCardForTarget(getState(), targetKind, tid, sid)
     const workspaceTarget = targetKind === 'workspace' ? parseWorkspaceRoleTargetId(tid) : { workspaceId: '', roleId: '' }
-    const cards = activeEbRoleRunCards(getState()).filter((card) => card.sessionId && card.sessionId.trim() && ((targetKind === 'group' && card.groupId === tid) || (targetKind === 'workspace' && (workspaceTarget.workspaceId ? card.workspaceId === workspaceTarget.workspaceId && card.roleId === workspaceTarget.roleId : card.workspaceId === tid)) || (targetKind === 'role' && !card.groupId && !card.workspaceId && card.roleId === tid)))
+    const cards = activeEbRoleRunCards(getState()).filter((card) => card.sessionId && card.sessionId.trim() && ((targetKind === 'workspace' && (workspaceTarget.workspaceId ? card.workspaceId === workspaceTarget.workspaceId && card.roleId === workspaceTarget.roleId : card.workspaceId === tid)) || (targetKind === 'role' && !card.workspaceId && card.roleId === tid)))
     return cards.length ? cards[cards.length - 1] : null
   }
 
@@ -433,85 +418,9 @@ export function createChatRunOperations(
     }
   }
 
-  async function runGroupSpeakerSequence(input: { groupId: string; sessionId: string; roleIds: string[]; operationText: string; contextMessageId?: string; message?: string; attachments?: any[]; parentMessageId?: string; clearComposerDraftKey?: string; hookPromptMode?: string; hookPromptPresetId?: string; stream?: boolean }, opts?: ExistingMessageRunOptions) {
-    const groupId = String(input.groupId || '').trim()
-    let sessionId = String(input.sessionId || '').trim()
-    let contextMessageId = String(input.contextMessageId || '').trim()
-    const roleIds = Array.isArray(input.roleIds) ? input.roleIds.map((roleId) => String(roleId || '').trim()).filter(Boolean) : []
-    if (!groupId || !roleIds.length) return false
-    if (!(await waitForCurrentChatSettingsSave())) return false
-
-    let clearDraftOnce = !!String(input.clearComposerDraftKey || '').trim()
-    try {
-      for (let index = 0; index < roleIds.length; index++) {
-        const roleId = roleIds[index]
-        const role = sa.getRoleById(roleId)
-        if (!role) throw new Error('群组成员角色不存在')
-        sa.ensureRoleDefaults(role)
-
-        const isFirstMessageRun = index === 0 && (!!String(input.message || '').trim() || (Array.isArray(input.attachments) && input.attachments.length > 0))
-        if (!isFirstMessageRun && !contextMessageId) throw new Error('未找到可用于继续发言的上文')
-
-        const chatBeforeRun = sa.activeChatFromData()
-        const previousMessageIds = collectChatMessageIds(chatBeforeRun)
-        const anchorMessageId = isFirstMessageRun ? String(input.parentMessageId || '').trim() : contextMessageId
-        const runInput: RoleRunInput = {
-          roleId,
-          groupId,
-          sessionId,
-          hookPromptMode: String(input.hookPromptMode || '').trim(),
-          hookPromptPresetId: String(input.hookPromptPresetId || '').trim(),
-          stream: index === 0 && !sessionId && typeof input.stream === 'boolean' ? input.stream : undefined,
-        }
-        if (isFirstMessageRun) {
-          runInput.message = String(input.message || '').trim()
-          runInput.attachments = Array.isArray(input.attachments) ? input.attachments : []
-          if (anchorMessageId) runInput.parentMessageId = anchorMessageId
-        } else {
-          runInput.contextMessageId = contextMessageId
-        }
-
-        let acceptedRunId = ''
-        try {
-          const nextSessionId = await runRoleMessageViaEb(runInput, (run) => {
-            acceptedRunId = String(run?.id || '').trim()
-            noteRunFollowIntent(run, { roleId, groupId, sessionId })
-            if (clearDraftOnce) {
-              consumeComposerDraft(input.clearComposerDraftKey)
-              clearDraftOnce = false
-            }
-          }, { previousMessageIds, ancestorMessageId: anchorMessageId }, (run) => opts?.onRunState?.(run))
-          sessionId = String(nextSessionId || sessionId || '').trim()
-        } catch (e) {
-          const msg = String((e as any)?.message || e || `${input.operationText || '群组发言'}失败`)
-          if (acceptedRunId && cancelledRunIds.has(acceptedRunId)) showToast?.('已停止', { kind: 'success' })
-          else showToast?.(msg, { kind: 'error' })
-          return false
-        } finally {
-          if (acceptedRunId) finishRoleRun(acceptedRunId)
-        }
-
-        const activeChat = sa.activeChatFromData()
-        contextMessageId = activeBranchHeadMidOrLast(activeChat) || contextMessageId
-      }
-      return true
-    } finally {
-      scrollToBottomSoon()
-    }
-  }
-
-  async function runGroupSingleSpeaker(input: { groupId: string; sessionId: string; roleId: string; contextMessageId: string; operationText: string }, opts?: ExistingMessageRunOptions) {
-    return runGroupSpeakerSequence({ groupId: input.groupId, sessionId: input.sessionId, roleIds: [input.roleId], contextMessageId: input.contextMessageId, operationText: input.operationText }, opts)
-  }
-
   async function sendChat(opts?: SendChatOptions) {
     const state = getState()
     if (state.loading || !state.data) return
-
-    if (sa.activeTargetKind() === 'group') {
-      await sendGroupChat(opts)
-      return
-    }
 
     if (!(await waitForCurrentChatSettingsSave())) return
 
@@ -575,62 +484,13 @@ export function createChatRunOperations(
     }
   }
 
-  async function sendGroupChat(opts?: SendChatOptions) {
-    const state = getState()
-    if (state.loading || !state.data) return
-
-    const group = sa.activeGroup()
-    if (!group) return
-
-    activateComposerDraftForCurrentSession(state)
-    const draftKey = activeComposerDraftKey(state)
-    const composerDraft = draftKey ? readComposerDraftByKey(state, draftKey) : readActiveComposerDraft(state)
-    const input = String(composerDraft.input || '').trim()
-    const draftImages = Array.isArray(composerDraft.images) ? composerDraft.images : []
-    if (!input && !draftImages.length) return showToast?.('输入不能为空', { kind: 'error' })
-
-    let attachments: any[] = []
-    try {
-      attachments = buildRunImages(draftImages)
-    } catch (e) {
-      return showToast?.(String((e as any)?.message || e || '图片无效'), { kind: 'error' })
-    }
-
-    const groupId = String(group.id || '').trim()
-    const currentChat = (await ensureActiveChatLoaded?.().catch(() => null)) || sa.activeChatFromData()
-    const pendingChat = pendingChatForTarget(state, 'group', groupId)
-    const sessionChat = pendingChat ? null : currentChat
-    const hookSelection = chatHookPromptSelection(pendingChat || sessionChat)
-    const stream = pendingChat ? chatStreamEnabled(pendingChat) : undefined
-    const speakerPlan = buildGroupSpeakerPlan(group, (roleId) => !!sa.getRoleById(roleId))
-    if (speakerPlan.error) return showToast?.(speakerPlan.error, { kind: 'error' })
-
-    const currentSessionId = String(sessionChat?.id || '').trim()
-    const parentMessageId = currentSessionId ? roleMessageParentForSend(sessionChat) : ''
-    if (currentSessionId && !ensureStableComposerParentForTarget('group', groupId, currentSessionId, sessionChat, parentMessageId, false)) return
-
-    return runGroupSpeakerSequence({
-      groupId,
-      sessionId: currentSessionId,
-      roleIds: speakerPlan.roleIds,
-      message: input,
-      attachments,
-      parentMessageId,
-      clearComposerDraftKey: draftKey,
-      hookPromptMode: hookSelection.mode,
-      hookPromptPresetId: hookSelection.presetId,
-      stream,
-      operationText: '群组发送',
-    }, opts)
-  }
-
   async function stopSending(runIdRaw?: any) {
     const state = getState()
     if (state.loading) return
 
     const explicitRunId = String(runIdRaw || '').trim()
     const targetKind = sa.activeTargetKind()
-    const targetId = targetKind === 'group' ? String(sa.activeGroup()?.id || '').trim() : targetKind === 'workspace' ? workspaceTargetId(sa.activeWorkspace?.()?.id) : String(sa.activeRole()?.id || '').trim()
+    const targetId = targetKind === 'workspace' ? workspaceTargetId(sa.activeWorkspace?.()?.id) : String(sa.activeRole()?.id || '').trim()
     const sessionId = String(sa.activeChatFromData()?.id || '').trim()
     const activeRun = explicitRunId
       ? findEbRoleRunCard(state, explicitRunId)
@@ -662,11 +522,9 @@ export function createChatRunOperations(
 
     // 无论哪条路径，都按权威终态重读一次正文：重读只补事实，不覆盖已显示的产出。
     const roleId = String(activeRun?.roleId || sa.activeRole()?.id || '').trim()
-    const groupId = String((activeRun as any)?.groupId || sa.activeGroup()?.id || '').trim()
     const workspaceId = String((activeRun as any)?.workspaceId || sa.activeWorkspace?.()?.id || '').trim()
     const nextSessionId = String(activeRun?.sessionId || sa.activeChatFromData()?.id || '').trim()
-    if (groupId && nextSessionId) refreshTargetSession('group', groupId, nextSessionId, undefined, { activate: false }).catch(() => {})
-    else if (workspaceId && nextSessionId) refreshTargetSession('workspace', workspaceTargetId(workspaceId, roleId), nextSessionId, undefined, { activate: false }).catch(() => {})
+    if (workspaceId && nextSessionId) refreshTargetSession('workspace', workspaceTargetId(workspaceId, roleId), nextSessionId, undefined, { activate: false }).catch(() => {})
     else if (roleId && nextSessionId) refreshRoleSession(roleId, nextSessionId, undefined, { activate: false }).catch(() => {})
   }
 
@@ -674,10 +532,6 @@ export function createChatRunOperations(
     const state = getState()
     if (state.loading || !state.data) return
 
-    if (sa.activeTargetKind() === 'group') {
-      await regenerateGroupAssistantMessage(String(assistantMid || ''), opts)
-      return
-    }
     const target = await activeSingleRoleTarget()
     const mid = String(assistantMid || '').trim()
     if (!target || !mid) return false
@@ -690,37 +544,10 @@ export function createChatRunOperations(
     return runRoleFromContextMessage({ roleId: target.roleId, workspaceId: (target as any).workspaceId, sessionId: target.sessionId, contextMessageId }, '重新回复', opts)
   }
 
-  async function regenerateGroupAssistantMessage(assistantMid: string, opts?: ExistingMessageRunOptions) {
-    const state = getState()
-    if (state.loading || !state.data) return
-
-    const target = await activeTargetSessionMutationTarget()
-    const mid = String(assistantMid || '').trim()
-    if (!target || !mid) return false
-    const assistant = findChatMessageById(target.chat, mid)
-    if (!assistant || String((assistant as any).role || '') !== 'assistant') return showToast?.('只能重新生成 AI 消息', { kind: 'error' })
-    const speakerRoleId = String((assistant as any).speakerRoleId || '').trim()
-    if (!speakerRoleId) return showToast?.('群组消息缺少发言人标记', { kind: 'error' })
-    if (!ensureTargetSessionMessageMutationAllowed(target, mid, 'edit')) return false
-    const contextMessageId = String((assistant as any).parentMid || '').trim()
-    if (!contextMessageId) return showToast?.('未找到可用于重新回复的上文', { kind: 'error' })
-    return runGroupSingleSpeaker({
-      groupId: target.groupId,
-      sessionId: target.sessionId,
-      roleId: speakerRoleId,
-      contextMessageId,
-      operationText: '重新回复',
-    }, opts)
-  }
-
   async function replyFromUserMessage(userMid: any, opts?: ExistingMessageRunOptions) {
     const state = getState()
     if (state.loading || !state.data) return
 
-    if (sa.activeTargetKind() === 'group') {
-      await replyFromUserMessageInGroup(String(userMid || ''), opts)
-      return
-    }
     const target = await activeSingleRoleTarget()
     const userMessageId = String(userMid || '').trim()
     if (!target || !userMessageId) return false
@@ -729,33 +556,10 @@ export function createChatRunOperations(
     return runRoleFromUserMessage({ roleId: target.roleId, workspaceId: (target as any).workspaceId, sessionId: target.sessionId, userMessageId }, '继续回复', opts)
   }
 
-  async function replyFromUserMessageInGroup(userMid: string, opts?: ExistingMessageRunOptions) {
-    const state = getState()
-    if (state.loading || !state.data) return
-
-    const target = await activeTargetSessionMutationTarget()
-    const userMessageId = String(userMid || '').trim()
-    if (!target || !userMessageId) return false
-    const userMessage = findChatMessageById(target.chat, userMessageId)
-    if (!userMessage || String((userMessage as any).role || '') !== 'user') return showToast?.('只能从用户消息继续回复', { kind: 'error' })
-    const speakerPlan = buildGroupSpeakerPlan(sa.activeGroup(), (roleId) => !!sa.getRoleById(roleId))
-    if (speakerPlan.error) return showToast?.(speakerPlan.error, { kind: 'error' })
-    return runGroupSpeakerSequence({
-      groupId: target.groupId,
-      sessionId: target.sessionId,
-      roleIds: speakerPlan.roleIds,
-      contextMessageId: userMessageId,
-      operationText: '继续回复',
-    }, opts)
-  }
-
   return {
     sendChat,
-    sendGroupChat,
     stopSending,
     regenerateAssistantMessage,
-    regenerateGroupAssistantMessage,
     replyFromUserMessage,
-    replyFromUserMessageInGroup,
   }
 }

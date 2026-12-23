@@ -13,7 +13,7 @@
 
 import { refreshScopes } from '../domain/uiRefreshScope'
 
-export type ChatLoadTargetKind = 'role' | 'group' | 'workspace'
+export type ChatLoadTargetKind = 'role' | 'workspace'
 
 export type ChatLoadFailure = {
   kind: ChatLoadTargetKind

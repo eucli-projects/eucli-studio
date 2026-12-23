@@ -10,7 +10,6 @@ import {
 function dataOf(overrides: Record<string, any> = {}) {
   return {
     chatsByRole: { 'role-a': { chatMetas: [{ id: 'chat-a', title: '甲会话' }] } },
-    chatsByGroup: { 'group-a': { chatMetas: [{ id: 'chat-g', title: '群会话' }] } },
     chatsByWorkspace: { 'ws-1::role-b': { chatMetas: [{ id: 'chat-w', title: '工作区会话' }] } },
     ...overrides,
   }

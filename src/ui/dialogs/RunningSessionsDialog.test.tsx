@@ -14,7 +14,6 @@ function entry(patch: Partial<RunningSessionEntry> = {}): RunningSessionEntry {
     targetKind: 'role',
     targetId: 'role-a',
     roleId: 'role-a',
-    groupId: '',
     workspaceId: '',
     sessionId: 'session-1',
     title: '角色会话',

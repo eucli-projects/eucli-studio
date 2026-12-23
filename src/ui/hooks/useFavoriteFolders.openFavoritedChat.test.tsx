@@ -8,7 +8,6 @@ import { useFavoriteFolders } from './useFavoriteFolders'
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 const roles = [{ id: 'role-a', name: '角色A' }]
-const groups = [{ id: 'group-a', name: '群聊A' }]
 const workspaces = [{ id: 'ws-1', name: '工作区一' }]
 
 function createController() {
@@ -17,7 +16,6 @@ function createController() {
       setActiveWorkspace: vi.fn(),
       setWorkspaceRole: vi.fn(),
       setActiveRole: vi.fn(),
-      setActiveGroup: vi.fn(),
     },
     getSnapshot: () => 0,
     subscribe: () => () => {},
@@ -29,7 +27,6 @@ function createDeps(controller: any) {
     controller,
     data: { favorites: { folders: [], chatRefsByFolderId: {} } },
     roles,
-    groups,
     workspaces,
     clearChatSessionRunNotice: vi.fn(),
     requestSwitch: vi.fn(),

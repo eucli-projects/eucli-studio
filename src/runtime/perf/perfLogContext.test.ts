@@ -16,10 +16,10 @@ function chatOf(messageCount: number) {
 function roleStateOf(messageCount: number) {
   return {
     data: {
-      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+      ui: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
       chatsByRole: { 'role-1': { activeChatId: 'chat-1', chatMetas: [], chats: [chatOf(messageCount)] } },
     },
-    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '' },
+    draft: { activeTargetKind: 'role', activeRoleId: 'role-1', activeWorkspaceId: '' },
   }
 }
 

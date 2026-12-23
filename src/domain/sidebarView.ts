@@ -3,6 +3,6 @@
 
 export type SidebarView = 'role' | 'workspace'
 
-export function sidebarViewForTarget(targetKind: 'role' | 'group' | 'workspace'): SidebarView {
+export function sidebarViewForTarget(targetKind: 'role' | 'workspace'): SidebarView {
   return targetKind === 'workspace' ? 'workspace' : 'role'
 }

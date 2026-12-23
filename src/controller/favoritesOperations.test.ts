@@ -20,7 +20,6 @@ function createHarness() {
     showToast: vi.fn(),
     activeTargetKind: () => 'workspace',
     activeRole: () => null,
-    activeGroup: () => null,
   })
   return { state, ops, emitScope }
 }
@@ -78,17 +77,14 @@ describe('工作区会话收藏身份', () => {
     expect(await harness.ops.getFavoriteFolderIdsForChat('workspace', 'ws-1', 'role-a', 'session-a1')).toEqual(['fav-1'])
   })
 
-  it('角色与群聊收藏保持原有身份，不携带角色归属', async () => {
+  it('角色收藏保持原有身份，不携带角色归属', async () => {
     const harness = createHarness()
     await harness.ops.setChatFavoriteFolders('role', 'role-a', '', 'session-r1', ['fav-1'])
-    await harness.ops.setChatFavoriteFolders('group', 'group-a', '', 'session-g1', ['fav-1'])
 
     expect(harness.state.data.favorites.chatRefsByFolderId['fav-1']).toMatchObject([
       { targetKind: 'role', targetId: 'role-a', roleId: '', chatId: 'session-r1' },
-      { targetKind: 'group', targetId: 'group-a', roleId: '', chatId: 'session-g1' },
     ])
     expect(await harness.ops.getFavoriteFolderIdsForChat('role', 'role-a', '', 'session-r1')).toEqual(['fav-1'])
-    expect(await harness.ops.getFavoriteFolderIdsForChat('group', 'group-a', '', 'session-g1')).toEqual(['fav-1'])
   })
 })
 

@@ -7,11 +7,6 @@ type RoleSessionInput = {
   sessionId: string
 }
 
-type GroupSessionInput = {
-  groupId: string
-  sessionId: string
-}
-
 type WorkspaceSessionInput = {
   workspaceId: string
   roleId: string
@@ -44,18 +39,6 @@ export async function updateRoleSessionHookPrompt(netRequest: EbNetRequest, inpu
   const response = await netRequest({
     method: 'PATCH',
     path: `/api/roles/${encodeURIComponent(roleId)}/sessions/${encodeURIComponent(sessionId)}/hook-prompt`,
-    body: { mode: text(input.mode), presetId: text(input.presetId) },
-  })
-  return response?.body
-}
-
-export async function updateGroupSessionHookPrompt(netRequest: EbNetRequest, input: GroupSessionInput & { mode: string; presetId: string }) {
-  const groupId = text(input.groupId)
-  const sessionId = text(input.sessionId)
-  if (!groupId || !sessionId) throw new Error('当前会话无效')
-  const response = await netRequest({
-    method: 'PATCH',
-    path: `/api/groups/${encodeURIComponent(groupId)}/sessions/${encodeURIComponent(sessionId)}/hook-prompt`,
     body: { mode: text(input.mode), presetId: text(input.presetId) },
   })
   return response?.body

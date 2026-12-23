@@ -65,7 +65,7 @@ import { createWorkspaceManager } from './workspaceManager'
 import { saveEntityOrder } from './entityOrderBridge'
 import { createAccessSettingsController } from './accessSettingsController'
 import { createRelaySettingsController } from './relaySettingsController'
-import { updateGroupSessionTitle, updateRoleSessionTitle } from './ebRoleSession'
+import { updateRoleSessionTitle } from './ebRoleSession'
 import { createEbRunEventConsumer } from './ebRunEvents'
 import { createRunProbe } from './runProbe'
 import { createChatLoadFailureTracker } from './chatLoadFailure'
@@ -232,7 +232,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     loadStickersFromSource,
     setStickersEnabled,
     syncRoleAvatarFile,
-    syncGroupAvatarFile,
   } = stickerStore
 
   // 切换管线在 splitStore 之后装配（两者互相引用），这里先占位。
@@ -243,7 +242,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   const splitStore = createSplitStorage({
     storage,
     syncRoleAvatarFile,
-    syncGroupAvatarFile,
     getState: () => state,
     // 整包数据替换是 App 根的唯一语义：不能拆成某个实体地址。
     setState: (data: any) => {
@@ -268,15 +266,11 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     ensureSplitStoreReady,
     setActiveRoleChatSelection,
     removeRoleChatEntry,
-    setActiveGroupChatSelection,
-    removeGroupChatEntry,
     saveMetaOnly,
     saveFavoritesOnly,
     saveDesksOnly,
     saveRoleEntity,
     removeRoleEntity,
-    saveGroupEntity,
-    removeGroupEntity,
     saveProviderEntity,
     removeProviderEntity,
   } = splitStore
@@ -292,20 +286,14 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     loadSplitMeta,
     getSplitMetaCache,
     applyLocalSelection: (scope, chatId) => {
-      const box =
-        scope.kind === 'group'
-          ? (state.data as any)?.chatsByGroup?.[scope.targetId]
-          : state.data?.chatsByRole?.[scope.targetId]
+      const box = state.data?.chatsByRole?.[scope.targetId]
       writeActiveChatSelection(box, chatId)
     },
     // head 端到端：首窗必须表达「用户在看哪条路径」。
     // 从本地已加载的会话读活动分支头；未加载时返回空串，
     // 由业务端按自己的默认路径切窗（等价旧行为）。
     resolveBranchHead: (scope, chatId) => {
-      const box =
-        scope.kind === 'group'
-          ? (state.data as any)?.chatsByGroup?.[scope.targetId]
-          : state.data?.chatsByRole?.[scope.targetId]
+      const box = state.data?.chatsByRole?.[scope.targetId]
       const chats = Array.isArray(box?.chats) ? box.chats : []
       const chat = chats.find((item: any) => String(item?.id || '') === chatId) || null
       if (!chat) return ''
@@ -360,20 +348,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     return loaded
   }
 
-  async function reloadGroupSession(groupIdRaw: any, sessionIdRaw: any) {
-    const groupId = String(groupIdRaw || '').trim()
-    const sessionId = String(sessionIdRaw || '').trim()
-    if (!groupId || !sessionId) return null
-    const token = sessionWrites.capture('group', groupId, sessionId)
-    const fresh = await projectionPipeline.reloadChatBody({ kind: 'group', targetId: groupId }, sessionId)
-    const chat = fresh && typeof fresh === 'object' ? fresh : await loadStoredChat('group', groupId, sessionId)
-    if (!chat) return null
-    if (!sessionWrites.isCurrent(token)) return null
-    const loaded = upsertLoadedChat('group', groupId, chat)
-    ebRunEvents.flushSession('group', groupId, sessionId)
-    return loaded
-  }
-
   async function reloadWorkspaceSession(workspaceIdRaw: any, roleIdRaw: any, sessionIdRaw: any) {
     const workspaceId = String(workspaceIdRaw || '').trim()
     const roleId = String(roleIdRaw || '').trim()
@@ -392,7 +366,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   }
 
   // 写路径快照：profile=edit 才能拿到完整 parts（view 是被裁剪的渲染视图）。
-  async function loadEditSnapshot(kind: 'role' | 'group', targetId: string, chatId: string) {
+  async function loadEditSnapshot(kind: 'role', targetId: string, chatId: string) {
     // 写路径同样属于「一次切换」：带上同一个 switchId，box 侧 trace 才连续。
     return loadSessionEditSnapshot(
       { sessionSwitch: capabilities.sessionSwitch },
@@ -415,18 +389,14 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   const {
     getProvider,
     getRoleById,
-    getGroupById,
     getWorkspaceById,
     activeTargetKind,
     activeRole,
-    activeGroup,
     activeWorkspace,
     activeChatFromData,
     activeChat,
     clearPendingChat,
-    clearPendingGroupChat,
     clearPendingWorkspaceChat,
-    ensureGroupChatsBoxBare,
     ensureWorkspaceChatsBoxBare,
     ensureChatsBox,
     ensureChatsBoxBare,
@@ -437,7 +407,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     activeTargetKind,
     activeChat,
     activeRole,
-    activeGroup,
     activeWorkspace,
     pendingChatForTarget,
     workspaceRoleTargetId,
@@ -478,7 +447,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     state.data.ui = factory.ui
     state.data.settings = factory.settings
     state.draft.activeRoleId = ''
-    state.draft.activeGroupId = ''
     ;(state.draft as any).activeWorkspaceId = ''
     state.draft.activeTargetKind = 'role'
     ;(state.draft as any).colorThemeDraft = null
@@ -503,7 +471,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     listFallback: { path: '/api/workspaces' },
   })
 
-  // 取图与缩图是工作区图标、角色头像、群组头像共用的通道：
+  // 取图与缩图是工作区图标、角色头像共用的通道：
   // 装配方只建一次，谁需要谁注入，不在各模块里各写一份 canvas 缩放。
   const imageUtils = createImageUtils({
     filesImagesRead: (api.files?.images?.read as any) || ((() => Promise.resolve('')) as any),
@@ -529,7 +497,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     activeRole,
     activeWorkspace,
     clearPendingWorkspaceChat,
-    removeLoadedChat: (kind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) => {
+    removeLoadedChat: (kind: 'role' | 'workspace', targetId: string, chatId: string) => {
       if (kind === 'workspace') {
         const box = (state.data as any)?.chatsByWorkspace?.[String(targetId || '')]
         if (!box) return
@@ -580,7 +548,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     deleteChatForWorkspace,
   } = workspaceManager
 
-  async function ensureChatLoaded(kind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) {
+  async function ensureChatLoaded(kind: 'role' | 'workspace', targetId: string, chatId: string) {
     if (kind === 'workspace') {
       const target = parseWorkspaceRoleTargetId(targetId)
       if (!target.workspaceId || !target.roleId) return null
@@ -617,8 +585,8 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   // UI 只依赖这个二值结果，不关心 cursor 的形状。
   async function loadOlderMessages() {
     const kind = activeTargetKind()
-    if (kind !== 'role' && kind !== 'group') return false
-    const target = kind === 'group' ? activeGroup() : activeRole()
+    if (kind !== 'role') return false
+    const target = activeRole()
     const targetId = String((target as any)?.id || '').trim()
     const chat = activeChatFromData()
     const chatId = String((chat as any)?.id || '').trim()
@@ -645,8 +613,8 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   // 后端没有 session.graph 时返回 null，调用方回落到本地消息（旧行为）。
   async function loadSessionGraph() {
     const kind = activeTargetKind()
-    if (kind !== 'role' && kind !== 'group') return null
-    const target = kind === 'group' ? activeGroup() : activeRole()
+    if (kind !== 'role') return null
+    const target = activeRole()
     const targetId = String((target as any)?.id || '').trim()
     const chat = activeChatFromData()
     const chatId = String((chat as any)?.id || '').trim()
@@ -674,9 +642,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
       const targetId = workspaceRoleTargetId(workspaceId, roleId)
       return String((state.data as any)?.chatsByWorkspace?.[targetId]?.activeChatId || '').trim()
     }
-    const target = kind === 'group' ? activeGroup() : activeRole()
+    const target = activeRole()
     const targetId = String((target as any)?.id || '').trim()
-    const box = kind === 'group' ? state.data?.chatsByGroup?.[targetId] : state.data?.chatsByRole?.[targetId]
+    const box = state.data?.chatsByRole?.[targetId]
     return String(box?.activeChatId || '').trim()
   }
 
@@ -691,9 +659,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
       // 否则同一会话会在两处加载路径上记成两个不同的失败格。
       return chatLoadFailure.track('workspace', workspaceRoleTargetId(workspaceId, roleId), chatId, () => ensureActiveWorkspaceChatLoaded())
     }
-    const target = kind === 'group' ? activeGroup() : activeRole()
+    const target = activeRole()
     const targetId = String((target as any)?.id || '').trim()
-    return chatLoadFailure.track(kind, targetId, chatId, () => ensureStoredActiveChatLoaded())
+    return chatLoadFailure.track('role', targetId, chatId, () => ensureStoredActiveChatLoaded())
   }
 
   // ============================================================
@@ -786,7 +754,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     refreshHookPromptLibrary,
     refreshPlaceholderLibrary,
     reloadRoleSession,
-    reloadGroupSession,
     reloadWorkspaceSession,
   })
   const { load, restoreActiveEbRoleRuns } = controllerBootstrap
@@ -937,7 +904,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     showToast: api.ui?.showToast,
     activeTargetKind,
     activeRole,
-    activeGroup,
   })
 
   // 工作桌面：与收藏夹同构的第二份会话去处数据，独立存储通道、独立实体域。
@@ -972,18 +938,14 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     const mid = String(messageId || '').trim()
     if (!mid) return null
     const kind = activeTargetKind()
-    const targetEntity = kind === 'group' ? activeGroup() : kind === 'workspace' ? activeWorkspace() : activeRole()
+    const targetEntity = kind === 'workspace' ? activeWorkspace() : activeRole()
     const targetId = String((targetEntity as any)?.id || '').trim()
     if (!targetId) return null
     const pendingChat =
-      kind === 'group'
-        ? state.pendingGroupChat && String(state.pendingGroupChat.groupId || '') === targetId
-          ? state.pendingGroupChat.chat
+      kind === 'workspace'
+        ? (state as any).pendingWorkspaceChat && String((state as any).pendingWorkspaceChat.workspaceId || '') === targetId
+          ? (state as any).pendingWorkspaceChat.chat
           : null
-        : kind === 'workspace'
-          ? (state as any).pendingWorkspaceChat && String((state as any).pendingWorkspaceChat.workspaceId || '') === targetId
-            ? (state as any).pendingWorkspaceChat.chat
-            : null
         : state.pendingChat && String(state.pendingChat.roleId || '') === targetId
           ? state.pendingChat.chat
           : null
@@ -1015,7 +977,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   const aiServices = createAiServices({
     netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
   })
-  const { aiFixMermaidInMessage, aiGenerateChatTitle, aiGenerateGroupChatTitle, aiGenerateStickerName } = aiServices
+  const { aiFixMermaidInMessage, aiGenerateChatTitle, aiGenerateStickerName } = aiServices
 
   // ============================================================
   // 15. ENTITY EDITORS
@@ -1024,8 +986,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     getState: () => state,
     saveRoleEntity,
     removeRoleEntity,
-    saveGroupEntity,
-    removeGroupEntity,
     saveProviderEntity,
     removeProviderEntity,
     readProviderEntity,
@@ -1038,18 +998,12 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     shrinkImageDataUrl: imageUtils.shrinkImageDataUrl,
     filesImages: api.files?.images as any,
     ensureChatLoaded: (rid: string, cid: string) => ensureChatLoaded('role', rid, cid),
-    ensureGroupChatLoaded: (gid: string, cid: string) => ensureChatLoaded('group', gid, cid),
     renameRoleChatInStore: async (rid: string, cid: string, title: string) => {
       await updateRoleSessionTitle(capabilities.net?.request || ((() => Promise.resolve({})) as any), { roleId: rid, sessionId: cid, title })
       await reloadRoleSession(rid, cid)
     },
-    renameGroupChatInStore: async (gid: string, cid: string, title: string) => {
-      await updateGroupSessionTitle(capabilities.net?.request || ((() => Promise.resolve({})) as any), { groupId: gid, sessionId: cid, title })
-      await reloadGroupSession(gid, cid)
-    },
-    removeChatInStore: (kind: 'role' | 'group', targetId: string, chatId: string) => kind === 'role' ? removeRoleChatEntry(targetId, chatId) : removeGroupChatEntry(targetId, chatId),
+    removeChatInStore: (_kind: 'role', targetId: string, chatId: string) => removeRoleChatEntry(targetId, chatId),
     setRoleActiveChatSelection: (roleId: string, chatId: string) => setActiveRoleChatSelection(roleId, chatId),
-    setGroupActiveChatSelection: (groupId: string, chatId: string) => setActiveGroupChatSelection(groupId, chatId),
     removeLoadedChat,
     sessionWrites,
     onChatDeleted: (kind, targetId, chatId) => {
@@ -1072,8 +1026,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   const {
     pickRoleAvatarImage,
     clearRoleAvatarImage,
-    pickGroupAvatarImage,
-    clearGroupAvatarImage,
     openNewRoleEditor,
     openNewRoleEditorInPlace,
     createRole,
@@ -1081,13 +1033,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     openRoleEditorInPlace,
     saveRoleEditor,
     deleteRole,
-    openNewGroupEditor,
-    openNewGroupEditorInPlace,
-    createGroup,
-    openGroupEditor,
-    openGroupEditorInPlace,
-    saveGroupEditor,
-    deleteGroup,
     openProvidersEditor,
     openProviderInlineEditor,
     saveProviderInlineEditor,
@@ -1096,9 +1041,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     createChatForActiveTarget: createEntityChatForActiveTarget,
     pickChatForActiveTarget: pickEntityChatForActiveTarget,
     renameChatTitle,
-    renameGroupChatTitle,
     deleteChatForRole,
-    deleteChatForGroup,
   } = entityEditors
 
   function createChatForActiveTarget() {
@@ -1120,19 +1063,15 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
     showToast: api.ui?.showToast,
     ensureActiveChatLoaded,
-    ensureChatLoaded: (kind: 'role' | 'group', targetId: string, chatId: string) => ensureChatLoaded(kind, targetId, chatId),
+    ensureChatLoaded: (kind: 'role', targetId: string, chatId: string) => ensureChatLoaded(kind, targetId, chatId),
     ensureWorkspaceChatLoaded: (workspaceId: string, roleId: string, chatId: string) => ensureWorkspaceChatLoaded(workspaceId, roleId, chatId),
     reloadRoleSession,
-    reloadGroupSession,
     reloadWorkspaceSession,
     // 写路径之后的正文失效：所有编辑 / 删除 / 运行落盘都要经过它，
     // 否则下一次读会命中写之前的正文（新消息消失、已删消息复活）。
     invalidateChatBody: (scope, chatId) => projectionPipeline.invalidateChatBody(scope, chatId),
     // pending 会话落成真实会话后：与普通点击共用同一偏好写入机制。
-    persistActiveChatSelection: (kind, targetId, chatId) => {
-      if (kind === 'group') return setActiveGroupChatSelection(targetId, chatId)
-      return setActiveRoleChatSelection(targetId, chatId)
-    },
+    persistActiveChatSelection: (_kind, targetId, chatId) => setActiveRoleChatSelection(targetId, chatId),
     waitForChatSettingsSave,
     loadEditSnapshot,
     // 视图回写：把「用户在看哪条路径」变成服务端事实（design-4 决策 3）。
@@ -1202,7 +1141,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     reloadChatBody: (scope, chatId, options) => projectionPipeline.reloadChatBody(scope, chatId, options),
     // 入状态统一走 upsertLoadedChat（会话进入内存状态的唯一入口）。
     upsertLoadedChat: (kind, targetId, chat) => upsertLoadedChat(kind, targetId, chat),
-    // 工作区会话与角色 / 群聊共用事件版本对账：拉取后仍走 workspace 的入状态入口。
+    // 工作区会话与角色共用事件版本对账：拉取后仍走 workspace 的入状态入口。
     syncWorkspaceChatById: async (workspaceId, roleId, chatId) => {
       const loaded = await reloadWorkspaceSession(workspaceId, roleId, chatId)
       return !!loaded
@@ -1235,15 +1174,11 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     onMouseUpMermaid: mermaidMouseUp,
     activeRole,
     activeChat,
-    activeGroup,
     activeTargetKind,
     getProvider,
     getRoleById,
-    getGroupById,
     ensureChatsBox: ensureChatsBoxBare,
-    ensureGroupChatsBox: ensureGroupChatsBoxBare,
     clearPendingChat,
-    clearPendingGroupChat,
     ...draftActionsPlaceholder,
     // These will be filled by the full actions object
     openProvidersEditor: () => openProvidersEditor(),
@@ -1260,7 +1195,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     refreshModels: (pid: string, force: boolean) => refreshModels(pid, force),
     setSideTab: (_tab: string) => {},
     setActiveRole: (_rid: string) => {},
-    setActiveGroup: (_gid: string) => {},
     setActiveWorkspace: (_wid: string) => {},
     setActiveChat: (_cid: string) => {},
     hydrateRefImages,
@@ -1334,12 +1268,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     createRoleInPlace: openNewRoleEditorInPlace,
     saveRoleEditor,
     deleteRole,
-    openGroupEditor,
-    openGroupEditorInPlace,
-    createGroup,
-    createGroupInPlace: openNewGroupEditorInPlace,
-    saveGroupEditor,
-    deleteGroup,
     openWorkspaceEditor,
     openWorkspaceEditorInPlace,
     openNewWorkspaceEditor,
@@ -1356,13 +1284,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     refreshWorkspacePromptPreview,
     pickRoleAvatarImage,
     clearRoleAvatarImage,
-    pickGroupAvatarImage,
-    clearGroupAvatarImage,
     renameChatTitle,
-    renameGroupChatTitle,
     renameWorkspaceChatTitle,
     deleteChatForRole,
-    deleteChatForGroup,
     deleteChatForWorkspace,
   })
   const toolActions = createToolActions({
@@ -1471,7 +1395,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     saveMeta: savePreferences,
     ensureActiveChatLoaded,
     ensureChatsBoxBare,
-    ensureGroupChatsBoxBare,
     setActiveWorkspace,
     setWorkspaceRole,
     createChatForActiveTarget,
@@ -1504,7 +1427,6 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     applyChatSettingsAction,
     isChatModelActionPending: (target: any) => chatSettingsSaveQueue.isTargetActionPending(target, 'model'),
     aiGenerateChatTitle,
-    aiGenerateGroupChatTitle,
     aiGenerateStickerName,
     reloadRoleSession,
     reloadWorkspaceSession,
@@ -1564,24 +1486,18 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     scrollToBottomSoon,
     activeRole,
     activeChat,
-    activeGroup,
     activeWorkspace,
     getProvider,
     getRoleById,
-    getGroupById,
     getWorkspaceById,
     ensureChatsBox,
-    ensureGroupChatsBox: ensureGroupChatsBoxBare,
     ensureWorkspaceChatsBox: ensureWorkspaceChatsBoxBare,
     clearPendingChat,
-    clearPendingGroupChat,
     clearPendingWorkspaceChat,
     openProvidersEditor,
     openNewRoleEditor,
-    openNewGroupEditor,
     openNewWorkspaceEditorRaw: () => openNewWorkspaceEditor(),
     openRoleEditorRaw: (rid: string) => openRoleEditor(rid),
-    openGroupEditorRaw: (gid: string) => openGroupEditor(gid),
     openWorkspaceEditorRaw: (wid: string) => openWorkspaceEditor(wid),
     createChatForActiveTargetRaw: () => createChatForActiveTarget(),
     pickChatForActiveTargetRaw: (cid: string) => pickChatForActiveTarget(cid),
@@ -1602,10 +1518,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
       // 后续保存会被写入熔断闸门拦下。
       state.data = await loadClientPreferencesShell()
       state.draft.activeRoleId = String(state.data?.ui?.activeRoleId || '')
-      state.draft.activeGroupId = String((state.data?.ui as any)?.activeGroupId || '')
       ;(state.draft as any).activeWorkspaceId = String((state.data?.ui as any)?.activeWorkspaceId || '')
       const targetKind = String((state.data?.ui as any)?.activeTargetKind || 'role').trim()
-      state.draft.activeTargetKind = targetKind === 'group' ? 'group' : targetKind === 'workspace' ? 'workspace' : 'role'
+      state.draft.activeTargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
       state.loading = false
       activateComposerDraftForCurrentSession(state)
       emitScope(refreshScopes.appData())

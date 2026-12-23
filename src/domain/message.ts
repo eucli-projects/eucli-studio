@@ -90,7 +90,6 @@ export function normalizeChatMessage(input: any, options?: { activeBranchId?: un
     id: String((m as any).id || uid('m')),
     type: messageType,
     role,
-    speakerRoleId: String((m as any).speakerRoleId || '').trim(),
     content: String((m as any).content || ''),
     parts: normalizeMessageParts((m as any).parts),
     images,

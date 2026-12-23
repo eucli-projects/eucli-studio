@@ -16,7 +16,6 @@ function runState(overrides: Partial<EbRunState> = {}): EbRunState {
   return {
     id: runId,
     roleId: 'role-1',
-    groupId: '',
     workspaceId: '',
     sessionId: 'chat-1',
     inputMessageId: 'u1',

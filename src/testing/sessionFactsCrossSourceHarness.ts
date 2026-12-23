@@ -43,7 +43,6 @@ export type SessionChangeEvent = {
   location: {
     kind: 'role'
     roleId: string
-    groupId: string
     workspaceId: string
     sessionId: string
   }
@@ -116,7 +115,6 @@ export function createSessionFactsBackend() {
       location: {
         kind: 'role',
         roleId: session.roleId,
-        groupId: '',
         workspaceId: '',
         sessionId: session.id,
       },
@@ -308,20 +306,16 @@ function makeState(roleId: string) {
       ui: {
         activeTargetKind: 'role',
         activeRoleId: roleId,
-        activeGroupId: '',
         activeWorkspaceId: '',
       },
       roles: [{ id: roleId, name: '跨来源角色' }],
-      groups: [],
       workspaces: [],
       chatsByRole: { [roleId]: { activeChatId: '', chatMetas: [], chats: [] as any[] } },
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
     draft: {
       activeTargetKind: 'role',
       activeRoleId: roleId,
-      activeGroupId: '',
       activeWorkspaceId: '',
     },
   }

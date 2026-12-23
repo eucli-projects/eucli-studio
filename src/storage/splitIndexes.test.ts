@@ -30,8 +30,6 @@ function metaDoc(extra: Record<string, any> = {}) {
     settings: {},
     roleOrder: ['role-1'],
     roleFolders: { 'role-1': '角色一' },
-    groupOrder: ['group-1'],
-    groupFolders: { 'group-1': '群组一' },
     providerOrder: ['p1'],
     providerFolders: { p1: '供应商一' },
     modelGroupOrder: ['mg1'],
@@ -41,18 +39,16 @@ function metaDoc(extra: Record<string, any> = {}) {
 }
 
 describe('loadSplitMetaSnapshot', () => {
-  it('只读一次 meta/index，不再扇出 4 个 index key', async () => {
+  it('只读一次 meta/index，不再扇出多个 index key', async () => {
     const storage = memoryStorage({
       [SPLIT_META_KEY]: metaDoc(),
       'chats/index': { roleOrder: ['role-1'], roleFolders: { 'role-1': '角色一' } },
-      'groups/index': { groupOrder: [], groupFolders: {} },
       'providers/index': { providerOrder: ['p1'], providerFolders: { p1: '供应商一' } },
       'model-groups/index': { modelGroupOrder: [], modelGroupFolders: {} },
     })
 
     const meta = await loadSplitMetaSnapshot(storage)
     expect(meta?.roleOrder).toEqual(['role-1'])
-    expect(meta?.groupOrder).toEqual(['group-1'])
     expect(meta?.providerOrder).toEqual(['p1'])
     expect(meta?.modelGroupOrder).toEqual(['mg1'])
     // 关键：读路径只碰 meta/index 一个键。
@@ -63,7 +59,6 @@ describe('loadSplitMetaSnapshot', () => {
     const storage = memoryStorage({ [SPLIT_META_KEY]: metaDoc() })
     const meta = await loadSplitMetaSnapshot(storage)
     expect(meta).not.toHaveProperty('chatIndexByRole')
-    expect(meta).not.toHaveProperty('chatIndexByGroup')
   })
 
   it('读路径绝不写盘（禁止读时修复并回写）', async () => {
@@ -122,8 +117,8 @@ describe('normalizeStoredChatIndex', () => {
   it('chatIds 缺失时回落到 chatMetas', () => {
     const index = normalizeStoredChatIndex(
       { chatMetas: [{ id: 'a' }, { id: 'b' }] },
-      { kind: 'group', targetId: 'group-1' },
-      '群聊',
+      { kind: 'role', targetId: 'role-2' },
+      '新聊天',
     )
     expect(index.chatIds).toEqual(['a', 'b'])
   })

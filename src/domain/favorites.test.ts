@@ -35,7 +35,6 @@ describe('收藏会话地址', () => {
 describe('收藏目标元信息', () => {
   const sources = {
     roles: [{ id: 'role-a', name: '角色甲', avatarImage: 'data:image/png;base64,AAAA' }],
-    groups: [{ id: 'group-a', name: '群组甲', avatarImage: 'data:image/png;base64,BBBB' }],
     workspaces: [
       { id: 'ws-svg', name: '工作区甲', icon: { kind: 'svg', svg: '<svg/>', dataUrl: '' } },
       { id: 'ws-image', name: '工作区乙', icon: { kind: 'image', svg: '', dataUrl: 'data:image/webp;base64,CCCC' } },
@@ -51,9 +50,8 @@ describe('收藏目标元信息', () => {
     expect(favoriteTargetMeta('workspace', 'ws-plain', sources)?.image).toBe('')
   })
 
-  it('角色与群组沿用各自头像字段，找不到实体时返回 null', () => {
+  it('角色沿用头像字段，找不到实体时返回 null', () => {
     expect(favoriteTargetMeta('role', 'role-a', sources)?.image).toBe('data:image/png;base64,AAAA')
-    expect(favoriteTargetMeta('group', 'group-a', sources)?.image).toBe('data:image/png;base64,BBBB')
     expect(favoriteTargetMeta('workspace', 'ws-missing', sources)).toBeNull()
     expect(favoriteTargetMeta('workspace', '', sources)).toBeNull()
   })

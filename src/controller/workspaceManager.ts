@@ -164,7 +164,7 @@ export function createWorkspaceManager(deps: {
   activeRole: () => any
   activeWorkspace: () => any
   clearPendingWorkspaceChat: () => void
-  removeLoadedChat?: (kind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) => void
+  removeLoadedChat?: (kind: 'role' | 'workspace', targetId: string, chatId: string) => void
   // 删除工作区 / 工作区会话时推进代数：在途列表与会话体不得回填。
   sessionWrites?: SessionWriteGuard
   onChatDeleted?: (kind: 'workspace', targetId: string, chatId: string) => void
@@ -172,7 +172,7 @@ export function createWorkspaceManager(deps: {
   cleanupFavoriteRefsForChat?: (targetKind: string, targetId: string, roleId: string, chatId: string) => void
   cleanupFavoriteRefsForTarget?: (targetKind: string, targetId: string) => void
   // 工作区图标：取图与缩图能力由装配方注入，管理与保存逻辑在本模块，
-  // 与角色 / 群组头像共用同一条取图通道。
+  // 与角色头像共用同一条取图通道。
   pickImageFiles?: (maxCount?: number) => Promise<any[]>
   shrinkImageDataUrl: (dataUrl: string, maxSide: number) => Promise<string>
 }) {
@@ -316,7 +316,7 @@ export function createWorkspaceManager(deps: {
     ;(data.ui as any).activeWorkspaceId = nextActiveWorkspaceId
 
     if (activeTargetKind() === 'workspace' && !nextActiveWorkspaceId) {
-      ;(state.draft as any).activeTargetKind = Array.isArray((data as any).groups) && (data as any).groups.length ? 'group' : 'role'
+      ;(state.draft as any).activeTargetKind = 'role'
     }
     if (!text(state.draft?.activeRoleId || data.ui?.activeRoleId)) {
       state.draft.activeRoleId = firstRoleId(state)
@@ -857,7 +857,6 @@ export function createWorkspaceManager(deps: {
     if (!pending) return
     saveActiveComposerDraftMirror(state)
     state.pendingChat = null
-    state.pendingGroupChat = null
     ;(state as any).pendingWorkspaceChat = pending
     state.branchDraft = null
     state.sideTab = 'chats'

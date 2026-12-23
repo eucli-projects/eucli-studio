@@ -47,8 +47,8 @@ function createHarness() {
   const pipeline = createProjectionPipeline({
     storage: { get: async () => null, set: async () => {} },
     sessionSwitch: sessionSwitch as any,
-    loadSplitMeta: async () => ({ roleFolders: { 'role-1': '角色一' }, groupFolders: {} }),
-    getSplitMetaCache: () => ({ roleFolders: { 'role-1': '角色一' }, groupFolders: {} }),
+    loadSplitMeta: async () => ({ roleFolders: { 'role-1': '角色一' } }),
+    getSplitMetaCache: () => ({ roleFolders: { 'role-1': '角色一' } }),
     applyLocalSelection: () => {},
     resolveBranchHead: () => '',
     resolveSwitchId: () => currentSwitchId,

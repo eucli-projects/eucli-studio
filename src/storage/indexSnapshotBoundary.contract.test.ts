@@ -26,7 +26,6 @@ function createHarness(options?: { bodies?: Record<string, any> }) {
   const state: any = {
     data: {
       chatsByRole: { [BOUNDARY_ROLE_ID]: { activeChatId: '', chatMetas: [], chats: [] } },
-      chatsByGroup: {},
     },
   }
   const store = createLazyChatStore({

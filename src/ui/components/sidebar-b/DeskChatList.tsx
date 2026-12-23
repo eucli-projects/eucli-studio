@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { Box, IconButton, Tooltip, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import {
@@ -82,7 +81,6 @@ const LIST_SX = {
 
 const TARGET_ICON: Record<DeskTargetKind, React.ElementType> = {
   role: PersonOutlinedIcon,
-  group: GroupsOutlinedIcon,
   workspace: FolderOutlinedIcon,
 }
 

@@ -73,7 +73,7 @@ func TestReadSessionChangeFrameMarksMalformedSessionShape(t *testing.T) {
 		}(),
 		func() map[string]any {
 			event := validSessionChangeFixture()
-			event["location"] = map[string]any{"kind": sessionLocationGroup, "roleId": "role-1", "sessionId": "chat-1"}
+			event["location"] = map[string]any{"kind": sessionLocationRole, "roleId": "role-1", "workspaceId": "ws-1", "sessionId": "chat-1"}
 			return event
 		}(),
 	}
@@ -102,13 +102,7 @@ func TestSessionChangeIndexScope(t *testing.T) {
 			wantOK:  true,
 		},
 		{
-			name:    "群聊会话",
-			event:   sessionChangeEvent{Location: sessionChangeLocation{Kind: sessionLocationGroup, GroupID: "group-1", SessionID: "chat-1"}},
-			wantKey: "group:group-1",
-			wantOK:  true,
-		},
-		{
-			name:   "工作区会话不属于角色/群聊索引",
+			name:   "工作区会话不属于角色索引",
 			event:  sessionChangeEvent{Location: sessionChangeLocation{Kind: sessionLocationWorkspace, WorkspaceID: "ws-1", RoleID: "role-1", SessionID: "chat-1"}},
 			wantOK: false,
 		},
@@ -133,10 +127,10 @@ func TestInvalidateSessionIndexesAfterEventGap(t *testing.T) {
 	projection := newProjectionService(store, newEBClient(store, testClientRelease()))
 	service := &service{projection: projection}
 	ctx := context.Background()
-	role := roleScope("role-1")
-	group := groupScope("group-1")
+	role1 := roleScope("role-1")
+	role2 := roleScope("role-2")
 
-	for _, scope := range []sessionScope{role, group} {
+	for _, scope := range []sessionScope{role1, role2} {
 		if _, err := projection.ensureSessionIndex(ctx, scope); err != nil {
 			t.Fatalf("ensureSessionIndex(%s) error = %v", scope.key(), err)
 		}
@@ -146,7 +140,7 @@ func TestInvalidateSessionIndexesAfterEventGap(t *testing.T) {
 
 	service.invalidateSessionIndexesAfterEventGap()
 
-	for _, scope := range []sessionScope{role, group} {
+	for _, scope := range []sessionScope{role1, role2} {
 		if projection.model.sessions.peek(scope) != nil {
 			t.Fatalf("事件通道中断后 %s 的索引快照必须失效", scope.key())
 		}

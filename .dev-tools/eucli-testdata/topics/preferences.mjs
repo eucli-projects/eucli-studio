@@ -82,38 +82,20 @@ function normalizePreferencesChannel(value, label) {
   return { ui, settings }
 }
 
-function unionStrings(base, additions) {
-  const merged = [...base]
-  for (const item of additions) {
-    if (!merged.includes(item)) merged.push(item)
-  }
-  return merged
-}
-
 function buildFolderPlan(batchPrefix) {
   const roleIds = [`role-${batchPrefix}-01`, `role-${batchPrefix}-02`]
-  const groupIds = [`group-${batchPrefix}-01`, `group-${batchPrefix}-02`]
   const providerId = `provider-${batchPrefix}-01`
   const modelGroupId = `model-group-${batchPrefix}-01`
   return {
-    groupOrder: groupIds,
     roleFolders: {
       [roleIds[0]]: `研发组-${batchPrefix}`,
       [roleIds[1]]: `运营组-${batchPrefix}`,
-    },
-    groupFolders: {
-      [groupIds[0]]: `项目组-${batchPrefix}`,
-      [groupIds[1]]: `讨论组-${batchPrefix}`,
     },
     providerFolders: { [providerId]: `供应商-${batchPrefix}` },
     modelGroupFolders: { [modelGroupId]: `模型组-${batchPrefix}` },
     activeChatByRole: {
       [roleIds[0]]: `chat-${batchPrefix}-role-01`,
       [roleIds[1]]: `chat-${batchPrefix}-role-02`,
-    },
-    activeChatByGroup: {
-      [groupIds[0]]: `chat-${batchPrefix}-group-01`,
-      [groupIds[1]]: `chat-${batchPrefix}-group-02`,
     },
   }
 }
@@ -206,13 +188,10 @@ export const preferencesTopic = {
         ...projection,
         ui: projectionUi,
         settings: projectionSettings,
-        groupOrder: unionStrings(projection.groupOrder, plan.groupOrder),
         roleFolders: { ...projection.roleFolders, ...plan.roleFolders },
-        groupFolders: { ...projection.groupFolders, ...plan.groupFolders },
         providerFolders: { ...projection.providerFolders, ...plan.providerFolders },
         modelGroupFolders: { ...projection.modelGroupFolders, ...plan.modelGroupFolders },
         activeChatByRole: { ...projection.activeChatByRole, ...plan.activeChatByRole },
-        activeChatByGroup: { ...projection.activeChatByGroup, ...plan.activeChatByGroup },
         updatedAt: context.baseTimeMs,
         revision: nextRevision(projection.revision, context.baseTimeMs),
       },
@@ -229,13 +208,10 @@ export const preferencesTopic = {
     return {
       counts: {
         wallpapers: wallpaperCount,
-        groupOrder: plan.groupOrder.length,
         roleFolders: Object.keys(plan.roleFolders).length,
-        groupFolders: Object.keys(plan.groupFolders).length,
         providerFolders: Object.keys(plan.providerFolders).length,
         modelGroupFolders: Object.keys(plan.modelGroupFolders).length,
         activeChatByRole: Object.keys(plan.activeChatByRole).length,
-        activeChatByGroup: Object.keys(plan.activeChatByGroup).length,
       },
       notes: [`壁纸素材已写入 ${WALLPAPER_DIR}/；偏好同时落盘到 projection 与 clientState.preferences`],
     }

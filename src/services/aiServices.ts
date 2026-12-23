@@ -46,10 +46,6 @@ export function createAiServices(deps: AiServicesDeps) {
     return r?.body
   }
 
-  async function aiGenerateGroupChatTitle(_groupId: any, _chatId: any) {
-    throw new Error(EB_SERVICE_UNAVAILABLE)
-  }
-
   async function aiGenerateStickerName(categoryName: any, stickerName: any) {
     const netRequest = deps.netRequest
     if (typeof netRequest !== 'function') throw new Error(EB_SERVICE_UNAVAILABLE)
@@ -69,7 +65,6 @@ export function createAiServices(deps: AiServicesDeps) {
   return {
     aiFixMermaidInMessage,
     aiGenerateChatTitle,
-    aiGenerateGroupChatTitle,
     aiGenerateStickerName,
   }
 }

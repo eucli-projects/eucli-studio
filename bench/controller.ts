@@ -33,7 +33,6 @@ export function makeBenchMessage(id: string, text: string, createdAt = 1) {
     id,
     type: 'assistant',
     role: 'assistant',
-    speakerRoleId: '',
     content: text,
     parts: [{ id: `${id}:text`, type: 'text', text, createdAt, updatedAt: createdAt }],
     images: [],

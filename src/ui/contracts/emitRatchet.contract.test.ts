@@ -25,7 +25,7 @@ import {
 //     而不是悄悄改这里的数字。
 // 110-08c 收口后的实际值：159。已地址化的域包括：
 //   - settings：appearance / wallpaper / aiService / sticker / requestRecordView；
-//   - entities：roles / groups / workspaces / providers / modelGroups / tools /
+//   - entities：roles / workspaces / providers / modelGroups / tools /
 //     hookPrompts / placeholders / plugins / accessSettings / requestRecords /
 //     modelRequestConfig / conversationImageConfig / toolWorkDirectory / favorites；
 //   - session / chatList：会话设置保存与回滚、标题生成、加载失败、正文刷新；

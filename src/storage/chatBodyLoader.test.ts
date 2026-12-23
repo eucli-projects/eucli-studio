@@ -42,9 +42,9 @@ describe('ChatBodyLoader', () => {
     const loader = createChatBodyLoader({ load })
 
     const a = await loader.load({ kind: 'role', targetId: 'role-1' }, 'chat-1')
-    const b = await loader.load({ kind: 'group', targetId: 'group-1' }, 'chat-1')
+    const b = await loader.load({ kind: 'role', targetId: 'role-2' }, 'chat-1')
     expect(a.id).toBe('role-1:chat-1')
-    expect(b.id).toBe('group-1:chat-1')
+    expect(b.id).toBe('role-2:chat-1')
     expect(load).toHaveBeenCalledTimes(2)
   })
 
@@ -137,7 +137,7 @@ describe('ChatBodyLoader', () => {
 
   it('chatBodyKey 含 scope，避免跨 target 撞键', () => {
     expect(chatBodyKey({ kind: 'role', targetId: 'r1' }, 'c1')).toBe('role:r1:c1')
-    expect(chatBodyKey({ kind: 'group', targetId: 'r1' }, 'c1')).toBe('group:r1:c1')
+    expect(chatBodyKey({ kind: 'role', targetId: 'r2' }, 'c1')).toBe('role:r2:c1')
   })
 
   it('失效打断在途读取：旧结果不回填缓存', async () => {

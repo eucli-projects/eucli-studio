@@ -6,7 +6,6 @@ function buildShared(options: { running?: boolean } = {}) {
     targetKind: 'role' as const,
     targetId: 'r1',
     roleId: 'r1',
-    groupId: '',
     workspaceId: '',
     sessionId: 's1',
     chat: {
@@ -85,7 +84,6 @@ describe('cleanSessionReasoning', () => {
       targetKind: 'role',
       targetId: 'r1',
       roleId: 'r1',
-      groupId: '',
       workspaceId: '',
       sessionId: 's1',
       chat: {

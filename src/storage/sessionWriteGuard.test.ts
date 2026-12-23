@@ -14,10 +14,10 @@ describe('SessionWriteGuard', () => {
 
   it('删除 target 只作废该 target 下的所有会话', () => {
     const guard = createSessionWriteGuard()
-    const targetSession = guard.capture('group', 'group-1', 'chat-1')
-    const otherSession = guard.capture('group', 'group-2', 'chat-1')
+    const targetSession = guard.capture('role', 'role-1', 'chat-1')
+    const otherSession = guard.capture('role', 'role-2', 'chat-1')
 
-    guard.invalidateTarget('group', 'group-1')
+    guard.invalidateTarget('role', 'role-1')
 
     expect(guard.isCurrent(targetSession)).toBe(false)
     expect(guard.isCurrent(otherSession)).toBe(true)
@@ -37,7 +37,7 @@ describe('SessionWriteGuard', () => {
   })
 
   it('key 包含完整会话身份，不会与其它 target 撞键', () => {
-    expect(sessionWriteKey('role', 'role:1', 'chat:1')).not.toBe(sessionWriteKey('group', 'role:1', 'chat:1'))
+    expect(sessionWriteKey('role', 'role:1', 'chat:1')).not.toBe(sessionWriteKey('workspace', 'role:1', 'chat:1'))
     expect(sessionWriteKey('role', 'role-1', 'chat-1')).not.toBe(sessionWriteKey('role', 'role-1', 'chat-2'))
   })
 })

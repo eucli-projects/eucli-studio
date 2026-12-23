@@ -103,7 +103,7 @@ function partSignature(part: any): string {
 // 而消息的任何一次写入都会推进 updatedAt，真实编辑必然被 updatedAt 字段捕获。
 //
 // 字段顺序（分隔符 '|'）：
-// role / type / updatedAt / 正文长度 / parts 摘要 / images / toolImages / speakerRoleId /
+// role / type / updatedAt / 正文长度 / parts 摘要 / images / toolImages /
 // 模型标识 / 错误标记 / control 摘要 / assistantRun.status / streaming / pending /
 // displayOnlyPendingRunTail / editing / userExpanded / toolExpanded。
 export function messageOffscreenContentKey(message: any, presentation?: MessageOffscreenPresentation): string {
@@ -121,7 +121,6 @@ export function messageOffscreenContentKey(message: any, presentation?: MessageO
     parts.map(partSignature).join(','),
     images.join(','),
     toolImages.join(','),
-    String(m.speakerRoleId || ''),
     String(m.modelRef?.modelId || m.modelRef?.name || ''),
     m.error && typeof m.error === 'object' ? 'error' : '',
     control ? `${Number(control.summaryVersion || 0)}:${Number(control.retainRecentMessages || 0)}` : '',

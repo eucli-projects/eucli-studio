@@ -84,9 +84,9 @@ describe('ActiveSelectionWriter', () => {
       applyLocalSelection: () => {},
     })
 
-    const ok = await writer.select({ kind: 'group', targetId: 'group-1' }, 'gchat-1')
+    const ok = await writer.select({ kind: 'role', targetId: 'role-2' }, 'chat-2')
     expect(ok).toBe(true)
-    expect(legacy).toEqual([{ scope: 'group:group-1', chatId: 'gchat-1' }])
+    expect(legacy).toEqual([{ scope: 'role:role-2', chatId: 'chat-2' }])
   })
 
   it('命令失败时上报错误且不写本地偏好', async () => {

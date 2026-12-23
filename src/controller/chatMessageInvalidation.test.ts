@@ -7,8 +7,7 @@ import { refreshScopes } from '../domain/uiRefreshScope'
 // 编辑 / 删除都会立刻 refreshTargetSession，但 refresh 之前的本地修改
 // 与缓存里的正文是两份事实——只要缓存没失效，下一次读就会把旧正文盖回来。
 
-function createHarness(options: { targetKind?: 'role' | 'group' } = {}) {
-  const targetKind = options.targetKind || 'role'
+function createHarness() {
   const sessionId = 'chat-1'
   const targetId = 'role-a'
   const chat = {
@@ -23,22 +22,18 @@ function createHarness(options: { targetKind?: 'role' | 'group' } = {}) {
     loading: false,
     data: {
       roles: [{ id: targetId, name: '角色 A' }],
-      groups: targetKind === 'group' ? [{ id: targetId, name: '群组 A' }] : [],
       workspaces: [],
-      chatsByRole: targetKind === 'role' ? { [targetId]: { activeChatId: sessionId, chats: [chat] } } : {},
-      chatsByGroup: targetKind === 'group' ? { [targetId]: { activeChatId: sessionId, chats: [chat] } } : {},
+      chatsByRole: { [targetId]: { activeChatId: sessionId, chats: [chat] } },
       chatsByWorkspace: {},
       ui: {
-        activeTargetKind: targetKind,
-        activeRoleId: targetKind === 'role' ? targetId : 'role-member',
-        activeGroupId: targetKind === 'group' ? targetId : '',
+        activeTargetKind: 'role',
+        activeRoleId: targetId,
         activeWorkspaceId: '',
       },
     },
     draft: {
-      activeTargetKind: targetKind,
-      activeRoleId: targetKind === 'role' ? targetId : 'role-member',
-      activeGroupId: targetKind === 'group' ? targetId : '',
+      activeTargetKind: 'role',
+      activeRoleId: targetId,
       activeWorkspaceId: '',
     },
   }
@@ -62,7 +57,6 @@ function createHarness(options: { targetKind?: 'role' | 'group' } = {}) {
     invalidateChatBody,
     // 刷新路径：回读同一份 chat（模拟业务端已落盘）。
     reloadRoleSession: async () => chat,
-    reloadGroupSession: async () => chat,
   } as any)
 
   return {

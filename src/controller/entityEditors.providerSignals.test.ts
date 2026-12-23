@@ -11,9 +11,7 @@ function createHarness(options: {
   const state: any = {
     data: {
       roles: [],
-      groups: [],
       chatsByRole: {},
-      chatsByGroup: {},
       settings: {
         providers: [
           {
@@ -44,7 +42,6 @@ function createHarness(options: {
     draft: {
       activeTargetKind: 'role',
       activeRoleId: '',
-      activeGroupId: '',
       editRoleId: '',
       editProviderId: '',
       roleName: '',

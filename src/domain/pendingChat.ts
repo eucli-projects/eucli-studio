@@ -2,12 +2,11 @@ import { now, uid } from '../core/utils'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from './workspaceRoleTarget'
 import { writeActiveChatSelection } from './activeChatSelection'
 
-export type PendingChatTargetKind = 'role' | 'group' | 'workspace'
+export type PendingChatTargetKind = 'role' | 'workspace'
 
 export type PendingChatEntry = {
   chat: any
   roleId?: string
-  groupId?: string
   workspaceId?: string
 }
 
@@ -22,13 +21,12 @@ export function createPendingChatEntry(kind: PendingChatTargetKind, targetIdRaw:
   const ts = now()
   const chat = {
     id: uid('draft-chat'),
-    title: String(fallbackTitle || '').trim() || (kind === 'group' ? '群聊' : '新聊天'),
+    title: String(fallbackTitle || '').trim() || '新聊天',
     messages: [],
     createdAt: ts,
     updatedAt: ts,
     clientDraft: true,
   }
-  if (kind === 'group') return { groupId: targetId, chat }
   if (kind === 'workspace') {
     if (!roleId) return null
     return { workspaceId: targetId, roleId, chat }
@@ -39,7 +37,7 @@ export function createPendingChatEntry(kind: PendingChatTargetKind, targetIdRaw:
 export function pendingChatForTarget(state: any, kind: PendingChatTargetKind, targetIdRaw: unknown) {
   const targetId = normalizeId(targetIdRaw)
   if (!state || !targetId) return null
-  const pending = kind === 'group' ? state.pendingGroupChat : kind === 'workspace' ? state.pendingWorkspaceChat : state.pendingChat
+  const pending = kind === 'workspace' ? state.pendingWorkspaceChat : state.pendingChat
   if (!pending || typeof pending !== 'object') return null
   if (kind === 'workspace') {
     const parsed = parseWorkspaceRoleTargetId(targetId)
@@ -48,9 +46,8 @@ export function pendingChatForTarget(state: any, kind: PendingChatTargetKind, ta
     } else if (normalizeId(pending.workspaceId) !== targetId) {
       return null
     }
-  } else {
-    const pendingTargetId = kind === 'group' ? normalizeId(pending.groupId) : normalizeId(pending.roleId)
-    if (pendingTargetId !== targetId) return null
+  } else if (normalizeId(pending.roleId) !== targetId) {
+    return null
   }
   return pending.chat && typeof pending.chat === 'object' ? pending.chat : null
 }
@@ -58,10 +55,6 @@ export function pendingChatForTarget(state: any, kind: PendingChatTargetKind, ta
 export function clearPendingChatForTarget(state: any, kind: PendingChatTargetKind, targetIdRaw: unknown) {
   const targetId = normalizeId(targetIdRaw)
   if (!state || !targetId) return
-  if (kind === 'group') {
-    if (state.pendingGroupChat && normalizeId(state.pendingGroupChat.groupId) === targetId) state.pendingGroupChat = null
-    return
-  }
   if (kind === 'workspace') {
     const parsed = parseWorkspaceRoleTargetId(targetId)
     if (parsed.workspaceId && parsed.roleId) {
@@ -83,13 +76,6 @@ export function activateResolvedPendingChat(state: any, kind: PendingChatTargetK
   if (!pendingChat) return false
   if (expectedPendingChatId && normalizeId(pendingChat.id) !== expectedPendingChatId) return false
   clearPendingChatForTarget(state, kind, targetId)
-
-  if (kind === 'group') {
-    if (!state.data.chatsByGroup || typeof state.data.chatsByGroup !== 'object') state.data.chatsByGroup = {}
-    if (!state.data.chatsByGroup[targetId] || typeof state.data.chatsByGroup[targetId] !== 'object') state.data.chatsByGroup[targetId] = { activeChatId: '', chatMetas: [], chats: [] }
-    writeActiveChatSelection(state.data.chatsByGroup[targetId], chatId)
-    return true
-  }
 
   if (kind === 'workspace') {
     if (!state.data.chatsByWorkspace || typeof state.data.chatsByWorkspace !== 'object') state.data.chatsByWorkspace = {}

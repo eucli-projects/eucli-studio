@@ -27,8 +27,6 @@ func newFixtureBox(t *testing.T, sessions []map[string]any) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/model-groups":
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
 		}

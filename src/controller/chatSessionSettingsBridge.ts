@@ -1,8 +1,8 @@
 import { now } from '../core/utils'
 import { normalizeHookPromptSelection, HOOK_PROMPT_SESSION_METADATA_KEY, HOOK_PROMPT_SESSION_METADATA_MODE_KEY } from '../domain/hookPrompt'
 import { refreshScopes } from '../domain/uiRefreshScope'
-import { updateGroupSessionSettings, updateRoleSessionSettings, updateWorkspaceSessionSettings, type SessionSettingsPatch } from './sessionSettingsClient'
-import { updateGroupSessionHookPrompt, updateRoleSessionHookPrompt, updateWorkspaceSessionHookPrompt } from './hookPromptClient'
+import { updateRoleSessionSettings, updateWorkspaceSessionSettings, type SessionSettingsPatch } from './sessionSettingsClient'
+import { updateRoleSessionHookPrompt, updateWorkspaceSessionHookPrompt } from './hookPromptClient'
 import { workspaceSessionToChat } from './workspaceBridge'
 import { normalizeStoredChat } from '../storage/normalizeStoredChat'
 import type { ChatSettingsAction } from './chatSettingsSaveQueue'
@@ -20,7 +20,7 @@ export function createChatSessionSettingsBridge(deps: {
   currentChatForSettingsTarget: (target: ChatSettingsTarget) => any
   isActiveChatSettingsTarget: (target: ChatSettingsTarget) => boolean
   upsertWorkspaceChat: (workspaceId: string, chat: any) => any
-  upsertLoadedChat: (kind: 'role' | 'group', targetId: string, chat: any) => any
+  upsertLoadedChat: (kind: 'role', targetId: string, chat: any) => any
   sessionWrites?: SessionWriteGuard
 }) {
   const { getState, getNetRequest, emitScope, showToast, runChatSettingsSave, captureChatSettingsTarget, currentChatForSettingsTarget, isActiveChatSettingsTarget, upsertWorkspaceChat, upsertLoadedChat, sessionWrites } = deps
@@ -128,9 +128,7 @@ export function createChatSessionSettingsBridge(deps: {
     return runChatSettingsSave(target, action, patch, async (isCurrent) => {
       try {
         let session: any = null
-        if (target.kind === 'group') {
-          session = await updateGroupSessionSettings(netRequest, { groupId: target.groupId, sessionId: target.sessionId }, patch)
-        } else if (target.kind === 'workspace') {
+        if (target.kind === 'workspace') {
           session = await updateWorkspaceSessionSettings(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId }, patch)
         } else {
           session = await updateRoleSessionSettings(netRequest, { roleId: target.roleId, sessionId: target.sessionId }, patch)
@@ -171,9 +169,7 @@ export function createChatSessionSettingsBridge(deps: {
     const writeToken = captureTargetWrite(target)
     const ok = await runChatSettingsSave(target, 'hook', { mode: selection.mode, presetId: selection.presetId }, async (isCurrent) => {
       let session: any = null
-      if (kind === 'group') {
-        session = await updateGroupSessionHookPrompt(netRequest, { groupId: target.groupId, sessionId: target.sessionId, mode: selection.mode, presetId: selection.presetId })
-      } else if (kind === 'workspace') {
+      if (kind === 'workspace') {
         session = await updateWorkspaceSessionHookPrompt(netRequest, { workspaceId: target.workspaceId, roleId: target.roleId, sessionId: target.sessionId, mode: selection.mode, presetId: selection.presetId })
       } else {
         session = await updateRoleSessionHookPrompt(netRequest, { roleId: target.roleId, sessionId: target.sessionId, mode: selection.mode, presetId: selection.presetId })

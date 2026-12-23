@@ -7,17 +7,14 @@ function createOperations(activeRoleId: string) {
     draft: {
       activeTargetKind: 'workspace',
       activeRoleId,
-      activeGroupId: '',
       activeWorkspaceId: 'ws-1',
       input: '你好',
       images: [],
     },
     data: {
       roles: [{ id: 'role-a', name: '角色A' }],
-      groups: [],
       workspaces: [{ id: 'ws-1', name: '工作区一', registeredRoleIds: [] }],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
       ui: { activeTargetKind: 'workspace', activeRoleId, activeWorkspaceId: 'ws-1' },
       settings: { providers: [] },

@@ -8,7 +8,6 @@ function createHarness() {
     draft: {
       activeTargetKind: 'role',
       activeRoleId: 'role-a',
-      activeGroupId: '',
       activeWorkspaceId: '',
     },
   }

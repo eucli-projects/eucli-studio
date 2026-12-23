@@ -7,13 +7,12 @@ import { normalizeRequestRecordViewOptions } from '../../domain/requestRecordVie
 import type { HookPromptLibrary } from '../../domain/hookPrompt'
 import type { PlaceholderLibrary } from '../../domain/placeholder'
 
-export type SettingsTargetKind = 'role' | 'group' | 'workspace'
+export type SettingsTargetKind = 'role' | 'workspace'
 
 export type SettingsPanelState = {
   loading: boolean
   data: any
   roles: any[]
-  groups: any[]
   workspaces: any[]
   providers: any[]
   modelGroups: any
@@ -37,7 +36,6 @@ export type SettingsPanelState = {
   draft: any
   activeRoleId: string
   activeWorkspaceId: string
-  activeGroupId: string
   activeTargetKind: SettingsTargetKind
 }
 
@@ -82,7 +80,7 @@ function asObject(value: unknown) {
 
 export function readSettingsTargetKind(state: any): SettingsTargetKind {
   const raw = String(state?.draft?.activeTargetKind || state?.data?.ui?.activeTargetKind || 'role').trim()
-  return raw === 'group' ? 'group' : raw === 'workspace' ? 'workspace' : 'role'
+  return raw === 'workspace' ? 'workspace' : 'role'
 }
 
 export function readSettingsPanelState(controller: any): SettingsPanelState {
@@ -95,7 +93,6 @@ export function readSettingsPanelState(controller: any): SettingsPanelState {
     loading: !!state.loading,
     data,
     roles: Array.isArray(data?.roles) ? data.roles : [],
-    groups: Array.isArray(data?.groups) ? data.groups : [],
     workspaces: Array.isArray(data?.workspaces) ? data.workspaces : [],
     providers: Array.isArray(data?.settings?.providers) ? data.settings.providers : [],
     modelGroups,
@@ -118,7 +115,6 @@ export function readSettingsPanelState(controller: any): SettingsPanelState {
     draft: state.draft,
     activeRoleId: String(state.draft?.activeRoleId || ''),
     activeWorkspaceId: String(state.draft?.activeWorkspaceId || data?.ui?.activeWorkspaceId || ''),
-    activeGroupId: String(state.draft?.activeGroupId || data?.ui?.activeGroupId || ''),
     activeTargetKind: readSettingsTargetKind(state),
   }
 }

@@ -31,11 +31,7 @@ export function ComposerInputControls(props: {
   inputRef: React.MutableRefObject<HTMLTextAreaElement | HTMLInputElement | null>
   disabled: boolean
   hasDraftNonText: boolean
-  activeTargetKind: 'role' | 'group' | 'workspace'
-  activeGroup: any
-  roles: any[]
   activeStopRunId: string
-  formatModelRefText: (modelRef: any) => string
   minRows: number
   radius: number
   toolbarStart?: React.ReactNode

@@ -20,7 +20,6 @@ function createDeps(controller: any) {
     controller,
     data: { favorites: { folders: [], chatRefsByFolderId: {} } },
     roles: [],
-    groups: [],
     workspaces: [],
     clearChatSessionRunNotice: vi.fn(),
     requestSwitch: vi.fn(),

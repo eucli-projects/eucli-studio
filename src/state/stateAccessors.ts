@@ -37,15 +37,6 @@ export function createStateAccessors(deps: {
     return roles.find((r: any) => String(r?.id || '') === rid) || null
   }
 
-  function getGroupById(groupId: any) {
-    const gid = String(groupId || '').trim()
-    if (!gid) return null
-    const s = getState()
-    const groups = s.data?.groups
-    if (!Array.isArray(groups)) return null
-    return groups.find((g: any) => String(g?.id || '') === gid) || null
-  }
-
   function getWorkspaceById(workspaceId: any) {
     const wid = String(workspaceId || '').trim()
     if (!wid) return null
@@ -58,7 +49,6 @@ export function createStateAccessors(deps: {
   function activeTargetKind() {
     const s = getState()
     const k = String(s.draft?.activeTargetKind || s.data?.ui?.activeTargetKind || 'role').trim()
-    if (k === 'group') return 'group'
     if (k === 'workspace') return 'workspace'
     return 'role'
   }
@@ -67,12 +57,6 @@ export function createStateAccessors(deps: {
     const s = getState()
     const rid = String(s.draft.activeRoleId || s.data?.ui?.activeRoleId || '')
     return getRoleById(rid)
-  }
-
-  function activeGroup() {
-    const s = getState()
-    const gid = String(s.draft?.activeGroupId || s.data?.ui?.activeGroupId || '')
-    return getGroupById(gid)
   }
 
   function activeWorkspace() {
@@ -95,16 +79,6 @@ export function createStateAccessors(deps: {
     const s = getState()
     if (!s.data) return null
     const kind = activeTargetKind()
-    if (kind === 'group') {
-      const g = activeGroup()
-      if (!g) return null
-      const box = s.data.chatsByGroup?.[String(g.id)]
-      if (!box) return null
-      const activeChatId = readActiveChatSelection(box)
-      const chats = Array.isArray(box.chats) ? box.chats : []
-      return chats.find((c: any) => String(c?.id) === activeChatId) || null
-    }
-
     if (kind === 'workspace') {
       const targetId = activeWorkspaceTargetId()
       if (!targetId) return null
@@ -127,14 +101,6 @@ export function createStateAccessors(deps: {
   function activeChat() {
     const kind = activeTargetKind()
     const s = getState()
-    if (kind === 'group') {
-      const g = activeGroup()
-      const gid = String(g?.id || '')
-      const pending = s.pendingGroupChat
-      if (pending && String(pending.groupId || '') === gid && pending.chat) return pending.chat
-      return activeChatFromData()
-    }
-
     if (kind === 'workspace') {
       const workspace = activeWorkspace()
       const wid = String((workspace as any)?.id || '')
@@ -156,11 +122,6 @@ export function createStateAccessors(deps: {
     s.pendingChat = null
   }
 
-  function clearPendingGroupChat() {
-    const s = getState()
-    s.pendingGroupChat = null
-  }
-
   function clearPendingWorkspaceChat() {
     const s = getState()
     ;(s as any).pendingWorkspaceChat = null
@@ -170,25 +131,6 @@ export function createStateAccessors(deps: {
     if (!role || typeof role !== 'object') return
     normalizeRoleModelConfig(role)
     role.toolPolicy = normalizeRoleToolPolicy(role.toolPolicy)
-  }
-
-  function ensureGroupsList() {
-    const s = getState()
-    if (!s.data) return
-    if (!Array.isArray(s.data.groups)) s.data.groups = []
-    if (!s.data.chatsByGroup || typeof s.data.chatsByGroup !== 'object') s.data.chatsByGroup = {}
-  }
-
-  function ensureGroupChatsBoxBare(groupId: any) {
-    const s = getState()
-    if (!s.data) return null
-    ensureGroupsList()
-    const gid = String(groupId || '').trim()
-    if (!gid) return null
-    if (!s.data.chatsByGroup[gid] || typeof s.data.chatsByGroup[gid] !== 'object') s.data.chatsByGroup[gid] = { activeChatId: '', chatMetas: [], chats: [] }
-    const box = ensureBoxShape(s.data.chatsByGroup[gid], '群聊')
-    reconcileActiveChatSelection(box)
-    return box
   }
 
   function ensureWorkspaceChatsBoxBare(workspaceId: any, roleId?: any) {
@@ -206,10 +148,6 @@ export function createStateAccessors(deps: {
     box.targetId = targetId
     reconcileActiveChatSelection(box)
     return box
-  }
-
-  function ensureGroupChatsBox(groupId: any) {
-    return ensureGroupChatsBoxBare(groupId)
   }
 
   function ensureChatsBox(roleId: any) {
@@ -235,17 +173,6 @@ export function createStateAccessors(deps: {
     const cid = String(chatId || '')
     if (!rid || !cid) return null
     const box = s.data.chatsByRole?.[rid]
-    const chats = Array.isArray(box?.chats) ? box.chats : []
-    return chats.find((c: any) => String(c?.id || '') === cid) || null
-  }
-
-  function findGroupChatByIds(groupId: any, chatId: any) {
-    const s = getState()
-    if (!s.data) return null
-    const gid = String(groupId || '')
-    const cid = String(chatId || '')
-    if (!gid || !cid) return null
-    const box = s.data.chatsByGroup?.[gid]
     const chats = Array.isArray(box?.chats) ? box.chats : []
     return chats.find((c: any) => String(c?.id || '') === cid) || null
   }
@@ -284,26 +211,19 @@ export function createStateAccessors(deps: {
   return {
     getProvider,
     getRoleById,
-    getGroupById,
     getWorkspaceById,
     activeTargetKind,
     activeRole,
-    activeGroup,
     activeWorkspace,
     activeChatFromData,
     activeChat,
     clearPendingChat,
-    clearPendingGroupChat,
     clearPendingWorkspaceChat,
     ensureRoleDefaults,
-    ensureGroupsList,
-    ensureGroupChatsBoxBare,
-    ensureGroupChatsBox,
     ensureWorkspaceChatsBoxBare,
     ensureChatsBox,
     ensureChatsBoxBare,
     findChatByIds,
-    findGroupChatByIds,
     findWorkspaceChatByIds,
     pickChatModelRef,
   }

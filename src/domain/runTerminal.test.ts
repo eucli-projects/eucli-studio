@@ -38,7 +38,6 @@ function createState(): any {
           ],
         },
       },
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
     activeRunCards: [],

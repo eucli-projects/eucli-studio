@@ -30,17 +30,16 @@ export function createChatInteractionActions(deps: {
   applyChatSettingsAction: (target: any, action: any, patch: any, applyLocal: (chat: any) => void, failText: string) => Promise<any>
   isChatModelActionPending: (target: any) => boolean
   aiGenerateChatTitle: (roleId: string, chatId: string, workspaceId?: string) => Promise<any>
-  aiGenerateGroupChatTitle: (groupId: string, chatId: string) => Promise<any>
   aiGenerateStickerName: (categoryName: string, stickerName: string) => Promise<any>
   reloadRoleSession: (roleId: string, chatId: string) => Promise<any>
   reloadWorkspaceSession: (workspaceId: string, roleId: string, chatId: string) => Promise<any>
   ensureWorkspaceChatLoaded: (workspaceId: string, roleId: string, chatId: string) => Promise<any>
   loadStickersFromSource: () => Promise<any>
 }) {
-  const { state, emitScope, showToast, sendChat, stopSending, regenerateAssistantMessage, replyFromUserMessage, createParallelBranchFromAssistantMessage, switchBranchByAssistantSibling, setActiveBranch, submitToolConfirmationDecision, deleteMessage, deleteMessageSubtree, editMessage, editMessageBlock, deleteMessageBlock, cleanMessageReasoning, cleanSessionReasoning, captureChatSettingsTarget, currentChatForSettingsTarget, isActiveChatSettingsTarget, applyChatSettingsAction, isChatModelActionPending, aiGenerateChatTitle, aiGenerateGroupChatTitle, aiGenerateStickerName, reloadRoleSession, reloadWorkspaceSession, ensureWorkspaceChatLoaded, loadStickersFromSource } = deps
+  const { state, emitScope, showToast, sendChat, stopSending, regenerateAssistantMessage, replyFromUserMessage, createParallelBranchFromAssistantMessage, switchBranchByAssistantSibling, setActiveBranch, submitToolConfirmationDecision, deleteMessage, deleteMessageSubtree, editMessage, editMessageBlock, deleteMessageBlock, cleanMessageReasoning, cleanSessionReasoning, captureChatSettingsTarget, currentChatForSettingsTarget, isActiveChatSettingsTarget, applyChatSettingsAction, isChatModelActionPending, aiGenerateChatTitle, aiGenerateStickerName, reloadRoleSession, reloadWorkspaceSession, ensureWorkspaceChatLoaded, loadStickersFromSource } = deps
 
   // 标题既在 target 的会话列表里，也在当前会话的顶栏里：两个地址一起通知。
-  function emitChatTitle(kind: 'role' | 'group' | 'workspace', targetId: string, chatId: string) {
+  function emitChatTitle(kind: 'role' | 'workspace', targetId: string, chatId: string) {
     const tid = String(targetId || '').trim()
     const cid = String(chatId || '').trim()
     if (!tid || !cid) return
@@ -157,26 +156,6 @@ export function createChatInteractionActions(deps: {
 	              showToast?.(`已更新标题（${cost()}s）：${nextTitle || '（空）'}`, { kind: 'success' })
 	              return title
 	            })
-        })
-        .catch((e: any) => {
-          const msg = String(e?.message || e || 'AI 生成标题失败')
-          showToast?.(`AI 生成标题失败（${cost()}s）：${msg}`, { kind: 'error' })
-          throw e
-        })
-    },
-    aiGenerateGroupChatTitle: (groupId: any, chatId: any) => {
-      let t0 = 0
-      const cost = () => ((now() - t0) / 1000).toFixed(1)
-      return Promise.resolve()
-        .then(() => {
-          t0 = now()
-          showToast?.('AI 生成标题中…')
-          return aiGenerateGroupChatTitle(String(groupId || ''), String(chatId || ''))
-        })
-        .then((title: any) => {
-          emitChatTitle('group', String(groupId || ''), String(chatId || ''))
-          showToast?.(`已更新标题（${cost()}s）：${globalThis.String(title || '').trim() || '（空）'}`, { kind: 'success' })
-          return title
         })
         .catch((e: any) => {
           const msg = String(e?.message || e || 'AI 生成标题失败')

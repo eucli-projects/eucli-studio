@@ -38,7 +38,6 @@ func TestRunSessionIndexScope(t *testing.T) {
 		{name: "角色运行失败", eventType: "run_failed", fields: map[string]any{"roleId": "role-1"}, wantKey: "role:role-1", wantOK: true},
 		{name: "角色运行取消", eventType: "run_cancelled", fields: map[string]any{"roleId": "role-1"}, wantKey: "role:role-1", wantOK: true},
 		{name: "单 l 取消别名", eventType: "run_canceled", fields: map[string]any{"roleId": "role-1"}, wantKey: "role:role-1", wantOK: true},
-		{name: "群聊优先于角色", eventType: "run_completed", fields: map[string]any{"roleId": "role-1", "groupId": "group-1"}, wantKey: "group:group-1", wantOK: true},
 		{name: "内容事件不是索引信号", eventType: "assistant_message_delta", fields: map[string]any{"roleId": "role-1"}, wantOK: false},
 		{name: "模型输出不是索引信号", eventType: "model_output", fields: map[string]any{"roleId": "role-1"}, wantOK: false},
 		{name: "缺少归属不是索引信号", eventType: "run_completed", fields: map[string]any{}, wantOK: false},

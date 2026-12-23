@@ -17,7 +17,7 @@ import { workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { messageRefreshScope, refreshScopes } from '../domain/uiRefreshScope'
 
 type DirectEventSubscription = (listener: (event: any) => void) => () => void
-type RunEventTargetKind = 'role' | 'group' | 'workspace'
+type RunEventTargetKind = 'role' | 'workspace'
 
 export function createEbRunEventConsumer(deps: {
   getState: () => any
@@ -125,9 +125,8 @@ export function createEbRunEventConsumer(deps: {
     changedTimers.set(key, timer)
   }
 
-  function runEventTarget(roleId: string, groupId: string, workspaceId: string) {
+  function runEventTarget(roleId: string, workspaceId: string) {
     if (workspaceId) return { targetKind: 'workspace' as const, targetId: workspaceRoleTargetId(workspaceId, roleId) || workspaceId }
-    if (groupId) return { targetKind: 'group' as const, targetId: groupId }
     return { targetKind: 'role' as const, targetId: roleId }
   }
 
@@ -150,7 +149,7 @@ export function createEbRunEventConsumer(deps: {
 
   function ensureTargetChatBox(state: any, targetKind: RunEventTargetKind, targetId: string) {
     if (!state?.data || !targetId) return null
-    const rootKey = targetKind === 'group' ? 'chatsByGroup' : targetKind === 'workspace' ? 'chatsByWorkspace' : 'chatsByRole'
+    const rootKey = targetKind === 'workspace' ? 'chatsByWorkspace' : 'chatsByRole'
     if (!state.data[rootKey] || typeof state.data[rootKey] !== 'object') state.data[rootKey] = {}
     if (!state.data[rootKey][targetId] || typeof state.data[rootKey][targetId] !== 'object') {
       state.data[rootKey][targetId] = { activeChatId: '', chatMetas: [], chats: [] }
@@ -170,7 +169,7 @@ export function createEbRunEventConsumer(deps: {
     const t = Number(eventTime || 0) || Date.now()
     const runtimeChat = {
       id: sessionId,
-      title: String(meta?.title || '').trim() || (targetKind === 'group' ? '群聊' : '新聊天'),
+      title: String(meta?.title || '').trim() || '新聊天',
       messages: [],
       createdAt: Number(meta?.createdAt || 0) || t,
       updatedAt: Math.max(Number(meta?.updatedAt || 0), t),
@@ -266,13 +265,12 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           runId,
           status,
           roleId: snapshot.roleId,
-          groupId: snapshot.groupId,
           workspaceId: snapshot.workspaceId,
           sessionId: snapshot.sessionId,
           messageIds: [snapshot.lastMessageId, snapshot.inputMessageId],
         }, card)
       })
-      const target = runEventTarget(snapshot.roleId, snapshot.groupId, snapshot.workspaceId)
+      const target = runEventTarget(snapshot.roleId, snapshot.workspaceId)
       scheduleSession(target.targetKind, target.targetId, snapshot.sessionId)
       return true
     }
@@ -284,7 +282,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       registerEbRoleRunCard(state, {
         runId,
         roleId,
-        groupId: snapshot.groupId,
         workspaceId: snapshot.workspaceId,
         sessionId,
         inputMessageId: snapshot.inputMessageId,
@@ -296,7 +293,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
         retry: snapshot.retry,
       })
     })
-    const target = runEventTarget(snapshot.roleId, snapshot.groupId, snapshot.workspaceId)
+    const target = runEventTarget(snapshot.roleId, snapshot.workspaceId)
     scheduleSession(target.targetKind, target.targetId, snapshot.sessionId)
     return true
   }
@@ -309,14 +306,13 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
 
     const runId = String(runIdRaw || '').trim()
     const roleId = String(payload.roleId || '').trim()
-    const groupId = String(payload.groupId || '').trim()
     const workspaceId = String(payload.workspaceId || '').trim()
     const sessionId = String(payload.sessionId || '').trim()
     const eventTime = normalizeTimeMs(payload.createdAt)
     const incomingMessage = normalizeRuntimeVisibleMessage(payload.message, { eventTime })
     const messageId = String(incomingMessage?.id || '').trim()
     if (!runId || !roleId || !sessionId || !messageId) return false
-    const { targetKind, targetId } = runEventTarget(roleId, groupId, workspaceId)
+    const { targetKind, targetId } = runEventTarget(roleId, workspaceId)
 
     const box = ensureTargetChatBox(state, targetKind, targetId)
     const chat = ensureRuntimeTargetChat(state, targetKind, targetId, sessionId, eventTime)
@@ -379,7 +375,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           runId,
           status: String(payload.status || '').trim(),
           roleId,
-          groupId,
           workspaceId,
           sessionId,
           messageIds: [messageId, parentMid],
@@ -389,7 +384,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       const patch: any = {
         runId,
         roleId,
-        groupId,
         workspaceId,
         sessionId,
         inputMessageId: parentMid,
@@ -429,7 +423,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       runStatusChanged ||
       messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
     if (listStructureChanged) {
-      const fallbackTitle = targetKind === 'group' ? '群聊' : targetKind === 'workspace' ? '工作区会话' : '新聊天'
+      const fallbackTitle = targetKind === 'workspace' ? '工作区会话' : '新聊天'
       publishChatListFacts(box, chat, targetKind, targetId, fallbackTitle)
     }
 
@@ -462,7 +456,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
 
     const runId = String(runIdRaw || '').trim()
     const roleId = String(delta.roleId || '').trim()
-    const groupId = String(delta.groupId || '').trim()
     const workspaceId = String(delta.workspaceId || '').trim()
     const sessionId = String(delta.sessionId || '').trim()
     const messageId = String(delta.messageId || '').trim()
@@ -473,7 +466,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
 
     const eventTime = normalizeTimeMs(delta.createdAt)
     const messageCreatedAt = normalizeTimeMs(delta.messageCreatedAt, eventTime)
-    const { targetKind, targetId } = runEventTarget(roleId, groupId, workspaceId)
+    const { targetKind, targetId } = runEventTarget(roleId, workspaceId)
     const box = ensureTargetChatBox(state, targetKind, targetId)
     const chat = ensureRuntimeTargetChat(state, targetKind, targetId, sessionId, messageCreatedAt)
     if (!chat) return false
@@ -490,7 +483,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           id: messageId,
           type: String(delta.messageType || 'assistant').trim() || 'assistant',
           role: 'assistant',
-          speakerRoleId: String(delta.speakerRoleId || '').trim(),
           content: '',
           parentMid,
           branchId,
@@ -577,7 +569,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           runId,
           status: String(delta.status || '').trim(),
           roleId,
-          groupId,
           workspaceId,
           sessionId,
           messageIds: [messageId, parentMid],
@@ -596,7 +587,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       !!deltaTerminalStatus ||
       (Array.isArray(delta.partsDelta) && delta.partsDelta.length > 0)
     if (listStructureChanged) {
-      publishChatListFacts(box, chat, targetKind, targetId, targetKind === 'group' ? '群聊' : '新聊天')
+      publishChatListFacts(box, chat, targetKind, targetId, '新聊天')
     }
     const branch = ensureChatBranch(chat, branchId)
     if (branch) {
@@ -606,7 +597,6 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     const patch: any = {
       runId,
       roleId,
-      groupId,
       workspaceId,
       sessionId,
       inputMessageId: parentMid,
@@ -633,12 +623,11 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     const state = deps.getState()
     if (!state?.data) return false
     const roleId = String(task.roleId || '').trim()
-    const groupId = String(task.groupId || '').trim()
     const workspaceId = String(task.workspaceId || '').trim()
     const sessionId = String(task.sessionId || '').trim()
     const taskId = String(task.id || '').trim()
     if (!sessionId || !taskId) return false
-    const { targetKind, targetId } = runEventTarget(roleId, groupId, workspaceId)
+    const { targetKind, targetId } = runEventTarget(roleId, workspaceId)
     const chat = ensureRuntimeTargetChat(state, targetKind, targetId, sessionId, normalizeTimeMs(task.finishedAt || task.startedAt || task.submittedAt))
     if (!chat) return false
     const tasks = Array.isArray((chat as any).asyncToolTasks) ? (chat as any).asyncToolTasks : []
@@ -657,13 +646,12 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     const state = deps.getState()
     if (!state?.data) return false
     const roleId = String(update.roleId || '').trim()
-    const groupId = String(update.groupId || '').trim()
     const workspaceId = String(update.workspaceId || '').trim()
     const sessionId = String(update.sessionId || '').trim()
     const messageId = String(update.messageId || '').trim()
     const callId = String(update.callId || '').trim()
     if (!sessionId || !callId) return false
-    const { targetKind, targetId } = runEventTarget(roleId, groupId, workspaceId)
+    const { targetKind, targetId } = runEventTarget(roleId, workspaceId)
     const chat = ensureRuntimeTargetChat(state, targetKind, targetId, sessionId, normalizeTimeMs(update.createdAt))
     if (!chat) return false
     const messages = Array.isArray(chat.messages) ? chat.messages : []
@@ -697,7 +685,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
   function flushSession(targetKindOrRoleIdRaw: unknown, targetIdOrSessionIdRaw: unknown, sessionIdRaw?: unknown) {
     const hasKind = typeof sessionIdRaw !== 'undefined'
     const kindText = String(targetKindOrRoleIdRaw || '').trim()
-    const targetKind: RunEventTargetKind = !hasKind ? 'role' : kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+    const targetKind: RunEventTargetKind = !hasKind ? 'role' : kindText === 'workspace' ? 'workspace' : 'role'
     const targetId = String(hasKind ? targetIdOrSessionIdRaw : targetKindOrRoleIdRaw || '').trim()
     const sessionId = String(hasKind ? sessionIdRaw : targetIdOrSessionIdRaw || '').trim()
     if (!targetId || !sessionId) return false

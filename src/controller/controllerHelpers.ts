@@ -1,4 +1,4 @@
-import { NEW_ROLE_ID, NEW_GROUP_ID, NEW_WORKSPACE_ID } from '../domain/constants'
+import { NEW_ROLE_ID, NEW_WORKSPACE_ID } from '../domain/constants'
 import { emptyRoleToolPolicy } from '../domain/toolPolicy'
 import { refreshScopes } from '../domain/uiRefreshScope'
 
@@ -28,7 +28,6 @@ export function createModalHelpers(deps: { state: any; emitScope: (scope: string
     // cancelMermaidDrag handled by eventHandlers module
     state.modal = ''
     state.draft.deleteRoleId = ''
-    ;(state.draft as any).deleteGroupId = ''
     ;(state.draft as any).deleteWorkspaceId = ''
     state.draft.deleteProviderId = ''
     state.draft.roleToolAddOpen = false
@@ -36,7 +35,6 @@ export function createModalHelpers(deps: { state: any; emitScope: (scope: string
     state.draft.roleToolAddSelected = []
     ;(state.draft as any).renderSafetyPolicyTarget = ''
     state.draft.roleAvatarImageCropSrc = ''
-    ;(state.draft as any).groupAvatarImageCropSrc = ''
     if (String(state.draft.editRoleId || '') === NEW_ROLE_ID) {
       state.draft.editRoleId = ''
       state.draft.roleName = ''
@@ -54,19 +52,6 @@ export function createModalHelpers(deps: { state: any; emitScope: (scope: string
       state.draft.roleTemperatureEnabled = false
       state.draft.roleHookPromptPresetId = ''
       state.draft.roleToolPolicy = emptyRoleToolPolicy()
-    }
-    if (String((state.draft as any).editGroupId || '') === NEW_GROUP_ID) {
-      ;(state.draft as any).editGroupId = ''
-      ;(state.draft as any).groupName = ''
-      ;(state.draft as any).groupAvatarImage = ''
-      ;(state.draft as any).groupAvatarImageCropSrc = ''
-      ;(state.draft as any).groupPrompt = ''
-      ;(state.draft as any).groupMode = 'roundRobin'
-      ;(state.draft as any).groupMemberRoleIds = []
-      ;(state.draft as any).groupRoundRobinOrder = []
-      ;(state.draft as any).groupRandomWeights = {}
-      ;(state.draft as any).groupRandomMinCount = 1
-      ;(state.draft as any).groupRandomMaxCount = 2
     }
     if (String((state.draft as any).editWorkspaceId || '') === NEW_WORKSPACE_ID) {
       ;(state.draft as any).editWorkspaceId = ''

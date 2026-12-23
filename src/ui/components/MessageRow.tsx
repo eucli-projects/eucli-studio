@@ -3,7 +3,6 @@ import { Box, Button, Chip, Collapse, Paper, Stack, TextField, Typography } from
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import StorageIcon from '@mui/icons-material/Storage'
-import { EntityAvatar } from './avatar/EntityAvatar'
 import { isAssistantGenerating } from '../../domain/assistantRunState'
 import { messageVisibleText } from '../../domain/chatMessageDisplay'
 import { chatMessageMaterialKind, isAsyncToolResultMessage, isCompressionSummaryMessage, isSystemControlMessage } from '../../domain/message'
@@ -29,7 +28,7 @@ type MessageRole = 'user' | 'assistant'
 // uiPolicy 是「影响整列显示口径」的稳定集合：设置、字体、角色、推理展示等。
 // 它是单例对象（App 侧 useMemo），所以行级比较只需 `===`，不做任何深比较。
 export type MessageRowUiPolicy = {
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   roles: any[]
   activeRole: any
   loading: boolean
@@ -125,9 +124,6 @@ function MessageRowImpl(props: MessageRowProps) {
     cacheScope,
   } = props
   const {
-    activeTargetKind,
-    roles,
-    activeRole,
     loading,
     uiBusy,
     userMessageCollapseEnabled,
@@ -374,17 +370,6 @@ function MessageRowImpl(props: MessageRowProps) {
 
   const displayRole: MessageRole = chatMessageMaterialKind(m) === 'user' ? 'user' : 'assistant'
   const isUser = displayRole === 'user'
-  const speakerRoleId = !isUser ? String((m as any)?.speakerRoleId || '') : ''
-  const speakerRole =
-    !isUser && activeTargetKind === 'group'
-      ? roles.find((r0: any) => String(r0?.id || '') === speakerRoleId) || null
-      : !isUser
-        ? activeRole
-        : null
-  const roleName = String((speakerRole as any)?.name || (activeTargetKind === 'group' ? 'AI' : activeRole?.name || 'AI'))
-  // 头像与名字用于区分发言人，只有群聊存在多个发言人时才需要显示
-  const showSpeakerIdentity = activeTargetKind === 'group'
-  const roleAvatarImage = String((speakerRole as any)?.avatarImage || '')
   // 消息头模型文本：保持请求侧引用的原样，实际发出去的模型在底部元信息行展示。
   const roleModelText = !isUser ? formatModelRefText((m as any)?.modelRef) : ''
   const firstTokenText = !isUser ? formatFirstTokenMs(resolveFirstTokenDurationMs(m)) : ''
@@ -465,23 +450,11 @@ function MessageRowImpl(props: MessageRowProps) {
           outline: 'none',
         }}
       >
-        {!isUser && (showSpeakerIdentity || !!roleModelText) ? (
+        {!isUser && roleModelText ? (
           <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.75 }}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-              {showSpeakerIdentity ? <EntityAvatar kind="role" image={roleAvatarImage} size={66} /> : null}
-              <Stack spacing={0} sx={{ minWidth: 0 }}>
-                {showSpeakerIdentity ? (
-                  <Typography variant="subtitle1" sx={{ fontWeight: 900, minWidth: 0, fontSize: 20 }} noWrap>
-                    {roleName}
-                  </Typography>
-                ) : null}
-                {roleModelText ? (
-                  <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, lineHeight: 1.2 }} noWrap>
-                    {roleModelText}
-                  </Typography>
-                ) : null}
-              </Stack>
-            </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, lineHeight: 1.2 }} noWrap>
+              {roleModelText}
+            </Typography>
           </Stack>
         ) : null}
 

@@ -5,11 +5,11 @@ import { workspaceRoleTargetId } from './workspaceRoleTarget'
 // 四段身份 targetKind / targetId / roleId / chatId，标题这类事实要按 target 现查。
 //
 // 这个模块是「一条引用的事实住在哪」的唯一口径：
-//   盒子键   chatsByRole / chatsByGroup / chatsByWorkspace 的下标；
+//   盒子键   chatsByRole / chatsByWorkspace 的下标；
 //   索引 scope  sessionIndex.get 的寻址单位。
 // 桌面装配、收藏夹预取、启动预热都从这里取，不再各拼一遍合成键。
 
-export type SessionRefKind = 'role' | 'group' | 'workspace'
+export type SessionRefKind = 'role' | 'workspace'
 
 export type SessionRefIdentity = {
   targetKind: SessionRefKind
@@ -20,7 +20,7 @@ export type SessionRefIdentity = {
 
 export function normalizeSessionRefKind(raw: unknown): SessionRefKind {
   const text = String(raw || '').trim()
-  return text === 'group' ? 'group' : text === 'workspace' ? 'workspace' : 'role'
+  return text === 'workspace' ? 'workspace' : 'role'
 }
 
 // 归一化一条引用：工作区必须同时有两段身份，否则它对不上任何盒子。
@@ -44,12 +44,7 @@ export function sessionRefBoxKey(targetKind: SessionRefKind, targetId: string, r
 export function sessionRefBox(data: any, ref: SessionRefIdentity): any | null {
   const key = sessionRefBoxKey(ref.targetKind, ref.targetId, ref.roleId)
   if (!key) return null
-  const root =
-    ref.targetKind === 'group'
-      ? data?.chatsByGroup
-      : ref.targetKind === 'workspace'
-        ? data?.chatsByWorkspace
-        : data?.chatsByRole
+  const root = ref.targetKind === 'workspace' ? data?.chatsByWorkspace : data?.chatsByRole
   const box = root && typeof root === 'object' ? root[key] : null
   return box && typeof box === 'object' ? box : null
 }

@@ -9,7 +9,7 @@ type FavoriteFolderDeleteState = { open: boolean; folderId: string; mode: 'keep'
 type FavoriteFolderMoveContentsState = { open: boolean; folderId: string; targetFolderId: string }
 type FavoriteFolderMoveState = { open: boolean; folderId: string; parentId: string }
 type FavoriteFolderClearState = { open: boolean; folderId: string }
-type FavoriteDialogState = { open: boolean; targetKind: 'role' | 'group' | 'workspace'; targetId: string; chatId: string; title: string }
+type FavoriteDialogState = { open: boolean; targetKind: 'role' | 'workspace'; targetId: string; chatId: string; title: string }
 
 // 独立刷新：用 memo 隔离，只有自身输入变化时才重绘，不被无关整页刷新牵连。
 export const FavoriteFoldersDialogs = React.memo(function FavoriteFoldersDialogs(props: {

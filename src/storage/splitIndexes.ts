@@ -3,7 +3,7 @@ import { now } from '../core/utils'
 import { SPLIT_META_KEY, SPLIT_SCHEMA_VERSION } from '../domain/constants'
 import { normalizeChatMetas, type ChatMeta } from '../domain/chatMeta'
 import { normalizeSplitMeta } from '../domain/dataNormalizers'
-import { splitGroupChatIndexKey, splitRoleChatIndexKey } from '../domain/storageKeys'
+import { splitRoleChatIndexKey } from '../domain/storageKeys'
 import type { ProjectionScope } from './splitProjectionCache'
 
 export type SplitStorageReader = {
@@ -32,7 +32,7 @@ function stringMap(value: any): Record<string, string> {
 
 // loadSplitMetaSnapshot 只读一次 meta/index。
 //
-// 这里曾经扇出读取 chats/index + groups/index + providers/index 三份额外文档，
+// 这里曾经扇出读取 chats/index + providers/index 等额外文档，
 // 再逐个读 chats/<folder>/index 修复并回写。现在：
 //   - 目录事实（order / folder 映射）已由 studio 后端 meta() 纯组装进 meta/index；
 //   - 会话索引按 scope 懒加载（SplitProjectionCache）；
@@ -54,8 +54,6 @@ export async function loadSplitMetaSnapshot(storage: SplitStorageReader) {
     settings: cloneJsonData(meta.settings && typeof meta.settings === 'object' ? meta.settings : {}),
     roleOrder: stringList(meta.roleOrder),
     roleFolders: stringMap(meta.roleFolders),
-    groupOrder: stringList(meta.groupOrder),
-    groupFolders: stringMap(meta.groupFolders),
     providerOrder: stringList((meta as any).providerOrder),
     providerFolders: stringMap((meta as any).providerFolders),
     modelGroupOrder: stringList((meta as any).modelGroupOrder),
@@ -72,8 +70,8 @@ export async function loadProvidersFromStorage(_storage: SplitStorageReader, met
 }
 
 // chatIndexKeyFor 是 scope 到旧 storage key 的唯一映射，供迁移期读取使用。
-export function chatIndexKeyFor(scope: ProjectionScope, folder: string): string {
-  return scope.kind === 'group' ? splitGroupChatIndexKey(folder) : splitRoleChatIndexKey(folder)
+export function chatIndexKeyFor(_scope: ProjectionScope, folder: string): string {
+  return splitRoleChatIndexKey(folder)
 }
 
 export type StoredChatIndex = {

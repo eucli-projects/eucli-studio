@@ -14,13 +14,11 @@ function createHarness(options: { loadError?: Error } = {}) {
   const state: any = {
     data: {
       roles: [{ id: 'role-a' }],
-      groups: [{ id: 'group-a' }],
       chatsByRole: { 'role-a': createChatBox() },
-      chatsByGroup: { 'group-a': createChatBox() },
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+      ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
     },
-    draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+    draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
   }
   const emitScope = vi.fn()
   const showToast = vi.fn()
@@ -33,10 +31,6 @@ function createHarness(options: { loadError?: Error } = {}) {
     shrinkImageDataUrl: async (dataUrl: string) => dataUrl,
     filesImages: {},
     ensureChatLoaded: async () => {
-      if (options.loadError) throw options.loadError
-      return { id: 'chat-b', messages: [] }
-    },
-    ensureGroupChatLoaded: async () => {
       if (options.loadError) throw options.loadError
       return { id: 'chat-b', messages: [] }
     },
@@ -58,20 +52,6 @@ describe('会话选择通知', () => {
     expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.navigation())
     expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.composer())
     expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.chatList('role', 'role-a'))
-  })
-
-  it('群组会话选中时使用群组地址，不产生全局广播', async () => {
-    const harness = createHarness()
-    harness.state.draft.activeTargetKind = 'group'
-    harness.state.draft.activeGroupId = 'group-a'
-
-    await harness.editors.pickChatForActiveGroup('chat-b')
-    await vi.waitFor(() => {
-      expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.session('group', 'group-a', 'chat-b'))
-    })
-
-    expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.navigation())
-    expect(harness.emitScope).toHaveBeenCalledWith(refreshScopes.chatList('group', 'group-a'))
   })
 
   it('正文加载失败时仍只通知当前会话，不把整页拉回全局广播', async () => {

@@ -85,13 +85,10 @@ const LEGAL_CONFIG_TEXT = `{
     "revision": 1,
     "ui": {},
     "settings": {},
-    "groupOrder": [],
     "roleFolders": {},
-    "groupFolders": {},
     "providerFolders": {},
     "modelGroupFolders": {},
-    "activeChatByRole": {},
-    "activeChatByGroup": {}
+    "activeChatByRole": {}
   },
   "clientState": {}
 }
@@ -108,13 +105,10 @@ const INVALID_PREFERENCES_CONFIG_TEXT = `{
     "revision": 1,
     "ui": {},
     "settings": {},
-    "groupOrder": [],
     "roleFolders": {},
-    "groupFolders": {},
     "providerFolders": {},
     "modelGroupFolders": {},
-    "activeChatByRole": {},
-    "activeChatByGroup": {}
+    "activeChatByRole": {}
   },
   "clientState": {
     "preferences": "corrupted-preferences-shape"

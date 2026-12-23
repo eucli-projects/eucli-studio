@@ -16,7 +16,7 @@ import { isRenderableNode } from '../utils/renderable'
 import { useEvent } from './useEvent'
 import { useScopedUiVersion } from './useScopedUiVersion'
 
-type TargetKind = 'role' | 'group' | 'workspace'
+type TargetKind = 'role' | 'workspace'
 
 type FavoriteDialogState = { open: boolean; targetKind: TargetKind; targetId: string; roleId: string; chatId: string; title: string }
 
@@ -24,7 +24,6 @@ export function useFavoriteFolders(deps: {
   controller: any
   data: any
   roles: any[]
-  groups: any[]
   workspaces: any[]
   clearChatSessionRunNotice: (targetKind: TargetKind, targetId: string, chatId: string) => void
   requestSwitch: (chatId: any, opts?: any) => void
@@ -38,7 +37,6 @@ export function useFavoriteFolders(deps: {
     controller,
     data,
     roles,
-    groups,
     workspaces,
     clearChatSessionRunNotice,
     requestSwitch,
@@ -156,13 +154,6 @@ export function useFavoriteFolders(deps: {
       const rid = targetKind === 'workspace' ? String(roleId || '') : ''
       const cid = String(chatId || '')
       if (!tid || !cid || (targetKind === 'workspace' && !rid)) return null
-      if (targetKind === 'group') {
-        const box = (data as any)?.chatsByGroup?.[tid]
-        const chats = Array.isArray(box?.chats) ? box.chats : []
-        const chat = chats.find((c: any) => String(c?.id || '') === cid) || null
-        const meta = Array.isArray(box?.chatMetas) ? box.chatMetas.find((c: any) => String(c?.id || '') === cid) : null
-        return chat && meta ? { ...chat, ...meta } : chat || meta || null
-      }
       if (targetKind === 'workspace') {
         const box = (data as any)?.chatsByWorkspace?.[workspaceRoleTargetId(tid, rid)]
         const chats = Array.isArray(box?.chats) ? box.chats : []
@@ -179,15 +170,15 @@ export function useFavoriteFolders(deps: {
     [data],
   )
   const getFavoriteTargetMeta = React.useCallback(
-    (targetKind: TargetKind, targetId: string) => favoriteTargetMeta(targetKind, targetId, { roles, groups, workspaces }),
-    [groups, roles, workspaces],
+    (targetKind: TargetKind, targetId: string) => favoriteTargetMeta(targetKind, targetId, { roles, workspaces }),
+    [roles, workspaces],
   )
   // 一条收藏引用的统一解析：三态、标题、摘要、目标元信息、角色信息一次给出。
   // 层级视图、弹窗树、搜索都只认这里的结果，不再各自判断「查不到」是什么意思。
   const resolveFavoriteRef = React.useCallback(
     (ref: any): FavoriteFolderLevelEntry | null => {
       const targetKindText = String(ref?.targetKind || '').trim()
-      const targetKind = (targetKindText === 'group' ? 'group' : targetKindText === 'workspace' ? 'workspace' : 'role') as TargetKind
+      const targetKind: TargetKind = targetKindText === 'workspace' ? 'workspace' : 'role'
       const targetId = String(ref?.targetId || '')
       const roleId = String(ref?.roleId || '')
       const chatId = String(ref?.chatId || '')
@@ -201,7 +192,7 @@ export function useFavoriteFolders(deps: {
       const status: FavoriteRefStatus = chat ? 'loaded' : 'pending'
 
       const targetMeta = getFavoriteTargetMeta(targetKind, targetId)
-      const targetName = String(targetMeta?.name || (targetKind === 'group' ? '群聊' : targetKind === 'workspace' ? '工作区' : '角色'))
+      const targetName = String(targetMeta?.name || (targetKind === 'workspace' ? '工作区' : '角色'))
       const role =
         targetKind === 'workspace' && roleId
           ? roles.find((item: any) => String(item?.id || '') === roleId) || null
@@ -215,9 +206,7 @@ export function useFavoriteFolders(deps: {
           )
         : ''
       const title = chat
-        ? String(
-            (chat as any)?.title || (targetKind === 'group' ? '群聊' : targetKind === 'workspace' ? '工作区会话' : '新聊天'),
-          )
+        ? String((chat as any)?.title || (targetKind === 'workspace' ? '工作区会话' : '新聊天'))
         : SESSION_REF_PENDING_TITLE
 
       return {
@@ -395,8 +384,7 @@ export function useFavoriteFolders(deps: {
     if (!tid || !cid || (targetKind === 'workspace' && !rid)) return
     const targetKey = targetKind === 'workspace' ? workspaceRoleTargetId(tid, rid) : tid
     clearChatSessionRunNotice(targetKind, targetKey, cid)
-    if (targetKind === 'group') controller.actions.setActiveGroup?.(tid)
-    else if (targetKind === 'workspace') {
+    if (targetKind === 'workspace') {
       controller.actions.setActiveWorkspace?.(tid)
       controller.actions.setWorkspaceRole?.(rid)
     } else controller.actions.setActiveRole?.(tid)
@@ -407,7 +395,7 @@ export function useFavoriteFolders(deps: {
   const onFavoriteChatContextMenu = useEvent(
     (e: React.MouseEvent, folderId: string, targetKind: TargetKind, targetId: string, roleId: string, chatId: string, title: string) => {
       const fid = String(folderId || '')
-      const kind = targetKind === 'group' ? 'group' : targetKind === 'workspace' ? 'workspace' : 'role'
+      const kind: TargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
       const tid = String(targetId || '')
       const rid = kind === 'workspace' ? String(roleId || '') : ''
       const cid = String(chatId || '')
@@ -547,7 +535,7 @@ export function useFavoriteFolders(deps: {
         if (folderName.includes(q)) return true
         for (const ref of refs) {
           const targetKindText = String(ref?.targetKind || '').trim()
-          const targetKind = targetKindText === 'group' ? 'group' : targetKindText === 'workspace' ? 'workspace' : 'role'
+          const targetKind: TargetKind = targetKindText === 'workspace' ? 'workspace' : 'role'
           const targetId = String(ref?.targetId || '')
           const roleId = String(ref?.roleId || '')
           const chatId = String(ref?.chatId || '')

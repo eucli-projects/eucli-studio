@@ -3,7 +3,7 @@
 // 设置面板刷新行为：
 // - 注册表里声明的每个地址都必须真正驱动对应面板宿主重渲染；
 // - 无关地址不得让别的面板跟着重渲染；
-// - 供应商新建、群组“当前”标记这类回归必须由真实面板验证。
+// - 供应商新建、工作区“当前”标记这类回归必须由真实面板验证。
 import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +14,7 @@ import { SETTINGS_PANEL_REFRESH_SCOPES } from '../../domain/settingsRefreshScope
 import { createUiCore } from '../uiCore'
 import { SettingsPanelHost } from './SettingsPanelHost'
 import { ProvidersSettingsPanel } from './ProvidersSettingsPanel'
-import { GroupsSettingsPanel } from './GroupsSettingsPanel'
+import { WorkspacesSettingsPanel } from './WorkspacesSettingsPanel'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -36,7 +36,6 @@ function createBaseState() {
     loading: false,
     data: {
       roles: [],
-      groups: [],
       workspaces: [],
       settings: {
         providers: [],
@@ -117,20 +116,20 @@ describe('设置面板自订阅', () => {
   it('无关地址只刷新对应面板', () => {
     const state = createBaseState()
     const { controller, uiCore } = createController(state)
-    const renders = { providers: 0, groups: 0 }
+    const renders = { providers: 0, workspaces: 0 }
 
     act(() => {
       root.render(
         <>
           <SettingsPanelHost controller={controller} tab="providers" render={() => { renders.providers += 1; return null }} />
-          <SettingsPanelHost controller={controller} tab="groups" render={() => { renders.groups += 1; return null }} />
+          <SettingsPanelHost controller={controller} tab="workspaces" render={() => { renders.workspaces += 1; return null }} />
         </>,
       )
     })
-    expect(renders).toEqual({ providers: 1, groups: 1 })
+    expect(renders).toEqual({ providers: 1, workspaces: 1 })
 
     act(() => uiCore.emitScope(refreshScopes.entities('providers')))
-    expect(renders).toEqual({ providers: 2, groups: 1 })
+    expect(renders).toEqual({ providers: 2, workspaces: 1 })
   })
 
   it('工具并行上限地址只刷新会话面板，不惊动其他面板', () => {
@@ -186,30 +185,30 @@ describe('设置面板自订阅', () => {
     expect(host!.textContent).toContain('供应商乙')
   })
 
-  it('群组导航变化后“当前”标记立即移动', () => {
+  it('工作区导航变化后“当前”标记立即移动', () => {
     const state = createBaseState()
-    state.data.groups = [
-      { id: 'g1', name: '甲组', memberRoleIds: [] },
-      { id: 'g2', name: '乙组', memberRoleIds: [] },
+    state.data.workspaces = [
+      { id: 'w1', name: '甲区', directories: [], registeredRoleIds: [] },
+      { id: 'w2', name: '乙区', directories: [], registeredRoleIds: [] },
     ]
     state.data.roles = [{ id: 'r1', name: '角色一' }]
-    state.draft.activeTargetKind = 'group'
-    state.draft.activeGroupId = 'g1'
+    state.draft.activeTargetKind = 'workspace'
+    state.draft.activeWorkspaceId = 'w1'
     const { controller, uiCore } = createController(state)
 
     act(() => {
       root.render(
         <SettingsPanelHost
           controller={controller}
-          tab="groups"
+          tab="workspaces"
           render={(panelState) => (
-            <GroupsSettingsPanel
+            <WorkspacesSettingsPanel
               controller={controller}
               loading={panelState.loading}
-              groups={panelState.groups}
+              workspaces={panelState.workspaces}
               roles={panelState.roles}
               draft={panelState.draft}
-              activeGroupId={panelState.activeGroupId}
+              activeWorkspaceId={panelState.activeWorkspaceId}
               activeTargetKind={panelState.activeTargetKind}
             />
           )}
@@ -217,15 +216,15 @@ describe('设置面板自订阅', () => {
       )
     })
 
-    expect(host!.textContent).toContain('甲组 · 当前')
-    expect(host!.textContent).not.toContain('乙组 · 当前')
+    expect(host!.textContent).toContain('甲区 · 当前')
+    expect(host!.textContent).not.toContain('乙区 · 当前')
 
     act(() => {
-      state.draft.activeGroupId = 'g2'
+      state.draft.activeWorkspaceId = 'w2'
       uiCore.emitScope(refreshScopes.navigation())
     })
 
-    expect(host!.textContent).toContain('乙组 · 当前')
-    expect(host!.textContent).not.toContain('甲组 · 当前')
+    expect(host!.textContent).toContain('乙区 · 当前')
+    expect(host!.textContent).not.toContain('甲区 · 当前')
   })
 })

@@ -14,7 +14,7 @@ import { createChatBodyLoader, type ChatBodyLoader } from '../storage/chatBodyLo
 import { createSessionWindowLoader, type SessionWindowLoader, type SessionWindowRefreshOptions } from '../storage/sessionWindowLoader'
 import { sessionIdentityFromMeta } from '../domain/sessionIdentity'
 import { normalizeStoredChatIndex } from '../storage/splitIndexes'
-import { splitChatKey, splitGroupChatIndexKey, splitGroupChatKey, splitRoleChatIndexKey } from '../domain/storageKeys'
+import { splitChatKey, splitRoleChatIndexKey } from '../domain/storageKeys'
 import type { SessionSwitchClient } from '../protocol/sessionSwitchProtocol'
 
 // 切换管线装配：把 SplitProjectionCache / ActiveSelectionWriter / ChatBodyLoader
@@ -66,13 +66,13 @@ export type ProjectionPipeline = {
   isChatIndexSnapshotCurrent: (scope: SessionIndexScope, snapshot: ChatIndexSnapshot | null) => boolean
   loadOlderMessages: (scope: ProjectionScope, chatId: string) => Promise<any>
   reloadChatBody: (scope: ProjectionScope, chatId: string, options?: SessionWindowRefreshOptions) => Promise<any>
-  invalidateSessionIndex: (kind: 'role' | 'group', targetId: string) => void
+  invalidateSessionIndex: (kind: 'role', targetId: string) => void
   invalidateCatalog: () => void
   invalidateChatBody: (scope: ProjectionScope, chatId: string) => void
   invalidateSessionWindow: (scope: ProjectionScope, chatId: string) => void
   // 删除会话：正文与分页状态一起作废（写路径不得使用）。
   invalidateChatSession: (scope: ProjectionScope, chatId: string) => void
-  // 删除 target（角色 / 群组）：该 scope 下所有会话正文与分页一起作废。
+  // 删除 target（角色）：该 scope 下所有会话正文与分页一起作废。
   invalidateScopeSessions: (scope: ProjectionScope) => void
   invalidateAll: () => void
   folderForScope: (scope: ProjectionScope) => string
@@ -112,33 +112,27 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
     // catalog 是目录事实的缓存层：命中时零 I/O，未命中才回落到 meta 文档。
     const catalog = cache.peekCatalog()
     if (catalog) {
-      const folders = scope.kind === 'group' ? catalog.groupFolders : catalog.roleFolders
-      const folder = String(folders?.[scope.targetId] || '').trim()
+      const folder = String(catalog.roleFolders?.[scope.targetId] || '').trim()
       if (folder) return folder
     }
     const meta = getSplitMetaCache()
-    const folders = scope.kind === 'group' ? meta?.groupFolders : meta?.roleFolders
-    return String(folders?.[scope.targetId] || '').trim()
+    return String(meta?.roleFolders?.[scope.targetId] || '').trim()
   }
 
-  function chatIndexKeyFor(folder: string, scope: ProjectionScope): string {
-    return scope.kind === 'group' ? splitGroupChatIndexKey(folder) : splitRoleChatIndexKey(folder)
+  function chatIndexKeyFor(folder: string): string {
+    return splitRoleChatIndexKey(folder)
   }
 
-  function chatBodyKeyFor(folder: string, scope: ProjectionScope, chatId: string): string {
-    return scope.kind === 'group' ? splitGroupChatKey(folder, chatId) : splitChatKey(folder, chatId)
+  function chatBodyKeyFor(folder: string, chatId: string): string {
+    return splitChatKey(folder, chatId)
   }
 
   // 目录事实直接来自 meta/index：后端 meta() 已是纯组装，目录字段随它一次返回。
-  // 这是「删 4-key 扇出」的实现点：不再单独读 chats/index、groups/index、
-  // providers/index、model-groups/index 四份文档。
   async function loadCatalog(): Promise<CatalogSnapshot> {
     const meta = await loadMetaDoc()
     return normalizeCatalogSnapshot({
       roleOrder: meta?.roleOrder,
       roleFolders: meta?.roleFolders,
-      groupOrder: meta?.groupOrder,
-      groupFolders: meta?.groupFolders,
       providerOrder: meta?.providerOrder,
       providerFolders: meta?.providerFolders,
       modelGroupOrder: meta?.modelGroupOrder,
@@ -150,15 +144,14 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
   async function readStoredChatIndex(scope: SessionIndexScope): Promise<ChatIndexSnapshot | null> {
     // 工作区索引只有新协议通道：旧的 chats/<folder>/index 形态从来不存在。
     if (scope.kind === 'workspace') return null
-    // 收敛成正文通道认的 scope：下面这段只服务 role / group 的旧 storage key。
+    // 收敛成正文通道认的 scope：下面这段只服务 role 的旧 storage key。
     const storedScope: ProjectionScope = { kind: scope.kind, targetId: scope.targetId }
     const meta = await loadMetaDoc()
-    const folders = storedScope.kind === 'group' ? meta?.groupFolders : meta?.roleFolders
-    const folder = String(folders?.[storedScope.targetId] || '').trim()
+    const folder = String(meta?.roleFolders?.[storedScope.targetId] || '').trim()
     if (!folder) return null
-    const raw = await storage.get(chatIndexKeyFor(folder, storedScope)).catch(() => null)
+    const raw = await storage.get(chatIndexKeyFor(folder)).catch(() => null)
     if (!raw || typeof raw !== 'object') return null
-    const stored = normalizeStoredChatIndex(raw, storedScope, storedScope.kind === 'group' ? '群聊' : '新聊天')
+    const stored = normalizeStoredChatIndex(raw, storedScope, '新聊天')
     return {
       scope: stored.scope,
       activeChatId: stored.activeChatId,
@@ -247,10 +240,9 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
   // 迁移垫片：后端还没有 setActiveChat 时，只写 activeChatId 一格。
   async function writeLegacySelection(scope: ProjectionScope, chatId: string) {
     const meta = await loadMetaDoc()
-    const folders = scope.kind === 'group' ? meta?.groupFolders : meta?.roleFolders
-    const folder = String(folders?.[scope.targetId] || '').trim()
-    if (!folder) throw new Error(scope.kind === 'group' ? '群组不存在' : '角色不存在')
-    await storage.set(chatIndexKeyFor(folder, scope), { activeChatId: chatId })
+    const folder = String(meta?.roleFolders?.[scope.targetId] || '').trim()
+    if (!folder) throw new Error('角色不存在')
+    await storage.set(chatIndexKeyFor(folder), { activeChatId: chatId })
   }
 
   const activeSelection = createActiveSelectionWriter({
@@ -305,7 +297,7 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
     // 由上层注入（从本地会话的活动分支读），拿不到就退回业务端默认路径。
     headFor: (scope, chatId) => {
       try {
-        // 正文窗口只服务 role / group：workspace 的正文由 workspaceManager 自己的通道加载。
+        // 正文窗口只服务 role：workspace 的正文由 workspaceManager 自己的通道加载。
         if (scope.kind === 'workspace') return ''
         return String(deps.resolveBranchHead?.({ kind: scope.kind, targetId: scope.targetId }, chatId) || '').trim()
       } catch (_) {
@@ -350,18 +342,17 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
         return chat
       }
       const meta = await loadMetaDoc()
-      const folders = scope.kind === 'group' ? meta?.groupFolders : meta?.roleFolders
-      const folder = String(folders?.[scope.targetId] || '').trim()
-      if (!folder) throw new Error(scope.kind === 'group' ? '群组不存在' : '角色不存在')
+      const folder = String(meta?.roleFolders?.[scope.targetId] || '').trim()
+      if (!folder) throw new Error('角色不存在')
       // 会话正文始终读业务端原始文档：前端是唯一真解析方。
-      const raw = await storage.get(chatBodyKeyFor(folder, scope, chatId))
+      const raw = await storage.get(chatBodyKeyFor(folder, chatId))
       // 正文就绪是纯咨询边界：只上报，不门控任何渲染。
       span?.mark('frontend.bodyReady', loadId ? { loadId } : undefined)
       return raw
     },
   })
 
-  function invalidateSessionIndex(kind: 'role' | 'group', targetId: string) {
+  function invalidateSessionIndex(kind: 'role', targetId: string) {
     cache.invalidateScope({ kind, targetId })
   }
 
@@ -395,7 +386,7 @@ export function createProjectionPipeline(deps: ProjectionPipelineDeps): Projecti
     sessionWindows.invalidate(scope, chatId)
   }
 
-  // 删除角色 / 群组：整个 scope 的正文与分页一起换代。
+  // 删除角色：整个 scope 的正文与分页一起换代。
   function invalidateScopeSessions(scope: ProjectionScope) {
     chatBodies.invalidateScope(scope)
     sessionWindows.invalidateScope(scope)

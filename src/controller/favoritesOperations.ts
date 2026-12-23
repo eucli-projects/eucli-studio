@@ -11,7 +11,6 @@ export function createFavoritesOperations(deps: {
   showToast?: AiChatShowToast
   activeTargetKind: () => string
   activeRole: () => any
-  activeGroup: () => any
 }) {
   const { getState, save, emitScope, showToast } = deps
 
@@ -22,7 +21,7 @@ export function createFavoritesOperations(deps: {
 
   function normalizeTargetKind(targetKind: any) {
     const kindText = String(targetKind || '').trim()
-    return kindText === 'group' ? 'group' : kindText === 'workspace' ? 'workspace' : 'role'
+    return kindText === 'workspace' ? 'workspace' : 'role'
   }
 
   function favoriteRefTarget(targetKind: any, targetId: any, roleId: any) {

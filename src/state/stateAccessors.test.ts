@@ -3,13 +3,11 @@ import { createStateAccessors } from './stateAccessors'
 
 function createAccessors(activeRoleId: string, registeredRoleIds: string[] = ['role-a']) {
   const state: any = {
-    draft: { activeTargetKind: 'workspace', activeRoleId, activeGroupId: '', activeWorkspaceId: 'ws-1' },
+    draft: { activeTargetKind: 'workspace', activeRoleId, activeWorkspaceId: 'ws-1' },
     data: {
       roles: [{ id: 'role-a' }, { id: 'role-b' }],
-      groups: [],
       workspaces: [{ id: 'ws-1', registeredRoleIds }],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {
         'ws-1::role-b': { activeChatId: 'chat-b1', chatMetas: [], chats: [{ id: 'chat-b1' }] },
       },

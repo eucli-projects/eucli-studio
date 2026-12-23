@@ -26,10 +26,8 @@ function createHarness() {
   const state: any = {
     data: {
       roles: [{ id: BOUNDARY_ROLE_ID, name: '角色 A' }],
-      groups: [],
       workspaces: [],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
     },
     activeRunCards: [],

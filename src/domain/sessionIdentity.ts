@@ -19,7 +19,7 @@ export type ChatSessionIdentity = {
 }
 
 export type SessionIdentityScope = {
-  kind: 'role' | 'group'
+  kind: 'role'
   targetId: string
 }
 
@@ -35,7 +35,7 @@ export type SessionIdentityResolver = (
 //
 // 它们只是渲染用的兜底文案，不是会话事实：任何「事实归并」都必须把它们
 // 当作缺失处理，否则一次兜底就会把用户真实改过的标题覆盖掉。
-const GENERIC_SESSION_TITLES = new Set(['新聊天', '群聊', '工作区会话'])
+const GENERIC_SESSION_TITLES = new Set(['新聊天', '工作区会话'])
 
 export function isGenericSessionTitle(title: unknown): boolean {
   const text = String(title ?? '').trim()

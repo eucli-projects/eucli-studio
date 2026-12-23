@@ -12,7 +12,7 @@ import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../../domain/
 import { refreshScopes } from '../../domain/uiRefreshScope'
 import { useScopedUiVersion } from '../hooks/useScopedUiVersion'
 
-type TargetKind = 'role' | 'group' | 'workspace'
+type TargetKind = 'role' | 'workspace'
 
 function sessionOperationIds(targetKind: TargetKind, targetId: string) {
   if (targetKind !== 'workspace') return { workspaceId: targetId, roleId: '' }
@@ -257,7 +257,6 @@ export const ChatContextMenus = React.memo(function ChatContextMenus(props: {
               closeFavoriteChatMenu()
               Promise.resolve()
                 .then(() => {
-                  if (targetKind === 'group') return controller.actions.aiGenerateGroupChatTitle?.(targetId, chatId)
                   if (targetKind === 'workspace') return controller.actions.aiGenerateWorkspaceChatTitle?.(targetId, roleId, chatId)
                   return controller.actions.aiGenerateChatTitle?.(targetId, chatId)
                 })
@@ -299,7 +298,6 @@ export const ChatContextMenus = React.memo(function ChatContextMenus(props: {
               closeChatMenu()
               Promise.resolve()
                 .then(() => {
-                  if (targetKind === 'group') return controller.actions.aiGenerateGroupChatTitle?.(targetId, chatId)
                   if (targetKind === 'workspace') return controller.actions.aiGenerateWorkspaceChatTitle?.(chatMenuIds.workspaceId, chatMenuIds.roleId, chatId)
                   return controller.actions.aiGenerateChatTitle?.(targetId, chatId)
                 })

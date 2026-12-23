@@ -14,8 +14,6 @@ export function useRunningSessionNavigation(deps: {
     if (entry.targetKind === 'workspace') {
       actions?.setActiveWorkspace?.(entry.workspaceId)
       actions?.setWorkspaceRole?.(entry.roleId)
-    } else if (entry.targetKind === 'group') {
-      actions?.setActiveGroup?.(entry.groupId)
     } else {
       actions?.setActiveRole?.(entry.roleId)
     }

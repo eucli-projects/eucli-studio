@@ -33,7 +33,7 @@ export type ComposerToolEntriesContext = {
   loading: boolean
   activeRole: any
   hasActiveChat: boolean
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   roleSessionControlsEnabled: boolean
 
   openImagePicker: (anchor: HTMLElement | null) => void

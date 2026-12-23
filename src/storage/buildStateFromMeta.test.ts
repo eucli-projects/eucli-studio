@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CLIENT_PREFERENCES_KEY, SESSION_FAVORITES_KEY, STICKERS_KEY, VERSION } from '../domain/constants'
-import { splitGroupKey, splitRoleKey } from '../domain/storageKeys'
+import { splitRoleKey } from '../domain/storageKeys'
 import { buildStateFromMeta } from './buildStateFromMeta'
 import { createLazyChatStore } from './lazyChatStore'
 
@@ -8,7 +8,7 @@ const meta = {
   schemaVersion: 1,
   dataVersion: VERSION,
   updatedAt: 100,
-  ui: { activeRoleId: 'role-1', activeGroupId: '', activeWorkspaceId: '', activeTargetKind: 'role' },
+  ui: { activeRoleId: 'role-1', activeWorkspaceId: '', activeTargetKind: 'role' },
   settings: {
     streamEnabled: true,
     branchTree: { dir: 'lr' },
@@ -16,8 +16,6 @@ const meta = {
   },
   roleOrder: ['role-1'],
   roleFolders: { 'role-1': '角色一' },
-  groupOrder: ['group-1'],
-  groupFolders: { 'group-1': '群组一' },
 }
 
 function memoryStorage(initial: Record<string, any> = {}) {
@@ -30,8 +28,6 @@ function memoryStorage(initial: Record<string, any> = {}) {
           return { folders: [], chatRefsByFolderId: {} }
         case splitRoleKey('角色一'):
           return { id: 'role-1', name: '角色一' }
-        case splitGroupKey('群组一'):
-          return { id: 'group-1', name: '群组一' }
         default:
           return initial[key] ?? null
       }
@@ -42,28 +38,22 @@ function memoryStorage(initial: Record<string, any> = {}) {
 }
 
 function indexLoader() {
-  return vi.fn(async ({ kind, targetId }: { kind: 'role' | 'group' | 'workspace'; targetId: string }): Promise<any> => {
+  return vi.fn(async ({ kind, targetId }: { kind: 'role' | 'workspace'; targetId: string }): Promise<any> => {
     if (kind === 'role' && targetId === 'role-1') {
       return { activeChatId: 'chat-1', chatMetas: [{ id: 'chat-1', title: '会话' }] }
-    }
-    if (kind === 'group' && targetId === 'group-1') {
-      return { activeChatId: '', chatMetas: [] }
     }
     return null
   })
 }
 
 describe('buildStateFromMeta', () => {
-  it('装配角色 / 群组 / 派生 settings，并装索引事实', async () => {
+  it('装配角色 / 派生 settings，并装索引事实', async () => {
     const data = await buildStateFromMeta({ meta, storage: memoryStorage(), loadChatIndex: indexLoader() })
 
     expect(data.roles).toHaveLength(1)
     expect(data.roles[0]).toMatchObject({ id: 'role-1', name: '角色一' })
-    expect(data.groups).toHaveLength(1)
-    expect(data.groups[0]).toMatchObject({ id: 'group-1', name: '群组一' })
     expect(data.chatsByRole['role-1']).toMatchObject({ activeChatId: 'chat-1', chats: [] })
     expect(data.chatsByRole['role-1'].chatMetas[0].id).toBe('chat-1')
-    expect(data.chatsByGroup['group-1']).toMatchObject({ activeChatId: '', chats: [] })
     expect(data.settings.streamEnabled).toBe(true)
     expect(data.settings.stickers).toMatchObject({ enabled: true, categories: ['默认'] })
     expect(data.settings.providers[0]).toMatchObject({ id: 'p1', name: '供应商' })

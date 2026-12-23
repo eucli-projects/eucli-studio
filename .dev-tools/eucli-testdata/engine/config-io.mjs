@@ -25,19 +25,6 @@ function normalizeObjectMap(value, label) {
   return { ...value }
 }
 
-function normalizeStringArray(value, label) {
-  if (value === undefined || value === null) return []
-  if (!Array.isArray(value)) {
-    throw new TestDataError(`${label} 必须是字符串数组`)
-  }
-  return value.map((item, index) => {
-    if (typeof item !== 'string') {
-      throw new TestDataError(`${label}[${index}] 必须是字符串`)
-    }
-    return item
-  })
-}
-
 function normalizeTimestamp(value, label) {
   if (value === undefined || value === null) return 0
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -103,13 +90,10 @@ export function normalizeClientConfig(raw) {
       revision: normalizeTimestamp(rawProjection.revision, 'projection.revision'),
       ui: normalizeObjectMap(rawProjection.ui, 'projection.ui'),
       settings: normalizeObjectMap(rawProjection.settings, 'projection.settings'),
-      groupOrder: normalizeStringArray(rawProjection.groupOrder, 'projection.groupOrder'),
       roleFolders: normalizeStringMap(rawProjection.roleFolders, 'projection.roleFolders'),
-      groupFolders: normalizeStringMap(rawProjection.groupFolders, 'projection.groupFolders'),
       providerFolders: normalizeStringMap(rawProjection.providerFolders, 'projection.providerFolders'),
       modelGroupFolders: normalizeStringMap(rawProjection.modelGroupFolders, 'projection.modelGroupFolders'),
       activeChatByRole: normalizeStringMap(rawProjection.activeChatByRole, 'projection.activeChatByRole'),
-      activeChatByGroup: normalizeStringMap(rawProjection.activeChatByGroup, 'projection.activeChatByGroup'),
     },
     clientState: { ...rawClientState },
   }

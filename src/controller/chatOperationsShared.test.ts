@@ -7,14 +7,12 @@ function createHarness() {
   const state: any = {
     data: {
       roles: [],
-      groups: [],
       workspaces: [],
       chatsByRole: {},
-      chatsByGroup: {},
       chatsByWorkspace: {},
-      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+      ui: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
     },
-    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: 'ws-1' },
+    draft: { activeTargetKind: 'workspace', activeRoleId: 'role-a', activeWorkspaceId: 'ws-1' },
   }
   const reloadWorkspaceSession = vi.fn(async (workspaceId: string, roleId: string, sessionId: string) => ({
     id: sessionId,
@@ -80,7 +78,6 @@ describe('刷新落点不得覆盖更新的选中事实', () => {
     const state: any = {
       data: {
         roles: [{ id: 'role-a', name: '角色 A' }],
-        groups: [],
         workspaces: [],
         chatsByRole: {
           'role-a': {
@@ -88,11 +85,10 @@ describe('刷新落点不得覆盖更新的选中事实', () => {
             chats: [{ id: 'chat-1', messages: [] }, { id: 'chat-2', messages: [] }],
           },
         },
-        chatsByGroup: {},
         chatsByWorkspace: {},
-        ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+        ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
       },
-      draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+      draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
     }
     const shared = createChatOperationsShared({
       getState: () => state,
@@ -116,14 +112,12 @@ describe('写路径的正文缓存失效', () => {
     const state: any = {
       data: {
         roles: [{ id: 'role-a', name: '角色 A' }],
-        groups: [],
         workspaces: [],
         chatsByRole: { 'role-a': { activeChatId: 'chat-1', chats: [] } },
-        chatsByGroup: {},
         chatsByWorkspace: {},
-        ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+        ui: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
       },
-      draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeGroupId: '', activeWorkspaceId: '' },
+      draft: { activeTargetKind: 'role', activeRoleId: 'role-a', activeWorkspaceId: '' },
     }
     const invalidateChatBody = vi.fn()
     const reloadRoleSession = vi.fn(async (_roleId: string, sessionId: string) => ({ id: sessionId, messages: [] }))

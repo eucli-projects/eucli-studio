@@ -13,7 +13,7 @@ export function RoleSidebarPanel(props: {
   refreshVersion: string
   roles: any[]
   activeRoleId: string
-  activeTargetKind: 'role' | 'group' | 'workspace'
+  activeTargetKind: 'role' | 'workspace'
   activeChatId: string
   data: any
   pendingChat: any
@@ -23,7 +23,7 @@ export function RoleSidebarPanel(props: {
   openPluginSettings: (tab: any) => void
   fmtTime: (value: number) => string
   chatSessionRunIndicatorKind: (
-    targetKind: 'role' | 'group' | 'workspace',
+    targetKind: 'role' | 'workspace',
     targetId: string,
     chat: any,
     selected: boolean,
