@@ -175,7 +175,6 @@ test('preferences：--append 两批并存且 revision 单调递增', (t) => {
     assert.ok(key in after.projection.roleFolders)
   }
   assert.ok(Object.keys(after.projection.roleFolders).some((key) => key.includes('b002')))
-  assert.equal(after.projection.groupOrder.length, 4)
   assert.equal(after.clientState.preferences.ui.wallpaper.presets.length, 4)
   assert.equal(fs.readdirSync(path.join(outDir, 'wallpapers')).length, 4)
 })
@@ -192,9 +191,6 @@ test('bulk-layout：scale 线性放缩并准确汇报计数', (t) => {
   const expectedOne = {
     roleFolders: 12,
     activeChatByRole: 12,
-    groupFolders: 4,
-    groupOrder: 4,
-    activeChatByGroup: 4,
     providerFolders: 6,
     modelGroupFolders: 4,
   }
@@ -205,13 +201,9 @@ test('bulk-layout：scale 线性放缩并准确汇报计数', (t) => {
   const configOne = readConfig(outOne)
   const configTwo = readConfig(outTwo)
   assert.equal(Object.keys(configOne.projection.roleFolders).length, 12)
-  assert.equal(Object.keys(configOne.projection.groupFolders).length, 4)
-  assert.equal(configOne.projection.groupOrder.length, 4)
   assert.equal(Object.keys(configOne.projection.providerFolders).length, 6)
   assert.equal(Object.keys(configOne.projection.modelGroupFolders).length, 4)
   assert.equal(Object.keys(configTwo.projection.roleFolders).length, 24)
-  assert.equal(Object.keys(configTwo.projection.groupFolders).length, 8)
-  assert.equal(configTwo.projection.groupOrder.length, 8)
   assert.equal(Object.keys(configTwo.projection.providerFolders).length, 12)
   assert.equal(Object.keys(configTwo.projection.modelGroupFolders).length, 8)
   assert.equal(configTwo.projection.updatedAt, batchBaseTime(1))
@@ -248,13 +240,9 @@ test('bulk-layout：--append 批次隔离且 revision 单调递增', (t) => {
     assert.ok(key in after.projection.roleFolders)
   }
   assert.ok(Object.keys(after.projection.roleFolders).some((key) => key.includes('b002')))
-  assert.equal(after.projection.groupOrder.length, 8)
   assert.deepEqual(second.counts['bulk-layout'], {
     roleFolders: 12,
     activeChatByRole: 12,
-    groupFolders: 4,
-    groupOrder: 4,
-    activeChatByGroup: 4,
     providerFolders: 6,
     modelGroupFolders: 4,
   })

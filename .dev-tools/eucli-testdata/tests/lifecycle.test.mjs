@@ -46,13 +46,10 @@ test('fresh → append → reset → clean 全生命周期', (t) => {
   assert.equal(freshConfig.eucliBoxDisconnected, false)
   assert.equal(freshConfig.projection.updatedAt, BATCH_ONE_BASE_TIME_MS)
   assert.equal(freshConfig.projection.revision, BATCH_ONE_BASE_TIME_MS)
-  assert.deepEqual(freshConfig.projection.groupOrder, [])
   assert.deepEqual(freshConfig.projection.roleFolders, {})
-  assert.deepEqual(freshConfig.projection.groupFolders, {})
   assert.deepEqual(freshConfig.projection.providerFolders, {})
   assert.deepEqual(freshConfig.projection.modelGroupFolders, {})
   assert.deepEqual(freshConfig.projection.activeChatByRole, {})
-  assert.deepEqual(freshConfig.projection.activeChatByGroup, {})
   assert.deepEqual(freshConfig.clientState, {})
 
   const freshManifest = readManifest(outDir)
