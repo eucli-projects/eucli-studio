@@ -15,6 +15,7 @@ const MIGRATION_STAGE_LABELS: Record<string, string> = {
   verifying: '核对迁移结果',
   recovering: '恢复上次现场',
   starting_systems: '启动核心服务',
+  completed: '升级完成',
 }
 
 function migrationStageLabel(startup: BoxStartupStatus | null | undefined): string {
@@ -98,9 +99,12 @@ export function EucliBoxConnectionOverlay(props: EucliBoxConnectionOverlayProps)
   }, [onStartDragging])
 
   const startup = bootstrap?.startup || null
+  const migrationCompleted = startup?.stage === 'completed'
   const migrationPercent = Math.max(0, Math.min(100, Math.round(startup?.percent || 0)))
   const hasDeterminateProgress = !!startup && startup.percent > 0
-  const dialogTitle = phase === 'migrating' ? 'eucli-box 正在升级数据' : '连接 eucli-box'
+  const dialogTitle = phase === 'migrating'
+    ? (migrationCompleted ? 'eucli-box 数据升级完成' : 'eucli-box 正在升级数据')
+    : '连接 eucli-box'
 
   return (
     <div className="eucliConnectOverlay" role="dialog" aria-modal="true" aria-labelledby="eucliConnectTitle" onPointerDown={onOverlayPointerDown}>
@@ -154,9 +158,13 @@ export function EucliBoxConnectionOverlay(props: EucliBoxConnectionOverlayProps)
               {bootstrap?.eucliBoxVersion ? (
                 <div><dt>业务端版本</dt><dd>{bootstrap.eucliBoxVersion}</dd></div>
               ) : null}
-              <div><dt>业务写入保护</dt><dd>已暂停写入</dd></div>
+              <div><dt>业务写入保护</dt><dd>{migrationCompleted ? '即将恢复服务' : '已暂停写入'}</dd></div>
             </dl>
-            <p className="eucliMigrationNote">升级期间已自动拦截写入请求以保护数据安全，完成后将自动进入工作区，无需手动刷新。</p>
+            <p className="eucliMigrationNote">
+              {migrationCompleted
+                ? '数据升级已全部完成，正在为您自动切换至工作区，请稍候。'
+                : '升级期间已自动拦截写入请求以保护数据安全，完成后将自动进入工作区，无需手动刷新。'}
+            </p>
           </div>
         ) : null}
         {phase === 'error' ? (

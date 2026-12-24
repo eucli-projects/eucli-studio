@@ -11,14 +11,19 @@ import (
 	"sync"
 	"time"
 
+	"eucli-studio-backend/internal/ebcontract"
+
 	"github.com/gorilla/websocket"
 )
 
 // 事件桥重连退避（design-5 第九节第 7 条）：1.5s 固定节奏改指数退避。
+// 迁移进度卡片出现后至少保持 eventBridgeMigrationMinDisplay（展示 100% 完成态），
+// 避免极速迁移导致页面闪一下就消失。
 const (
-	eventBridgeInitialBackoff          = 500 * time.Millisecond
-	eventBridgeMaxBackoff              = 30 * time.Second
-	eventBridgeMigrationPollInterval   = 350 * time.Millisecond
+	eventBridgeInitialBackoff        = 500 * time.Millisecond
+	eventBridgeMaxBackoff            = 30 * time.Second
+	eventBridgeMigrationPollInterval = 350 * time.Millisecond
+	eventBridgeMigrationMinDisplay   = 2500 * time.Millisecond
 )
 
 type eventHub struct {
@@ -103,6 +108,7 @@ type eventBridge struct {
 	service               *service
 	hub                   *eventHub
 	migrationPollInterval time.Duration
+	migrationMinDisplay   time.Duration
 }
 
 // eventBridgeAttempt 携带一次连接尝试的结果：通道的消费方按分支决定
@@ -116,6 +122,7 @@ func newEventBridge(service *service, hub *eventHub) *eventBridge {
 		service:               service,
 		hub:                   hub,
 		migrationPollInterval: eventBridgeMigrationPollInterval,
+		migrationMinDisplay:   eventBridgeMigrationMinDisplay,
 	}
 }
 
@@ -126,19 +133,84 @@ func (b *eventBridge) pollInterval() time.Duration {
 	return eventBridgeMigrationPollInterval
 }
 
-func (b *eventBridge) pollMigrationProgress(ctx context.Context, previous *runtimeBootstrap) {
-	next, err := b.service.bootstrap(ctx)
-	if err != nil {
-		return
+func (b *eventBridge) minDisplayDuration() time.Duration {
+	if b.migrationMinDisplay > 0 {
+		return b.migrationMinDisplay
 	}
-	if !bootstrapProgressChanged(previous, &next) {
-		return
-	}
-	payload, err := json.Marshal(next)
+	return eventBridgeMigrationMinDisplay
+}
+
+func (b *eventBridge) broadcastBootstrap(state runtimeBootstrap) {
+	payload, err := json.Marshal(state)
 	if err != nil {
 		return
 	}
 	b.hub.broadcastRaw(directEventBootstrapUpdated, payload)
+}
+
+func buildMigrationCompletedPreview(previous *runtimeBootstrap, readyState runtimeBootstrap) runtimeBootstrap {
+	preview := cloneRuntimeBootstrap(readyState)
+	preview.BusinessAvailable = false
+	startup := ebcontract.BoxStartupStatus{
+		Phase:   "migrating",
+		Ready:   false,
+		Stage:   "completed",
+		Percent: 100,
+		Message: "数据升级已完成，正在进入工作区…",
+	}
+	if previous != nil && previous.Startup != nil {
+		startup.FromVersion = previous.Startup.FromVersion
+		startup.ToVersion = previous.Startup.ToVersion
+		startup.StepTotal = previous.Startup.StepTotal
+		startup.StepIndex = previous.Startup.StepTotal
+		startup.FilesTotal = previous.Startup.FilesTotal
+		startup.FilesCompleted = previous.Startup.FilesTotal
+		startup.BytesTotal = previous.Startup.BytesTotal
+		startup.BytesCompleted = previous.Startup.BytesTotal
+	}
+	preview.Startup = &startup
+	preview.EucliBoxIssue = startup.Message
+	return preview
+}
+
+func (b *eventBridge) waitMigrationDwell(ctx context.Context, remaining time.Duration) bool {
+	if remaining <= 0 {
+		return true
+	}
+	timer := time.NewTimer(remaining)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-b.service.connectionChanged:
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func (b *eventBridge) pollMigrationProgress(ctx context.Context, previous *runtimeBootstrap, migratingSince time.Time) {
+	fetched, err := b.service.fetchBootstrap(ctx)
+	if err != nil {
+		return
+	}
+	next := fetched.info
+	if next.BusinessAvailable && !migratingSince.IsZero() {
+		remaining := b.minDisplayDuration() - time.Since(migratingSince)
+		if remaining > 0 {
+			preview := buildMigrationCompletedPreview(previous, next)
+			b.service.setConnectionState(preview)
+			b.broadcastBootstrap(preview)
+			if !b.waitMigrationDwell(ctx, remaining) {
+				return
+			}
+		}
+	}
+	b.service.commitBootstrap(ctx, fetched)
+	if !bootstrapProgressChanged(previous, &next) {
+		return
+	}
+	b.broadcastBootstrap(next)
 }
 
 func bootstrapProgressChanged(previous *runtimeBootstrap, next *runtimeBootstrap) bool {
@@ -151,31 +223,53 @@ func bootstrapProgressChanged(previous *runtimeBootstrap, next *runtimeBootstrap
 		!sameBoxStartupStatus(previous.Startup, next.Startup)
 }
 
+func (b *eventBridge) waitMigrationStep(ctx context.Context, state *runtimeBootstrap, migratingSince time.Time) bool {
+	timer := time.NewTimer(b.pollInterval())
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-b.service.connectionChanged:
+		return true
+	case <-timer.C:
+		b.pollMigrationProgress(ctx, state, migratingSince)
+		return true
+	}
+}
+
+func (b *eventBridge) waitConnectionChange(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-b.service.connectionChanged:
+		return true
+	}
+}
+
+func (b *eventBridge) waitUnavailable(ctx context.Context, state *runtimeBootstrap, migratingSince *time.Time) bool {
+	if isBoxMigrating(state) {
+		if migratingSince.IsZero() {
+			*migratingSince = time.Now()
+		}
+		return b.waitMigrationStep(ctx, state, *migratingSince)
+	}
+	*migratingSince = time.Time{}
+	return b.waitConnectionChange(ctx)
+}
+
 func (b *eventBridge) run(ctx context.Context) {
 	backoff := eventBridgeInitialBackoff
+	var migratingSince time.Time
 	for {
 		state := b.service.connectionSnapshot()
 		if state == nil || !state.BusinessAvailable {
-			if isBoxMigrating(state) {
-				select {
-				case <-ctx.Done():
-					return
-				case <-b.service.connectionChanged:
-					backoff = eventBridgeInitialBackoff
-					continue
-				case <-time.After(b.pollInterval()):
-					b.pollMigrationProgress(ctx, state)
-					continue
-				}
-			}
-			select {
-			case <-ctx.Done():
+			if !b.waitUnavailable(ctx, state, &migratingSince) {
 				return
-			case <-b.service.connectionChanged:
-				backoff = eventBridgeInitialBackoff
-				continue
 			}
+			backoff = eventBridgeInitialBackoff
+			continue
 		}
+		migratingSince = time.Time{}
 		connectionCtx, cancel := context.WithCancel(ctx)
 		done := make(chan eventBridgeAttempt, 1)
 		go func() { done <- eventBridgeAttempt{err: b.connectOnce(connectionCtx)} }()
