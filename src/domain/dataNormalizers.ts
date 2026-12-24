@@ -311,7 +311,14 @@ export function normalizeData(raw: any) {
     if (!p || typeof p !== 'object') continue
     if (typeof p.name !== 'string' || !p.name.trim()) p.name = '未命名供应商'
     if (typeof p.id !== 'string' || !p.id.trim()) p.id = String(p.name || '').trim() || uid('p')
-    if (typeof p.baseUrl !== 'string' || !p.baseUrl.trim()) p.baseUrl = 'http://'
+    p.connectionMode = String(p.connectionMode || '').trim() === 'provider_plugin' ? 'provider_plugin' : 'api'
+    p.pluginId = typeof p.pluginId === 'string' ? p.pluginId.trim() : ''
+    p.pluginConfig = p.pluginConfig && typeof p.pluginConfig === 'object' && !Array.isArray(p.pluginConfig) ? { ...p.pluginConfig } : {}
+    if (p.connectionMode === 'api') {
+      if (typeof p.baseUrl !== 'string' || !p.baseUrl.trim()) p.baseUrl = 'http://'
+    } else if (typeof p.baseUrl !== 'string') {
+      p.baseUrl = ''
+    }
     if (typeof p.apiKey !== 'string') p.apiKey = ''
     p.apiKeyStrategy = String(p.apiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
     if (!Array.isArray(p.apiKeys)) p.apiKeys = []
@@ -324,19 +331,26 @@ export function normalizeData(raw: any) {
         enabled: typeof key.enabled === 'boolean' ? key.enabled : true,
         weight: Math.max(1, Math.round(Number(key.weight || 1))),
       }))
-    if (!p.apiKeys.length && p.apiKey) p.apiKeys = [{ id: 'legacy', name: '默认 Key', key: p.apiKey, enabled: true, weight: 1 }]
+    if (p.connectionMode === 'api' && !p.apiKeys.length && p.apiKey) p.apiKeys = [{ id: 'legacy', name: '默认 Key', key: p.apiKey, enabled: true, weight: 1 }]
     if (!Array.isArray(p.registeredModels)) p.registeredModels = []
     p.registeredModels = p.registeredModels
       .filter((model: any) => model && typeof model === 'object')
-      .map((model: any) => normalizeReasoningFields({
-        id: String(model.id || '').trim(),
-        sourceModelId: String(model.sourceModelId || model.modelId || '').trim(),
-        supportsReasoning: !!model.supportsReasoning,
-        defaultReasoningEffort: normalizeReasoningEffort(model.defaultReasoningEffort),
-      }))
+      .map((model: any) => {
+        const protocol = String(model.protocol || '').trim()
+        return normalizeReasoningFields({
+          id: String(model.id || '').trim(),
+          sourceModelId: String(model.sourceModelId || model.modelId || '').trim(),
+          ...(protocol ? { protocol } : {}),
+          supportsReasoning: !!model.supportsReasoning,
+          defaultReasoningEffort: normalizeReasoningEffort(model.defaultReasoningEffort),
+        })
+      })
       .filter((model: any) => model.id && model.sourceModelId)
     if (!p.modelsCache || typeof p.modelsCache !== 'object') p.modelsCache = { items: [], fetchedAt: 0 }
     if (!Array.isArray(p.modelsCache.items)) p.modelsCache.items = []
+    if (p.modelsCache.protocols && (typeof p.modelsCache.protocols !== 'object' || Array.isArray(p.modelsCache.protocols))) {
+      p.modelsCache.protocols = {}
+    }
     p.modelsCache.fetchedAt = Number(p.modelsCache.fetchedAt || 0)
   }
 

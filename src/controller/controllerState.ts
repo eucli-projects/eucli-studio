@@ -26,6 +26,7 @@ export function createInitialControllerState() {
     hookPrompts: { loading: false, error: '', library: { presets: [] } as HookPromptLibrary },
     placeholders: { loading: false, error: '', library: { placeholders: [], folders: [] } as PlaceholderLibrary, preview: { text: '', problems: [] as any[] }, problems: [] as any[], dependencyTree: { name: '' } as any },
     systemPlugins: { loading: false, error: '', items: [] as any[], selectedPluginId: '', selectedPlugin: null as any, detailLoading: false, detailError: '', saving: false, saveError: '', togglingId: '', availableInterfaces: [] as any[], installStates: {} as Record<string, any> },
+    providerPlugins: { loading: false, error: '', items: [] as any[], selectedPluginId: '', selectedPlugin: null as any, detailsById: {} as Record<string, any>, detailLoading: false, detailError: '', togglingId: '', installStates: {} as Record<string, any>, authStatusByProvider: {} as Record<string, any>, authSessionByProvider: {} as Record<string, any>, authBusyByProvider: {} as Record<string, boolean>, authErrorByProvider: {} as Record<string, string> },
     tools: { loading: false, error: '', items: [] as any[], fetchedAt: 0, detailLoading: false, detailError: '', selectedToolId: '', selectedTool: null as any, configDraft: {} as Record<string, any>, promptDescriptionDraft: '', saving: false, saveError: '', installStates: {} as Record<string, any> },
     toolWorkDirectory: defaultToolWorkDirectoryState(),
     modelRequestConfig: defaultModelRequestConfigState(),
@@ -88,11 +89,14 @@ export function createInitialControllerState() {
 
       editProviderId: '',
       providerName: '',
+      providerConnectionMode: 'api',
       providerBaseUrl: '',
       providerApiKey: '',
       providerProtocol: '',
       providerApiKeyStrategy: 'sequential',
       providerApiKeys: [] as any[],
+      providerPluginId: '',
+      providerPluginConfig: {} as Record<string, any>,
       providerRegisteredModels: [] as any[],
 
       deleteRoleId: '',

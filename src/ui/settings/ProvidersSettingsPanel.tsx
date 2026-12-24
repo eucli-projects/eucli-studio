@@ -19,13 +19,14 @@ type ProvidersSettingsPanelProps = {
   providers: any[]
   draft: any
   models: any
-  // providerCapabilities 是业务端声明的协议与思考档位清单：
+  // providerCapabilities 是业务端声明的协议、接入方式与思考档位清单：
   // 客户端不持有枚举，拿不到时下拉只显示已保存的值。
-  providerCapabilities?: { protocols?: any[]; reasoningEfforts?: any[] }
+  providerCapabilities?: { protocols?: any[]; connectionModes?: any[]; reasoningEfforts?: any[] }
+  providerPlugins?: any
 }
 
 export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
-  const { controller, loading, providers, draft, models, providerCapabilities } = props
+  const { controller, loading, providers, draft, models, providerCapabilities, providerPlugins } = props
   const editingId = String(draft?.editProviderId || '')
   const selectedProvider = providers.find((provider: any) => String(provider?.id || '') === editingId) || null
   const isNewDraft = editingId === NEW_PROVIDER_ID
@@ -35,16 +36,25 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
     ? {
         id: '',
         name: String(draft?.providerName || ''),
+        connectionMode: String(draft?.providerConnectionMode || 'api') === 'provider_plugin' ? 'provider_plugin' : 'api',
         baseUrl: String(draft?.providerBaseUrl || ''),
         protocol: String(draft?.providerProtocol || ''),
         apiKeyStrategy: String(draft?.providerApiKeyStrategy || 'sequential'),
         apiKeys: Array.isArray(draft?.providerApiKeys) ? draft.providerApiKeys : [],
+        pluginId: String(draft?.providerPluginId || ''),
+        pluginConfig: draft?.providerPluginConfig && typeof draft.providerPluginConfig === 'object' ? draft.providerPluginConfig : {},
         registeredModels: Array.isArray(draft?.providerRegisteredModels) ? draft.providerRegisteredModels : [],
         modelsCache: { items: [], fetchedAt: 0 },
       }
     : null
   const editorProvider = selectedProvider || draftProvider
   const dirty = isProviderDraftDirty(selectedProvider, draft, isNewDraft)
+  const providerPluginItems = Array.isArray(providerPlugins?.items) ? providerPlugins.items : []
+  const providerPluginNameById = new Map<string, string>()
+  for (const item of providerPluginItems) {
+    const id = String(item?.id || item?.sourceId || '').trim()
+    if (id) providerPluginNameById.set(id, String(item?.name || id))
+  }
   // controller 就地修改 providers 数组（unshift / 改字段），数组引用不会变化；
   // 编号清单必须每次渲染直接从当前数组派生，不能以引用作为记忆化依据。
   const providerIds = providers.map((provider: any) => String(provider?.id || '').trim()).filter(Boolean)
@@ -75,8 +85,8 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
           />
         </Stack>
 
-        <Stack direction="row" spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>
-          <SettingsSection tone="muted" sx={{ p: 1, width: { xs: 200, sm: 260, lg: 300 }, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+          <SettingsSection tone="muted" sx={{ p: 1, width: { xs: '100%', sm: 204, md: 224, lg: 256 }, maxHeight: { xs: 200, sm: 'none' }, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
               <Typography variant="body2" sx={{ fontWeight: 900 }}>供应商列表</Typography>
               <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', ...customScrollbarHiddenSx }}>
@@ -114,7 +124,9 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
                             <Box sx={{ minWidth: 0, width: '100%' }}>
                               <Box component="span" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 800 }}>{String(provider?.name || '')}</Box>
                               <Box component="span" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, color: 'text.secondary' }}>
-                                {providerProtocolLabel(provider?.protocol, providerCapabilities?.protocols)} · {String(provider?.baseUrl || '')}
+                                {String(provider?.connectionMode || '') === 'provider_plugin'
+                                  ? `供应商插件 · ${providerPluginNameById.get(String(provider?.pluginId || '').trim()) || String(provider?.pluginId || '未选择插件')}`
+                                  : `${providerProtocolLabel(provider?.protocol, providerCapabilities?.protocols)} · ${String(provider?.baseUrl || '')}`}
                               </Box>
                             </Box>
                           </Button>
@@ -130,8 +142,8 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
             <CustomScrollArea hostSx={{ height: '100%', minHeight: 0 }} scrollSx={{ height: '100%' }}>
               {editorProvider ? (
-                <SettingsSection>
-                  <ProviderConfigEditor controller={controller} draft={draft} provider={editorProvider} loading={loading} models={models} providerCapabilities={providerCapabilities} />
+                <SettingsSection sx={{ minWidth: 0, overflow: 'hidden' }}>
+                  <ProviderConfigEditor controller={controller} draft={draft} provider={editorProvider} loading={loading} models={models} providerCapabilities={providerCapabilities} providerPlugins={providerPlugins} />
                 </SettingsSection>
               ) : (
                 <SettingsSection sx={{ p: 2 }}>

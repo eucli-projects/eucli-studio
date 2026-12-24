@@ -86,6 +86,7 @@ import { createInitialControllerState } from './controllerState'
 import { createHookPromptLibraryController } from './hookPromptLibraryController'
 import { createPlaceholderLibraryController } from './placeholderLibraryController'
 import { createSystemPluginController } from './systemPluginController'
+import { createProviderPluginController } from './providerPluginController'
 import { createChatSessionSettingsBridge } from './chatSessionSettingsBridge'
 import { createControllerBootstrap } from './controllerBootstrap'
 import { createAppearanceActions } from './actions/appearanceActions'
@@ -715,6 +716,36 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     dispose: disposeSystemPluginController,
   } = systemPluginController
 
+  const providerPluginController = createProviderPluginController({
+    getState: () => state,
+    getNetRequest: () => capabilities.net?.request,
+    pickArchiveFile: api.files?.pickArchiveFile,
+    pickArchiveFolder: api.files?.pickArchiveFolder,
+    importArtifactPackage: api.artifacts?.import,
+    emitScope,
+    showToast: api.ui?.showToast,
+  })
+  const {
+    refreshProviderPlugins,
+    moveProviderPlugin,
+    openProviderPlugin,
+    loadProviderPluginDetailCached,
+    setProviderPluginEnabled,
+    installProviderPluginAction,
+    updateProviderPluginAction,
+    importProviderPluginPackage,
+    importProviderPluginFolder,
+    cancelProviderPluginInstall,
+    syncProviderPluginInstallStates,
+    setInstallTerminalListener: setProviderPluginInstallTerminalListener,
+    refreshProviderPluginAuthStatus,
+    startProviderPluginAuth,
+    pollProviderPluginAuth,
+    cancelProviderPluginAuth,
+    logoutProviderPluginAuth,
+    dispose: disposeProviderPluginController,
+  } = providerPluginController
+
   const chatSessionSettingsBridge = createChatSessionSettingsBridge({
     getState: () => state,
     getNetRequest: () => capabilities.net?.request,
@@ -999,6 +1030,16 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     removeProviderEntity,
     readProviderEntity,
     readRoleEntity,
+    onOpenProvidersEditor: () => {
+      void refreshProviderPlugins(false).catch(() => {})
+    },
+    onOpenPluginProvider: (providerId: string, pluginId: string) => {
+      if (pluginId) void loadProviderPluginDetailCached(pluginId).catch(() => {})
+      if (providerId) void refreshProviderPluginAuthStatus(providerId).catch(() => {})
+    },
+    onLoadProviderPluginDetail: (pluginId: string) => {
+      if (pluginId) void loadProviderPluginDetailCached(pluginId).catch(() => {})
+    },
     save: savePreferences,
     emitScope,
     closeModal,
@@ -1397,6 +1438,23 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     updateSystemPluginAction,
     importSystemPluginPackage,
     importSystemPluginFolder,
+    refreshProviderPlugins,
+    moveProviderPlugin,
+    openProviderPlugin,
+    loadProviderPluginDetailCached,
+    setProviderPluginEnabled,
+    installProviderPluginAction,
+    updateProviderPluginAction,
+    importProviderPluginPackage,
+    importProviderPluginFolder,
+    cancelProviderPluginInstall,
+    syncProviderPluginInstallStates,
+    setProviderPluginInstallTerminalListener,
+    refreshProviderPluginAuthStatus,
+    startProviderPluginAuth,
+    pollProviderPluginAuth,
+    cancelProviderPluginAuth,
+    logoutProviderPluginAuth,
     selectHookPromptForActiveChat,
   })
   const chatNavigationActions = createChatNavigationActions({
@@ -1542,6 +1600,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     await load()
     refreshModelGroups(false).catch(() => {})
     loadProviderCapabilities(false).catch(() => {})
+    refreshProviderPlugins(false).catch(() => {})
     ebRunEvents.start()
     await restoreActiveEbRoleRuns()
     startUiPollers()
@@ -1556,6 +1615,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     stopUiPollers()
     disposeToolCatalog()
     disposeSystemPluginController()
+    disposeProviderPluginController()
     renderPrewarm.dispose()
     uiCore.dispose()
   }

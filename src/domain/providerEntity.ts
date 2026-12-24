@@ -4,6 +4,19 @@ import { normalizeReasoningEffort, normalizeReasoningFields } from './reasoning'
 // 供应商实体的规范化与写入比对属于领域规则：
 // 控制器只负责草稿 / 状态迁移，这里保持纯函数，供保存路径与回读对账共用。
 
+// normalizeProviderConnectionMode 归一供应商接入方式；取值域为 api / provider_plugin。
+export function normalizeProviderConnectionMode(value: any): 'api' | 'provider_plugin' {
+  return String(value || '').trim() === 'provider_plugin' ? 'provider_plugin' : 'api'
+}
+
+export function normalizeProviderPluginId(value: any): string {
+  return String(value || '').trim()
+}
+
+export function normalizeProviderPluginConfig(value: any): Record<string, any> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...(value as Record<string, any>) } : {}
+}
+
 // normalizeProviderProtocol 只修剪空白：协议取值域归业务端所有，
 // 客户端不维护白名单。非法协议由业务端快速失败，那正是它该做的。
 export function normalizeProviderProtocol(value: any) {
@@ -46,21 +59,37 @@ export function normalizeProviderRegisteredModels(value: any) {
   const list = Array.isArray(value) ? value : []
   return list
     .filter((model: any) => model && typeof model === 'object')
-    .map((model: any) => normalizeReasoningFields({
-      id: String(model.id || '').trim(),
-      sourceModelId: String(model.sourceModelId || '').trim(),
-      supportsReasoning: !!model.supportsReasoning,
-      defaultReasoningEffort: normalizeReasoningEffort(model.defaultReasoningEffort),
-    }))
+    .map((model: any) => {
+      const protocol = String(model.protocol || '').trim()
+      return normalizeReasoningFields({
+        id: String(model.id || '').trim(),
+        sourceModelId: String(model.sourceModelId || '').trim(),
+        ...(protocol ? { protocol } : {}),
+        supportsReasoning: !!model.supportsReasoning,
+        defaultReasoningEffort: normalizeReasoningEffort(model.defaultReasoningEffort),
+      })
+    })
     .filter((model: any) => model.id && model.sourceModelId)
 }
 
 // providerWriteSnapshot 只覆盖「一次保存真正写入的字段」：
 // modelsCache 是派生缓存（服务端会按 updatedAt 重算），不参与写入比对。
 function providerWriteSnapshot(provider: any) {
+  const connectionMode = normalizeProviderConnectionMode(provider?.connectionMode)
+  if (connectionMode === 'provider_plugin') {
+    return {
+      id: String(provider?.id || ''),
+      name: String(provider?.name || ''),
+      connectionMode,
+      pluginId: normalizeProviderPluginId(provider?.pluginId),
+      pluginConfig: normalizeProviderPluginConfig(provider?.pluginConfig),
+      registeredModels: normalizeProviderRegisteredModels(provider?.registeredModels),
+    }
+  }
   return {
     id: String(provider?.id || ''),
     name: String(provider?.name || ''),
+    connectionMode,
     baseUrl: String(provider?.baseUrl || ''),
     protocol: String(provider?.protocol || ''),
     apiKeyStrategy: String(provider?.apiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential',

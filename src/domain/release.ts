@@ -15,7 +15,7 @@ export type CompatibilityStatus = {
 }
 
 export type ReleaseArtifactIdentity = {
-  kind: 'tool' | 'plugin' | string
+  kind: 'tool' | 'plugin' | 'provider-plugin' | string
   id: string
 }
 
@@ -66,9 +66,9 @@ export type ArtifactCandidateList = {
 // ReleaseSourceKind 是来源键：官方保留字 official 或货架名字。
 export type ReleaseSourceKind = string
 
-export type ReleaseArtifactKind = 'tool' | 'plugin'
+export type ReleaseArtifactKind = 'tool' | 'plugin' | 'provider-plugin'
 
-export const RELEASE_ARTIFACT_KINDS: ReleaseArtifactKind[] = ['tool', 'plugin']
+export const RELEASE_ARTIFACT_KINDS: ReleaseArtifactKind[] = ['tool', 'plugin', 'provider-plugin']
 
 // ReleaseSourceProvider 是来源提供方式：本机目录或网络商店。
 export type ReleaseSourceProvider = 'shelf' | 'remote'

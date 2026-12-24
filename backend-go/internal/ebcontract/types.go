@@ -23,8 +23,9 @@ type EucliBoxReleaseInfo struct {
 }
 
 const (
-	ReleaseArtifactKindTool   = "tool"
-	ReleaseArtifactKindPlugin = "plugin"
+	ReleaseArtifactKindTool           = "tool"
+	ReleaseArtifactKindPlugin         = "plugin"
+	ReleaseArtifactKindProviderPlugin = "provider-plugin"
 
 	ReleaseCandidateStatusCompleted = "completed"
 )

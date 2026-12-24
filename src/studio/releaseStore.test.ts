@@ -89,7 +89,7 @@ describe('release store core', () => {
   })
 
   it('resolves and reads each kind against its own source', async () => {
-    const sources: Record<string, string> = { tool: '工具架', plugin: '插件架' }
+    const sources: Record<string, string> = { tool: '工具架', plugin: '插件架', 'provider-plugin': '供应商架' }
     const { runtime } = createFakeRuntime({
       resolveSource: async (kind) => ({ source: sources[kind], sources: [sources[kind]] }),
       listCandidates: async (kind) => ({ source: sources[kind], candidates: [candidate(kind, `${kind}-demo`, '0.1.0')] }),
@@ -98,11 +98,13 @@ describe('release store core', () => {
 
     await store.read('tool')
     await store.read('plugin')
+    await store.read('provider-plugin')
 
     const snapshot = store.getSnapshot()
-    expect(snapshot.sources).toEqual({ tool: '工具架', plugin: '插件架' })
+    expect(snapshot.sources).toEqual({ tool: '工具架', plugin: '插件架', 'provider-plugin': '供应商架' })
     expect(releaseCacheCell(snapshot.cache, 'tool', '工具架').candidates).toHaveLength(1)
     expect(releaseCacheCell(snapshot.cache, 'plugin', '插件架').candidates).toHaveLength(1)
+    expect(releaseCacheCell(snapshot.cache, 'provider-plugin', '供应商架').candidates).toHaveLength(1)
     expect(releaseCacheCell(snapshot.cache, 'tool', '插件架').candidates).toHaveLength(0)
     expect(releaseCacheCell(snapshot.cache, 'plugin', '工具架').candidates).toHaveLength(0)
   })

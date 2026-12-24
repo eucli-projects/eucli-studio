@@ -84,10 +84,14 @@ func normalizeUIToolPolicy(value any) map[string]any {
 
 func toUIProvider(provider map[string]any) map[string]any {
 	models := []any{}
+	modelProtocols := map[string]any{}
 	for _, model := range objectList(provider["models"]) {
 		id := stringField(model, "id")
 		if id != "" {
 			models = append(models, id)
+			if proto := stringField(model, "protocol"); proto != "" {
+				modelProtocols[id] = proto
+			}
 		}
 	}
 	apiKeys := anyList(objectList(provider["apiKeys"]))
@@ -96,17 +100,59 @@ func toUIProvider(provider map[string]any) map[string]any {
 	if len(apiKeys) == 0 && legacyKey != "" {
 		apiKeys = []any{map[string]any{"id": "legacy", "name": "默认 Key", "key": legacyKey, "enabled": true, "weight": 1}}
 	}
-	return map[string]any{"id": stringField(provider, "id"), "name": stringField(provider, "name"), "baseUrl": stringField(provider, "baseUrl"), "apiKey": legacyKey, "apiKeyStrategy": fallback(stringField(provider, "apiKeyStrategy"), "sequential"), "apiKeys": apiKeys, "protocol": stringField(provider, "protocol"), "registeredModels": registeredModels, "modelsCache": map[string]any{"items": models, "fetchedAt": millisFromAny(provider["updatedAt"])}}
+	modelsCache := map[string]any{"items": models, "fetchedAt": millisFromAny(provider["updatedAt"])}
+	if len(modelProtocols) > 0 {
+		modelsCache["protocols"] = modelProtocols
+	}
+	out := map[string]any{
+		"id":               stringField(provider, "id"),
+		"name":             stringField(provider, "name"),
+		"connectionMode":   fallback(stringField(provider, "connectionMode"), "api"),
+		"baseUrl":          stringField(provider, "baseUrl"),
+		"apiKey":           legacyKey,
+		"apiKeyStrategy":   fallback(stringField(provider, "apiKeyStrategy"), "sequential"),
+		"apiKeys":          apiKeys,
+		"protocol":         stringField(provider, "protocol"),
+		"pluginId":         stringField(provider, "pluginId"),
+		"pluginConfig":     objectMap(provider["pluginConfig"]),
+		"registeredModels": registeredModels,
+		"modelsCache":      modelsCache,
+	}
+	return out
 }
 
 func fromUIProvider(value any) map[string]any {
 	provider := objectMap(value)
 	modelsCache := objectMap(provider["modelsCache"])
+	modelProtocols := objectMap(modelsCache["protocols"])
 	models := []any{}
 	for _, modelID := range stringSlice(modelsCache["items"]) {
-		models = append(models, map[string]any{"id": modelID, "name": modelID})
+		item := map[string]any{"id": modelID, "name": modelID}
+		if proto := stringField(modelProtocols, modelID); proto != "" {
+			item["protocol"] = proto
+		}
+		models = append(models, item)
 	}
-	return map[string]any{"id": stringField(provider, "id"), "name": stringField(provider, "name"), "baseUrl": stringField(provider, "baseUrl"), "key": stringField(provider, "apiKey"), "apiKeyStrategy": fallback(stringField(provider, "apiKeyStrategy"), "sequential"), "apiKeys": anyList(objectList(provider["apiKeys"])), "protocol": stringField(provider, "protocol"), "models": models, "registeredModels": anyList(objectList(provider["registeredModels"]))}
+	connectionMode := fallback(stringField(provider, "connectionMode"), "api")
+	out := map[string]any{
+		"id":               stringField(provider, "id"),
+		"name":             stringField(provider, "name"),
+		"connectionMode":   connectionMode,
+		"baseUrl":          stringField(provider, "baseUrl"),
+		"key":              stringField(provider, "apiKey"),
+		"apiKeyStrategy":   fallback(stringField(provider, "apiKeyStrategy"), "sequential"),
+		"apiKeys":          anyList(objectList(provider["apiKeys"])),
+		"protocol":         stringField(provider, "protocol"),
+		"models":           models,
+		"registeredModels": anyList(objectList(provider["registeredModels"])),
+	}
+	if connectionMode == "provider_plugin" {
+		out["pluginId"] = stringField(provider, "pluginId")
+		if cfg := objectMap(provider["pluginConfig"]); len(cfg) > 0 {
+			out["pluginConfig"] = cfg
+		}
+	}
+	return out
 }
 
 func mergeSettings(settings map[string]any, providers []map[string]any, mermaidFix map[string]any, chatTitleNaming map[string]any, stickerNaming map[string]any, contextCompression map[string]any) map[string]any {

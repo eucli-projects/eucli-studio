@@ -22,6 +22,7 @@ import { PromptLibrarySettingsPanel } from './PromptLibrarySettingsPanel'
 import { TaskTreePanel } from './TaskTreePanel'
 import { PlaceholderSettingsPanel } from './PlaceholderSettingsPanel'
 import { SystemPluginSettingsPanel } from './SystemPluginSettingsPanel'
+import { ProviderPluginSettingsPanel } from './ProviderPluginSettingsPanel'
 import { EbSettingsPanel, type AiChatEucliBoxConnection } from './EbSettingsPanel'
 import { AccessSettingsPanel } from './AccessSettingsPanel'
 import { ApiRelaySettingsPanel } from './ApiRelaySettingsPanel'
@@ -65,6 +66,13 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (nextTab === 'session') {
       controller?.actions?.refreshToolParallelLimitConfig?.(false)
     }
+    if (nextTab === 'providerPlugins') {
+      controller?.actions?.refreshProviderPlugins?.(false)
+      controller?.actions?.syncProviderPluginInstallStates?.()
+    }
+    if (nextTab === 'providers') {
+      controller?.actions?.refreshProviderPlugins?.(false)
+    }
     if (nextTab === 'apiRelay') {
       controller?.actions?.refreshAccessPorts?.(true)
       controller?.actions?.refreshRelayKeys?.(true)
@@ -73,6 +81,11 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (nextTab === 'perfLog') {
       void perfLog?.refreshStatus?.()
     }
+  })
+
+  const handleCreateProviderWithPlugin = useEvent((pluginId: string) => {
+    controller?.actions?.createProvider?.({ connectionMode: 'provider_plugin', pluginId })
+    handleTabChange('providers')
   })
 
   // 全量在场：设置页打开时所有分类面板一次挂载、常驻保留（切换只隐藏不卸载），滚动位置与内部草稿不丢。
@@ -108,6 +121,17 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (value === 'tasks') return <TaskTreePanel controller={controller} roles={state.roles} workspaces={state.workspaces} />
     if (value === 'placeholders') return <PlaceholderSettingsPanel controller={controller} loading={state.loading} placeholders={state.placeholders} systemPlugins={state.systemPlugins} />
     if (value === 'systemPlugins') return <SystemPluginSettingsPanel controller={controller} loading={state.loading} systemPlugins={state.systemPlugins} releaseView={releaseViews.plugin} onReleaseRefresh={onReleaseRefresh} />
+    if (value === 'providerPlugins') return (
+      <ProviderPluginSettingsPanel
+        controller={controller}
+        loading={state.loading}
+        providerPlugins={state.providerPlugins}
+        providerCapabilities={state.providerCapabilities}
+        releaseView={releaseViews['provider-plugin']}
+        onReleaseRefresh={onReleaseRefresh}
+        onCreateProviderWithPlugin={handleCreateProviderWithPlugin}
+      />
+    )
     if (value === 'commandSystem') return null
     if (value === 'eb') return <EbSettingsPanel bootstrap={bootstrap} connection={eucliBoxConnection} />
     if (value === 'access') return <AccessSettingsPanel controller={controller} section={state.accessSettings} />
@@ -126,7 +150,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (value === 'stickers') return <StickersSettingsPanel controller={controller} loading={state.loading} data={state.data} />
     if (value === 'services') return <AiServicesSettingsPanel controller={controller} loading={state.loading} data={state.data} providers={state.providers} modelGroups={state.modelGroups} />
     if (value === 'perfLog') return <PerfLogSettingsSection controller={controller} service={perfLog} />
-    return <ProvidersSettingsPanel controller={controller} loading={state.loading} providers={state.providers} draft={state.draft} models={state.models} providerCapabilities={state.providerCapabilities} />
+    return <ProvidersSettingsPanel controller={controller} loading={state.loading} providers={state.providers} draft={state.draft} models={state.models} providerCapabilities={state.providerCapabilities} providerPlugins={state.providerPlugins} />
   }
 
   const panels: SettingsPanelEntry[] = navItems.map((item) => ({

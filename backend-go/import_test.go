@@ -111,6 +111,42 @@ func TestImportArtifactRoutesPluginKind(t *testing.T) {
 	}
 }
 
+// TestImportArtifactRoutesProviderPluginKind 供应商插件分类直传到供应商插件导入接口。
+func TestImportArtifactRoutesProviderPluginKind(t *testing.T) {
+	requests := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.URL.Path
+		_, _ = w.Write([]byte(`{"data":{"artifact":{"kind":"provider-plugin","id":"workbuddy"},"status":"preparing"}}`))
+	}))
+	defer server.Close()
+
+	store, err := newConfigStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("newConfigStore() error = %v", err)
+	}
+	if _, err := store.saveConnection(server.URL, "", false); err != nil {
+		t.Fatalf("saveConnection() error = %v", err)
+	}
+	svc := newBusinessReadyTestService(store, nil)
+	svc.setConnectionState(runtimeBootstrap{EucliBoxReachable: true})
+	archivePath := filepath.Join(t.TempDir(), "workbuddy.zip")
+	if err := os.WriteFile(archivePath, []byte("PK"), 0o644); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+	params, _ := json.Marshal(map[string]any{"kind": "provider-plugin", "filePath": archivePath})
+	if _, err := svc.dispatch(context.Background(), "artifacts.import", params); err != nil {
+		t.Fatalf("dispatch() error = %v", err)
+	}
+	select {
+	case path := <-requests:
+		if path != "/api/provider-plugins/import" {
+			t.Fatalf("path = %s", path)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("upload request was not received")
+	}
+}
+
 // TestImportArtifactPacksDirectoryArchive 选择目录时先在本地打包成标准 zip 再直传：
 // 包内包含定义文件与二进制、跳过 .git 目录。
 func TestImportArtifactPacksDirectoryArchive(t *testing.T) {

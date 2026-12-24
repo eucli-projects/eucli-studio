@@ -20,6 +20,7 @@ export const APP_ROOT_ENTITY_DOMAINS = [
   'hookPrompts',
   'placeholders',
   'plugins',
+  'providerPlugins',
   'accessSettings',
   'requestRecords',
   'modelRequestConfig',

@@ -227,7 +227,7 @@ func (s *service) setShutdown(fn func()) {
 func (s *service) listReleaseCandidates(ctx context.Context, kind string) (ebcontract.ArtifactCandidateList, error) {
 	kind = strings.TrimSpace(kind)
 	switch kind {
-	case ebcontract.ReleaseArtifactKindTool, ebcontract.ReleaseArtifactKindPlugin:
+	case ebcontract.ReleaseArtifactKindTool, ebcontract.ReleaseArtifactKindPlugin, ebcontract.ReleaseArtifactKindProviderPlugin:
 	default:
 		return ebcontract.ArtifactCandidateList{}, newError("BAD_REQUEST", fmt.Sprintf("不支持的候选分类 %q", kind))
 	}
@@ -263,6 +263,8 @@ func (s *service) importArtifact(ctx context.Context, kind string, filePath stri
 		path = "/api/tools/import"
 	case ebcontract.ReleaseArtifactKindPlugin:
 		path = "/api/system-plugins/import"
+	case ebcontract.ReleaseArtifactKindProviderPlugin:
+		path = "/api/provider-plugins/import"
 	default:
 		return nil, newError("BAD_REQUEST", fmt.Sprintf("不支持的导入分类 %q", kind))
 	}

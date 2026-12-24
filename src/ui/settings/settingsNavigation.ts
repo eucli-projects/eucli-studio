@@ -15,6 +15,7 @@ export type SettingsNavigationItem = {
 const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   tools: 'AI 工具管理',
   systemPlugins: '系统插件管理',
+  providerPlugins: '供应商插件管理',
   roles: '角色管理',
   providers: '供应商管理',
   modelGroups: '模型组',

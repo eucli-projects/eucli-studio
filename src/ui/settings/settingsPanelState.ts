@@ -17,8 +17,8 @@ export type SettingsPanelState = {
   providers: any[]
   modelGroups: any
   modelGroupItems: any[]
-  // providerCapabilities 是业务端声明的协议与思考档位清单，客户端只渲染不持有枚举。
-  providerCapabilities: { protocols: any[]; reasoningEfforts: any[] }
+  // providerCapabilities 是业务端声明的协议、接入方式与思考档位清单，客户端只渲染不持有枚举。
+  providerCapabilities: { protocols: any[]; connectionModes: any[]; reasoningEfforts: any[] }
   models: any
   tools: any
   toolWorkDirectory: any
@@ -33,6 +33,7 @@ export type SettingsPanelState = {
   hookPrompts: any
   placeholders: any
   systemPlugins: any
+  providerPlugins: any
   draft: any
   activeRoleId: string
   activeWorkspaceId: string
@@ -63,13 +64,28 @@ const EMPTY_SYSTEM_PLUGINS = {
   availableInterfaces: [],
 }
 
+const EMPTY_PROVIDER_PLUGINS = {
+  loading: false,
+  error: '',
+  items: [],
+  selectedPluginId: '',
+  selectedPlugin: null,
+  detailsById: {},
+  installStates: {},
+  authStatusByProvider: {},
+  authSessionByProvider: {},
+  authBusyByProvider: {},
+  authErrorByProvider: {},
+}
+
 // readProviderCapabilities 读取 controller 缓存里的清单：缓存的清单在 value 字段下。
 // 清单缺席时返回空数组，由渲染层退化成「只显示已保存的值」，客户端绝不编造选项。
 function readProviderCapabilities(state: any) {
   const box = asObject(state?.providerCapabilities) as { value?: unknown } | null
-  const value = asObject(box?.value) as { protocols?: unknown; reasoningEfforts?: unknown } | null
+  const value = asObject(box?.value) as { protocols?: unknown; connectionModes?: unknown; reasoningEfforts?: unknown } | null
   return {
     protocols: Array.isArray(value?.protocols) ? value.protocols : [],
+    connectionModes: Array.isArray(value?.connectionModes) ? value.connectionModes : [],
     reasoningEfforts: Array.isArray(value?.reasoningEfforts) ? value.reasoningEfforts : [],
   }
 }
@@ -112,6 +128,7 @@ export function readSettingsPanelState(controller: any): SettingsPanelState {
     hookPrompts: asObject(state.hookPrompts) || EMPTY_HOOK_PROMPTS,
     placeholders: asObject(state.placeholders) || EMPTY_PLACEHOLDERS,
     systemPlugins: asObject(state.systemPlugins) || EMPTY_SYSTEM_PLUGINS,
+    providerPlugins: asObject(state.providerPlugins) || EMPTY_PROVIDER_PLUGINS,
     draft: state.draft,
     activeRoleId: String(state.draft?.activeRoleId || ''),
     activeWorkspaceId: String(state.draft?.activeWorkspaceId || data?.ui?.activeWorkspaceId || ''),

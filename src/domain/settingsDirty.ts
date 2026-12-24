@@ -121,6 +121,7 @@ function providerRegisteredModelSnapshots(listRaw: unknown) {
     .map((item: any) => ({
       id: String(item.id ?? ''),
       sourceModelId: String(item.sourceModelId ?? ''),
+      protocol: String(item.protocol ?? '').trim(),
       supportsReasoning: !!item.supportsReasoning,
       defaultReasoningEffort: item.supportsReasoning ? normalizeReasoningEffort(item.defaultReasoningEffort) : '',
     }))
@@ -129,22 +130,34 @@ function providerRegisteredModelSnapshots(listRaw: unknown) {
 export function isProviderDraftDirty(selectedProvider: any, draft: any, isNewDraft: boolean): boolean {
   if (isNewDraft) return true
   if (!selectedProvider || !draft || typeof draft !== 'object') return false
-  const savedStrategy = String(selectedProvider.apiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
-  const draftStrategy = String(draft.providerApiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
+  const savedMode = text(selectedProvider.connectionMode) === 'provider_plugin' ? 'provider_plugin' : 'api'
+  const draftMode = text(draft.providerConnectionMode) === 'provider_plugin' ? 'provider_plugin' : 'api'
+  if (draftMode !== savedMode) return true
   if (String(draft.providerName ?? '') !== String(selectedProvider.name ?? '')) return true
-  if (String(draft.providerBaseUrl ?? '') !== String(selectedProvider.baseUrl ?? '')) return true
-  if (String(draft.providerProtocol ?? '') !== String(selectedProvider.protocol ?? '')) return true
-  if (draftStrategy !== savedStrategy) return true
 
-  const savedApiKeys =
-    Array.isArray(selectedProvider.apiKeys) && selectedProvider.apiKeys.length
-      ? selectedProvider.apiKeys
-      : text(selectedProvider.apiKey)
-        ? [{ id: 'legacy', name: '默认 Key', key: String(selectedProvider.apiKey || ''), enabled: true, weight: 1 }]
-        : []
-  if (canonicalJson(providerApiKeySnapshots(draft.providerApiKeys)) !== canonicalJson(providerApiKeySnapshots(savedApiKeys))) {
-    return true
+  if (draftMode === 'provider_plugin') {
+    if (text(draft.providerPluginId) !== text(selectedProvider.pluginId)) return true
+    if (canonicalJson(plainObject(draft.providerPluginConfig)) !== canonicalJson(plainObject(selectedProvider.pluginConfig))) {
+      return true
+    }
+  } else {
+    const savedStrategy = String(selectedProvider.apiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
+    const draftStrategy = String(draft.providerApiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
+    if (String(draft.providerBaseUrl ?? '') !== String(selectedProvider.baseUrl ?? '')) return true
+    if (String(draft.providerProtocol ?? '') !== String(selectedProvider.protocol ?? '')) return true
+    if (draftStrategy !== savedStrategy) return true
+
+    const savedApiKeys =
+      Array.isArray(selectedProvider.apiKeys) && selectedProvider.apiKeys.length
+        ? selectedProvider.apiKeys
+        : text(selectedProvider.apiKey)
+          ? [{ id: 'legacy', name: '默认 Key', key: String(selectedProvider.apiKey || ''), enabled: true, weight: 1 }]
+          : []
+    if (canonicalJson(providerApiKeySnapshots(draft.providerApiKeys)) !== canonicalJson(providerApiKeySnapshots(savedApiKeys))) {
+      return true
+    }
   }
+
   if (
     canonicalJson(providerRegisteredModelSnapshots(draft.providerRegisteredModels)) !==
     canonicalJson(providerRegisteredModelSnapshots(selectedProvider.registeredModels))

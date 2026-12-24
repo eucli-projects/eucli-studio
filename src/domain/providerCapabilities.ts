@@ -18,11 +18,12 @@ export type CapabilityOption = {
 // ProviderCapabilities 是 GET /api/capabilities 的归一形态。
 export type ProviderCapabilities = {
   protocols: CapabilityOption[]
+  connectionModes: CapabilityOption[]
   reasoningEfforts: CapabilityOption[]
   permissionModes: CapabilityOption[]
 }
 
-const EMPTY_CAPABILITIES: ProviderCapabilities = { protocols: [], reasoningEfforts: [], permissionModes: [] }
+const EMPTY_CAPABILITIES: ProviderCapabilities = { protocols: [], connectionModes: [], reasoningEfforts: [], permissionModes: [] }
 
 // normalizeCapabilityOptions 接受接口的原始清单（也接受已整理过的清单，重复调用结果不变）。
 export function normalizeCapabilityOptions(raw: unknown): CapabilityOption[] {
@@ -47,6 +48,7 @@ export function normalizeProviderCapabilities(raw: unknown): ProviderCapabilitie
   if (!item) return EMPTY_CAPABILITIES
   return {
     protocols: normalizeCapabilityOptions(item.protocols),
+    connectionModes: normalizeCapabilityOptions(item.connectionModes),
     reasoningEfforts: normalizeCapabilityOptions(item.reasoningEfforts),
     permissionModes: normalizeCapabilityOptions(item.permissionModes),
   }
