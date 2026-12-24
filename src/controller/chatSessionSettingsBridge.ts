@@ -97,6 +97,7 @@ export function createChatSessionSettingsBridge(deps: {
   function chatSettingsFieldKey(action: ChatSettingsAction): string {
     if (action === 'model') return 'modelOverride'
     if (action === 'reasoning') return 'reasoningEffort'
+    if (action === 'permission') return 'permissionMode'
     if (action === 'stream') return 'streamEnabled'
     return 'hookPromptMode'
   }

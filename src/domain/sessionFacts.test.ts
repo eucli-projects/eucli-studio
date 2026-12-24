@@ -11,6 +11,7 @@ describe('normalizeSessionFacts', () => {
       metadata: {
         streamEnabled: 'false',
         reasoningEffort: 'high',
+        permissionMode: 'strict',
         'modelOverride.kind': 'provider',
         'modelOverride.providerId': 'provider-1',
         'modelOverride.groupId': '',
@@ -23,6 +24,7 @@ describe('normalizeSessionFacts', () => {
     expect(facts).toEqual({
       streamEnabled: false,
       reasoningEffort: 'high',
+      permissionMode: 'strict',
       modelOverride: { kind: 'provider', providerId: 'provider-1', groupId: '', modelId: 'model-1' },
       hookPromptMode: 'preset',
       hookPromptPresetId: 'preset-1',
@@ -38,11 +40,13 @@ describe('normalizeSessionFacts', () => {
     const facts = normalizeSessionFacts({
       streamEnabled: true,
       reasoningEffort: 'low',
+      permissionMode: 'auto',
       modelOverride: { kind: 'model_group', groupId: 'group-2', modelId: 'model-2' },
       hookPromptMode: 'none',
       metadata: {
         streamEnabled: 'false',
         reasoningEffort: 'high',
+        permissionMode: 'strict',
         'modelOverride.kind': 'provider',
         'modelOverride.providerId': 'provider-1',
         'modelOverride.modelId': 'model-1',
@@ -53,13 +57,16 @@ describe('normalizeSessionFacts', () => {
 
     expect(facts).toEqual({
       reasoningEffort: 'low',
+      permissionMode: 'auto',
       modelOverride: { kind: 'model_group', providerId: '', groupId: 'group-2', modelId: 'model-2' },
       hookPromptMode: 'none',
     })
   })
 
-  it('honors explicit clears for reasoning and model override', () => {
+  it('honors explicit clears for reasoning, permission mode, and model override', () => {
     expect(normalizeSessionFacts({ reasoningEffort: '', metadata: { reasoningEffort: 'high' } })).toEqual({})
+    expect(normalizeSessionFacts({ permissionMode: '', metadata: { permissionMode: 'auto' } })).toEqual({})
+    expect(normalizeSessionFacts({ permissionMode: 'standard', metadata: { permissionMode: 'auto' } })).toEqual({})
     expect(normalizeSessionFacts({ modelOverride: null, metadata: { 'modelOverride.providerId': 'p', 'modelOverride.modelId': 'm' } })).toEqual({})
   })
 })

@@ -14,6 +14,7 @@ type WorkspaceSessionInput = {
 export type SessionSettingsPatch = {
   streamEnabled?: boolean
   reasoningEffort?: string
+  permissionMode?: string
   modelOverride?: { kind: string; providerId: string; groupId: string; modelId: string } | null
 }
 
@@ -25,6 +26,7 @@ function settingsBody(patch: SessionSettingsPatch) {
   const body: any = {}
   if (typeof patch.streamEnabled === 'boolean') body.streamEnabled = patch.streamEnabled
   if (patch.reasoningEffort !== undefined) body.reasoningEffort = text(patch.reasoningEffort)
+  if (patch.permissionMode !== undefined) body.permissionMode = text(patch.permissionMode)
   if (patch.modelOverride !== undefined) {
     body.modelOverride = patch.modelOverride ? { ...patch.modelOverride } : { kind: '', providerId: '', groupId: '', modelId: '' }
   }

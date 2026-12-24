@@ -17,6 +17,7 @@ describe('session settings client', () => {
     }, input as any, {
       streamEnabled: false,
       reasoningEffort: ' high ',
+      permissionMode: ' auto ',
       modelOverride: null,
     })
 
@@ -26,7 +27,7 @@ describe('session settings client', () => {
     expect(requests).toEqual([{
       method: 'PATCH',
       path,
-      body: { streamEnabled: false, reasoningEffort: 'high', modelOverride: { kind: '', providerId: '', groupId: '', modelId: '' } },
+      body: { streamEnabled: false, reasoningEffort: 'high', permissionMode: 'auto', modelOverride: { kind: '', providerId: '', groupId: '', modelId: '' } },
     }])
   })
 

@@ -24,18 +24,20 @@ describe('协议与档位清单', () => {
     expect(options[0]).toEqual({ value: 'brand_new_protocol', label: 'brand_new_protocol', description: '' })
   })
 
-  it('同时归一协议与思考档位两份清单', () => {
+  it('同时归一协议、思考档位与权限档位清单', () => {
     const capabilities = normalizeProviderCapabilities({
       protocols: [{ value: 'openai', label: 'OpenAI 兼容' }],
       reasoningEfforts: [{ value: 'auto', label: 'Auto' }, { value: 'max', label: 'Max' }],
+      permissionModes: [{ value: 'strict', label: '严格' }, { value: 'standard', label: '标准' }, { value: 'auto', label: '全自动' }],
     })
     expect(capabilities.protocols.map((option) => option.value)).toEqual(['openai'])
     expect(capabilities.reasoningEfforts.map((option) => option.value)).toEqual(['auto', 'max'])
+    expect(capabilities.permissionModes.map((option) => option.value)).toEqual(['strict', 'standard', 'auto'])
   })
 
   it('响应缺失时返回空清单而不是编造选项', () => {
-    expect(normalizeProviderCapabilities(null)).toEqual({ protocols: [], reasoningEfforts: [] })
-    expect(normalizeProviderCapabilities({})).toEqual({ protocols: [], reasoningEfforts: [] })
+    expect(normalizeProviderCapabilities(null)).toEqual({ protocols: [], reasoningEfforts: [], permissionModes: [] })
+    expect(normalizeProviderCapabilities({})).toEqual({ protocols: [], reasoningEfforts: [], permissionModes: [] })
   })
 })
 

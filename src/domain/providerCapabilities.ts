@@ -19,9 +19,10 @@ export type CapabilityOption = {
 export type ProviderCapabilities = {
   protocols: CapabilityOption[]
   reasoningEfforts: CapabilityOption[]
+  permissionModes: CapabilityOption[]
 }
 
-const EMPTY_CAPABILITIES: ProviderCapabilities = { protocols: [], reasoningEfforts: [] }
+const EMPTY_CAPABILITIES: ProviderCapabilities = { protocols: [], reasoningEfforts: [], permissionModes: [] }
 
 // normalizeCapabilityOptions 接受接口的原始清单（也接受已整理过的清单，重复调用结果不变）。
 export function normalizeCapabilityOptions(raw: unknown): CapabilityOption[] {
@@ -47,6 +48,7 @@ export function normalizeProviderCapabilities(raw: unknown): ProviderCapabilitie
   return {
     protocols: normalizeCapabilityOptions(item.protocols),
     reasoningEfforts: normalizeCapabilityOptions(item.reasoningEfforts),
+    permissionModes: normalizeCapabilityOptions(item.permissionModes),
   }
 }
 
