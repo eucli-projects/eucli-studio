@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Box, MenuItem } from '@mui/material'
+import { Box, Divider, MenuItem, Typography } from '@mui/material'
 import { DependablePopover } from '../components/DependableOverlay'
 import AddIcon from '@mui/icons-material/Add'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
@@ -8,6 +8,7 @@ import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined'
+import { ACTIVE_DESK_UI_KEY, normalizeSessionDesks, resolveActiveDeskId } from '../../domain/deskSpaces'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import { refreshScopes } from '../../domain/uiRefreshScope'
 import { useScopedUiVersion } from '../hooks/useScopedUiVersion'
@@ -65,7 +66,7 @@ export const ChatContextMenus = React.memo(function ChatContextMenus(props: {
   openFavoriteDialog: (targetKind: TargetKind, targetId: string, roleId: string, chatId: string, title: string) => void
   setEditingChatTitle: React.Dispatch<React.SetStateAction<{ targetKind: TargetKind; targetId: string; chatId: string; text: string }>>
   isSendingThisChat: (targetKind: TargetKind, targetId: string, chatId: string) => boolean
-  chatMenu: { targetKind: TargetKind; targetId: string; chatId: string; title: string; x: number; y: number }
+  chatMenu: { targetKind: TargetKind; targetId: string; chatId: string; title: string; x: number; y: number; fromDesk?: boolean }
   closeChatMenu: () => void
   setConfirmDelChat: React.Dispatch<React.SetStateAction<{ targetKind: TargetKind; targetId: string; chatId: string }>>
 }) {
@@ -112,6 +113,13 @@ export const ChatContextMenus = React.memo(function ChatContextMenus(props: {
     roleId: chatMenuIds.roleId,
     chatId: chatMenu.chatId,
   }
+  const deskMoveTargets = (() => {
+    if (!chatMenu.chatId || !chatMenu.fromDesk) return []
+    const data = controller?.getState?.()?.data
+    const sessionDesks = normalizeSessionDesks(data?.desks)
+    const activeDeskId = resolveActiveDeskId(sessionDesks, data?.ui?.[ACTIVE_DESK_UI_KEY])
+    return sessionDesks.desks.filter((desk) => desk.id !== activeDeskId)
+  })()
 
   return (
     <>
@@ -321,12 +329,59 @@ export const ChatContextMenus = React.memo(function ChatContextMenus(props: {
             <StarBorderRoundedIcon fontSize="small" />
             收藏到...
           </MenuItem>
-          <AddToDeskMenuItem
-            controller={controller}
-            target={chatMenuDeskTarget}
-            disabled={loading}
-            onDone={closeChatMenu}
-          />
+          {chatMenu.fromDesk ? (
+            deskMoveTargets.length > 0 ? (
+              <>
+                <Divider sx={{ my: 0.5 }} />
+                <Typography
+                  sx={{ px: 1.5, pt: 0.25, pb: 0.25, fontSize: 11, fontWeight: 600, color: 'text.disabled' }}
+                >
+                  移到其他桌面
+                </Typography>
+                <Box sx={{ maxHeight: 168, overflowY: 'auto' }}>
+                  {deskMoveTargets.map((targetDesk) => (
+                    <MenuItem
+                      key={targetDesk.id}
+                      disabled={loading}
+                      onClick={() => {
+                        closeChatMenu()
+                        controller.actions.moveChatToDesk?.(
+                          chatMenuDeskTarget.targetKind,
+                          chatMenuDeskTarget.targetId,
+                          chatMenuDeskTarget.roleId,
+                          chatMenuDeskTarget.chatId,
+                          targetDesk.id,
+                        )
+                      }}
+                      sx={{ gap: 1 }}
+                    >
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          flexShrink: 0,
+                          bgcolor: targetDesk.color || 'primary.main',
+                        }}
+                      />
+                      <Typography component="span" noWrap sx={{ fontSize: 13 }}>
+                        {targetDesk.name}
+                      </Typography>
+                    </MenuItem>
+                  ))}
+                </Box>
+                <Divider sx={{ my: 0.5 }} />
+              </>
+            ) : null
+          ) : (
+            <AddToDeskMenuItem
+              controller={controller}
+              target={chatMenuDeskTarget}
+              disabled={loading}
+              onDone={closeChatMenu}
+            />
+          )}
           <MenuItem
             disabled={!chatMenu.chatId || !chatMenu.targetId || loading || isSendingThisChat(chatMenu.targetKind, chatMenu.targetId, chatMenu.chatId)}
             onClick={() => {

@@ -6,13 +6,9 @@ import { SESSION_REF_PENDING_TITLE } from './sessionRefPlaceholder'
 import { sessionRefBox, sessionRefIdentity } from './sessionRefScope'
 import { workspaceIconImageSrc } from './workspaceIcon'
 
-// 工作桌面：后端 eucli-box 里的 sessions/desks.json（类型 SessionDesks）。
-//
-// 事实是一条有序清单：每一项要么是一条会话引用，要么是一个分组。
-// 客户端只读写这一份数据，不另存副本：改完写回同一条存储通道。
-//
-// 旧版是两层结构（folders + chatRefsByFolderId），读取时一次性摊平迁移，写入只产出 items。
-// 分组数据会原样读进来、原样写回去，但这版界面还只显示顶层的会话项。
+// 工作桌面（单张桌面原子单元）：一条有序条目清单（会话与分组自由混排）。
+// 多桌面容器的集合级运算位于 ./deskSpaces；本文件只关注「单张桌面内部」的纯运算，
+// 保持原子清晰、与容器彻底解耦。
 
 export type DeskTargetKind = 'role' | 'workspace'
 
@@ -38,7 +34,7 @@ export type DeskItem =
   | { type: 'chat'; chat: DeskChatRef }
   | { type: 'group'; group: DeskGroup }
 
-export type SessionDesks = { items: DeskItem[] }
+export type DeskBoard = { items: DeskItem[] }
 
 // 桌面条目的悬停换图标开关属于客户端外观偏好，跟着设置走，不进后端数据。
 export const DESK_HOVER_ROLE_ICON_SETTING_KEY = 'deskHoverShowsRoleIcon'
@@ -49,88 +45,53 @@ export function normalizeDeskHoverRoleIcon(raw: unknown): boolean {
   return raw === true
 }
 
-export function defaultDesks(): SessionDesks {
+export function defaultDeskBoard(): DeskBoard {
   return { items: [] }
 }
 
-// 分组颜色是受限的样式标记，与后端同一条规则：只收 #hex 或 css 颜色函数。
+// 桌面与分组颜色共用受限样式标记，与后端同一条规则：只收 #hex 或 css 颜色函数。
 const DESK_GROUP_COLOR_MAX = 40
 const DESK_GROUP_COLOR_PATTERN = /^(#[0-9a-fA-F]{3,8}|(hsl|hsla|rgb|rgba)\(\s*[0-9.,%\s]+\))$/
 export const DESK_GROUP_NAME_MAX = 60
 
-function normalizeDeskGroupColor(value: unknown): string {
+export function normalizeDeskColor(value: unknown): string {
   const color = String(value ?? '').trim()
   if (!color || color.length > DESK_GROUP_COLOR_MAX || !DESK_GROUP_COLOR_PATTERN.test(color)) return ''
   return color
 }
 
-/**
- * 归一化工作桌面。
- *
- * 认两种形态：
- *   - items            当前形态，唯一事实
- *   - folders + refs   旧版形态，读到时一次性摊平
- * 判断依据是「字段在不在」，不是「空不空」——空清单是合法的空桌面。
- */
-export function normalizeDesks(raw: any): SessionDesks {
-  const src = raw && typeof raw === 'object' ? raw : {}
-  const items = Array.isArray((src as any).items)
-    ? normalizeDeskItems((src as any).items)
-    : migrateLegacyDesks(src)
-  return { items }
-}
-
-const LEGACY_DESK_ROOT_FOLDER_ID = 'desk-root'
-
-function migrateLegacyDesks(src: any): DeskItem[] {
-  const folders = Array.isArray(src?.folders) ? src.folders : []
-  const refsByFolder = src?.chatRefsByFolderId && typeof src.chatRefsByFolderId === 'object' ? src.chatRefsByFolderId : {}
+/** 归一化单张桌面的条目清单。seenGroupIds 由外层多桌面容器传入以保证分组 ID 跨桌面唯一。 */
+export function normalizeDeskItems(rawItems: any[], seenGroupIds?: Set<string>): DeskItem[] {
   const items: DeskItem[] = []
-  const seen = new Set<string>()
-
-  for (const folder of folders) {
-    if (!folder || typeof folder !== 'object') continue
-    const folderId = String((folder as any).id || '').trim()
-    if (!folderId) continue
-    const refs = Array.isArray(refsByFolder[folderId]) ? refsByFolder[folderId] : []
-
-    if (folderId === LEGACY_DESK_ROOT_FOLDER_ID) {
-      for (const raw of refs) {
-        const chat = takeDeskChat(raw, seen)
-        if (chat) items.push({ type: 'chat', chat })
-      }
-      continue
-    }
-
-    const group = normalizeDeskGroup({ ...(folder as any), chats: refs }, seen)
-    if (group) items.push({ type: 'group', group })
-  }
-  return items
-}
-
-function normalizeDeskItems(rawItems: any[]): DeskItem[] {
-  const items: DeskItem[] = []
-  const seen = new Set<string>()
+  const seenChats = new Set<string>()
+  const seenGroups = seenGroupIds ?? new Set<string>()
 
   for (const raw of rawItems) {
     if (!raw || typeof raw !== 'object') continue
     const type = String((raw as any).type || '').trim()
 
     if (type === 'chat') {
-      const chat = takeDeskChat((raw as any).chat, seen)
+      const chat = takeDeskChat((raw as any).chat, seenChats)
       if (chat) items.push({ type: 'chat', chat })
       continue
     }
 
     if (type === 'group') {
-      const group = normalizeDeskGroup((raw as any).group, seen)
+      const group = normalizeDeskGroup((raw as any).group, seenChats, seenGroups)
       if (group) items.push({ type: 'group', group })
     }
   }
   return items
 }
 
-/** 归一化一条会话引用；已出现过的引用直接丢掉，保证桌面上一条会话只有一处。 */
+/** 归一化单张工作桌面清单。 */
+export function normalizeDeskBoard(raw: any): DeskBoard {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const items = Array.isArray((src as any).items) ? normalizeDeskItems((src as any).items) : []
+  return { items }
+}
+
+/** 归一化一条会话引用；已出现过的引用直接丢掉，保证单张桌面上一条会话只有一处。 */
 function takeDeskChat(raw: any, seen: Set<string>): DeskChatRef | null {
   const chat = normalizeFavoriteChatRef(raw) as DeskChatRef | null
   if (!chat) return null
@@ -140,10 +101,13 @@ function takeDeskChat(raw: any, seen: Set<string>): DeskChatRef | null {
   return chat
 }
 
-function normalizeDeskGroup(raw: any, seen: Set<string>): DeskGroup | null {
+function normalizeDeskGroup(raw: any, seenChats: Set<string>, seenGroups: Set<string>): DeskGroup | null {
   if (!raw || typeof raw !== 'object') return null
 
   const id = String((raw as any).id || '').trim() || uid('deskg')
+  if (seenGroups.has(id)) return null
+  seenGroups.add(id)
+
   let name = String((raw as any).name || '').replace(/\s+/g, ' ').trim()
   if (!name) name = '分组'
   if (name.length > DESK_GROUP_NAME_MAX) name = name.slice(0, DESK_GROUP_NAME_MAX).trim() || '分组'
@@ -153,14 +117,14 @@ function normalizeDeskGroup(raw: any, seen: Set<string>): DeskGroup | null {
   const rawChats = Array.isArray((raw as any).chats) ? (raw as any).chats : []
   const chats: DeskChatRef[] = []
   for (const item of rawChats) {
-    const chat = takeDeskChat(item, seen)
+    const chat = takeDeskChat(item, seenChats)
     if (chat) chats.push(chat)
   }
 
   return {
     id,
     name,
-    color: normalizeDeskGroupColor((raw as any).color),
+    color: normalizeDeskColor((raw as any).color),
     collapsed: (raw as any).collapsed === true,
     chats,
     createdAt,
@@ -176,7 +140,7 @@ export function deskChatKey(ref: DeskChatRef | null | undefined): string {
 // ---------------------------------------------------------------- 读取
 
 /** 桌面上平铺的那一串会话：只取顶层条目，分组里的成员不在这里。 */
-export function deskFlatRefs(desks: SessionDesks | null | undefined): DeskChatRef[] {
+export function deskFlatRefs(desks: DeskBoard | null | undefined): DeskChatRef[] {
   const out: DeskChatRef[] = []
   for (const item of desks?.items || []) {
     if (item.type === 'chat') out.push(item.chat)
@@ -185,7 +149,7 @@ export function deskFlatRefs(desks: SessionDesks | null | undefined): DeskChatRe
 }
 
 /** 桌面上全部会话引用，含分组里的成员。清理类动作用它，避免漏掉组内条目。 */
-export function deskAllRefs(desks: SessionDesks | null | undefined): DeskChatRef[] {
+export function deskAllRefs(desks: DeskBoard | null | undefined): DeskChatRef[] {
   const out: DeskChatRef[] = []
   for (const item of desks?.items || []) {
     if (item.type === 'chat') out.push(item.chat)
@@ -198,7 +162,7 @@ export function deskAllRefs(desks: SessionDesks | null | undefined): DeskChatRef
 
 // index 省略时追加到末尾；给出时插在该位置（临时条目转正靠它保住原位）。
 // index 指的是「第几条顶层会话」，分组项不参与计数。
-export function addDeskRef(desks: SessionDesks, raw: any, index?: number): { desks: SessionDesks; added: boolean } {
+export function addDeskRef(desks: DeskBoard, raw: any, index?: number): { desks: DeskBoard; added: boolean } {
   const chat = normalizeFavoriteChatRef(raw) as DeskChatRef | null
   if (!chat) return { desks, added: false }
   const key = deskChatKey(chat)
@@ -224,7 +188,7 @@ export function addDeskRef(desks: SessionDesks, raw: any, index?: number): { des
 }
 
 /** 从桌面上摘掉一条会话引用，顶层和组内成员都算。 */
-export function removeDeskRef(desks: SessionDesks, raw: any): SessionDesks {
+export function removeDeskRef(desks: DeskBoard, raw: any): DeskBoard {
   const chat = normalizeFavoriteChatRef(raw) as DeskChatRef | null
   const key = deskChatKey(chat)
   if (!key) return desks
@@ -245,7 +209,7 @@ export function removeDeskRef(desks: SessionDesks, raw: any): SessionDesks {
 }
 
 // 顶层之间换位：分组项保持原位不动，会话项按新旧位置重排。
-export function moveDeskRef(desks: SessionDesks, activeKey: string, overKey: string): SessionDesks {
+export function moveDeskRef(desks: DeskBoard, activeKey: string, overKey: string): DeskBoard {
   const items = desks.items.slice()
   const from = items.findIndex((item) => item.type === 'chat' && deskChatKey(item.chat) === String(activeKey || ''))
   const to = items.findIndex((item) => item.type === 'chat' && deskChatKey(item.chat) === String(overKey || ''))
@@ -256,7 +220,7 @@ export function moveDeskRef(desks: SessionDesks, activeKey: string, overKey: str
   return { items }
 }
 
-function mapAllRefs(desks: SessionDesks, keep: (ref: DeskChatRef) => boolean): SessionDesks {
+function mapAllRefs(desks: DeskBoard, keep: (ref: DeskChatRef) => boolean): DeskBoard {
   let touched = false
   const items = desks.items.flatMap((item): DeskItem[] => {
     if (item.type === 'chat') {
@@ -272,13 +236,13 @@ function mapAllRefs(desks: SessionDesks, keep: (ref: DeskChatRef) => boolean): S
   return touched ? { items } : desks
 }
 
-export function removeDeskRefsByChatId(desks: SessionDesks, chatId: unknown): SessionDesks {
+export function removeDeskRefsByChatId(desks: DeskBoard, chatId: unknown): DeskBoard {
   const cid = String(chatId || '').trim()
   if (!cid) return desks
   return mapAllRefs(desks, (chat) => String(chat.chatId || '') !== cid)
 }
 
-export function removeDeskRefsForTarget(desks: SessionDesks, targetKind: unknown, targetId: unknown): SessionDesks {
+export function removeDeskRefsForTarget(desks: DeskBoard, targetKind: unknown, targetId: unknown): DeskBoard {
   const kindText = String(targetKind || '').trim()
   const kind = kindText === 'workspace' ? 'workspace' : 'role'
   const tid = String(targetId || '').trim()
@@ -395,7 +359,7 @@ export function resolveDeskEntry(data: any, ref: DeskChatRef): DeskEntry | null 
 }
 
 /** 顶层那条序列的条目。组内成员不在这里，按需用 resolveDeskEntry 单独解析。 */
-export function resolveDeskEntries(data: any, desks: SessionDesks | null | undefined): DeskEntry[] {
+export function resolveDeskEntries(data: any, desks: DeskBoard | null | undefined): DeskEntry[] {
   const out: DeskEntry[] = []
   for (const ref of deskFlatRefs(desks)) {
     const entry = resolveDeskEntry(data, ref)
@@ -420,7 +384,7 @@ export type DeskGroupRowView = {
 
 export type DeskRow = DeskChatRowView | DeskGroupRowView
 
-export function resolveDeskRows(data: any, desks: SessionDesks | null | undefined): DeskRow[] {
+export function resolveDeskRows(data: any, desks: DeskBoard | null | undefined): DeskRow[] {
   const out: DeskRow[] = []
   for (const item of desks?.items || []) {
     if (item.type === 'chat') {
@@ -480,11 +444,11 @@ export function deskItemRowId(item: DeskItem): string {
   return item.type === 'chat' ? deskChatRowId(deskChatKey(item.chat)) : deskGroupRowId(item.group.id)
 }
 
-export function deskGroups(desks: SessionDesks | null | undefined): DeskGroup[] {
+export function deskGroups(desks: DeskBoard | null | undefined): DeskGroup[] {
   return (desks?.items || []).flatMap((item) => (item.type === 'group' ? [item.group] : []))
 }
 
-export function findDeskGroup(desks: SessionDesks | null | undefined, groupId: unknown): DeskGroup | null {
+export function findDeskGroup(desks: DeskBoard | null | undefined, groupId: unknown): DeskGroup | null {
   const id = String(groupId || '').trim()
   if (!id) return null
   return deskGroups(desks).find((group) => group.id === id) || null
@@ -510,13 +474,13 @@ function nextGroupColor(groups: readonly DeskGroup[]): string {
 }
 
 /** 新建一个分组：追加到清单末尾，名字与颜色取当前没用过的最小值。 */
-export function createDeskGroup(desks: SessionDesks, input: { name?: string; color?: string } = {}): SessionDesks {
+export function createDeskGroup(desks: DeskBoard, input: { name?: string; color?: string } = {}): DeskBoard {
   const groups = deskGroups(desks)
   const stamp = now()
   const group: DeskGroup = {
     id: uid('deskg'),
     name: resolveNewGroupName(input.name, groups),
-    color: normalizeDeskGroupColor(input.color) || nextGroupColor(groups),
+    color: normalizeDeskColor(input.color) || nextGroupColor(groups),
     collapsed: false,
     chats: [],
     createdAt: stamp,
@@ -530,10 +494,10 @@ export function createDeskGroup(desks: SessionDesks, input: { name?: string; col
  * 名字为空时忽略这一项，不写坏数据。
  */
 export function updateDeskGroup(
-  desks: SessionDesks,
+  desks: DeskBoard,
   groupId: unknown,
   patch: { name?: string; color?: string },
-): SessionDesks {
+): DeskBoard {
   const id = String(groupId || '').trim()
   if (!id) return desks
   let touched = false
@@ -551,7 +515,7 @@ export function updateDeskGroup(
       }
     }
     if (Object.prototype.hasOwnProperty.call(patch, 'color')) {
-      const color = normalizeDeskGroupColor(patch.color)
+      const color = normalizeDeskColor(patch.color)
       if (color !== item.group.color) {
         next.color = color
         touched = true
@@ -565,7 +529,7 @@ export function updateDeskGroup(
 }
 
 /** 连成员一起移出桌面：组和它肚子里的会话一起消失。 */
-export function removeDeskGroupWithChats(desks: SessionDesks, groupId: unknown): SessionDesks {
+export function removeDeskGroupWithChats(desks: DeskBoard, groupId: unknown): DeskBoard {
   const id = String(groupId || '').trim()
   if (!id) return desks
   const items = desks.items.filter((item) => !(item.type === 'group' && item.group.id === id))
@@ -592,7 +556,7 @@ export type DeskGroupDisbandPlan = {
 }
 
 export function planDeskGroupDisband(
-  desks: SessionDesks | null | undefined,
+  desks: DeskBoard | null | undefined,
   groupId: unknown,
   mode: DeskGroupDisbandMode,
 ): DeskGroupDisbandPlan | null {
@@ -611,7 +575,7 @@ export function planDeskGroupDisband(
 }
 
 /** 仅解散分组：组本身消失，成员按原顺序摊平到组原来的位置。 */
-export function dissolveDeskGroup(desks: SessionDesks, groupId: unknown): SessionDesks {
+export function dissolveDeskGroup(desks: DeskBoard, groupId: unknown): DeskBoard {
   const id = String(groupId || '').trim()
   if (!id) return desks
   const at = desks.items.findIndex((item) => item.type === 'group' && item.group.id === id)
@@ -630,7 +594,7 @@ export function dissolveDeskGroup(desks: SessionDesks, groupId: unknown): Sessio
  * 空分组没有成员可压，指针只能落在成员区那片空白上，
  * 所以这条路径必须单独存在 —— 它接住的正是「空组」这一种落点。
  */
-export function moveDeskUnitToGroupEnd(desks: SessionDesks, activeUnitId: string, groupId: unknown): SessionDesks {
+export function moveDeskUnitToGroupEnd(desks: DeskBoard, activeUnitId: string, groupId: unknown): DeskBoard {
   const id = String(groupId || '').trim()
   if (!id) return desks
 
@@ -654,7 +618,7 @@ export function moveDeskUnitToGroupEnd(desks: SessionDesks, activeUnitId: string
 }
 
 /** 收起 / 展开。折叠只影响成员露不露出来，不改变它在序列里的身份。 */
-export function toggleDeskGroupCollapsed(desks: SessionDesks, groupId: unknown): SessionDesks {
+export function toggleDeskGroupCollapsed(desks: DeskBoard, groupId: unknown): DeskBoard {
   const id = String(groupId || '').trim()
   if (!id) return desks
   let touched = false
@@ -667,7 +631,7 @@ export function toggleDeskGroupCollapsed(desks: SessionDesks, groupId: unknown):
 }
 
 /** 一次收起全部分组：只动折叠标记，成员与组在序列里的位置都不变。已经收起的不重写。 */
-export function collapseAllDeskGroups(desks: SessionDesks): SessionDesks {
+export function collapseAllDeskGroups(desks: DeskBoard): DeskBoard {
   let touched = false
   const items = desks.items.map((item): DeskItem => {
     if (item.type !== 'group' || item.group.collapsed) return item
@@ -678,7 +642,7 @@ export function collapseAllDeskGroups(desks: SessionDesks): SessionDesks {
 }
 
 /** 「收起全部」按钮的可用口径：桌面上还有展开着的分组。 */
-export function hasExpandedDeskGroups(desks: SessionDesks | null | undefined): boolean {
+export function hasExpandedDeskGroups(desks: DeskBoard | null | undefined): boolean {
   return !!desks && desks.items.some((item) => item.type === 'group' && !item.group.collapsed)
 }
 
@@ -692,7 +656,7 @@ const DESK_ROOT_CONTAINER = 'root'
 const DESK_GROUP_CONTAINER_PREFIX = 'grp:'
 
 /** 这个单元此刻挂在哪一层：'root' 或 'grp:<组 id>'。 */
-export function deskUnitContainer(desks: SessionDesks | null | undefined, unitId: string): string | null {
+export function deskUnitContainer(desks: DeskBoard | null | undefined, unitId: string): string | null {
   const parsed = parseDeskRowId(String(unitId || ''))
   if (!parsed) return null
   if (parsed.kind === 'group') return DESK_ROOT_CONTAINER
@@ -710,7 +674,7 @@ export function deskUnitContainer(desks: SessionDesks | null | undefined, unitId
  *
  * 分组只能待在顶层，所以目标落在某个组的肚子里时，落点改成那个组本身。
  */
-function resolveDeskMoveTarget(desks: SessionDesks, activeUnitId: string, overUnitId: string) {
+function resolveDeskMoveTarget(desks: DeskBoard, activeUnitId: string, overUnitId: string) {
   const parsedActive = parseDeskRowId(activeUnitId)
   if (!parsedActive) return null
 
@@ -727,7 +691,7 @@ function resolveDeskMoveTarget(desks: SessionDesks, activeUnitId: string, overUn
 }
 
 /** 把单元从它所在的层摘出来。组内成员摘出后统一包装成顶层那种形状。 */
-function extractDeskUnit(desks: SessionDesks, unitId: string): { items: DeskItem[]; moved: DeskItem | null } {
+function extractDeskUnit(desks: DeskBoard, unitId: string): { items: DeskItem[]; moved: DeskItem | null } {
   const parsed = parseDeskRowId(unitId)
   if (!parsed) return { items: desks.items, moved: null }
 
@@ -798,7 +762,7 @@ function insertDeskUnit(items: DeskItem[], moved: DeskItem, container: string, i
  * 落点索引必须在「摘出之前」算：摘出一个单元会让它后面的位置整体前移一位，
  * 拿摘出后的索引去插，向下拖永远差一格，看起来就像没动。
  */
-export function moveDeskUnit(desks: SessionDesks, activeUnitId: string, overUnitId: string): SessionDesks {
+export function moveDeskUnit(desks: DeskBoard, activeUnitId: string, overUnitId: string): DeskBoard {
   if (!activeUnitId || !overUnitId || activeUnitId === overUnitId) return desks
 
   const target = resolveDeskMoveTarget(desks, activeUnitId, overUnitId)

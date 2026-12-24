@@ -14,9 +14,9 @@ import {
   deskChatRowId,
   deskGroupRowId,
   moveDeskUnit,
-  normalizeDesks,
-  type SessionDesks,
+  type DeskBoard,
 } from '../domain/desks'
+import { activeDeskSpace, normalizeSessionDesks } from '../domain/deskSpaces'
 import { DESK_DRAG_CASES, describeDesks, type DeskDragAction } from '../testing/deskDragCases'
 
 export type DeskDragDiagnosticsDeps = {
@@ -35,13 +35,14 @@ type RunResult = {
 export function installDeskDragDiagnostics(deps: DeskDragDiagnosticsDeps) {
   const { controller } = deps
 
-  function currentDesks(): SessionDesks {
+  function currentDesks(): DeskBoard {
     const data = controller.getState?.()?.data
-    return normalizeDesks(data?.desks)
+    const sessionDesks = normalizeSessionDesks(data?.desks)
+    return activeDeskSpace(sessionDesks, data?.ui?.activeDeskId)
   }
 
   /** 把简写翻译成真正的行标识。找不到就明确报错，不静默跳过。 */
-  function rowIdOf(desks: SessionDesks, token: string): string {
+  function rowIdOf(desks: DeskBoard, token: string): string {
     const [kind, id] = String(token || '').split(':')
     if (kind === 'group') return deskGroupRowId(id)
     if (kind !== 'chat' || !id) throw new Error(`动作写法看不懂：${token}（应为 chat:<id> 或 group:<id>）`)
@@ -55,7 +56,7 @@ export function installDeskDragDiagnostics(deps: DeskDragDiagnosticsDeps) {
     throw new Error(`桌面上找不到这条会话：${id}`)
   }
 
-  function applyActions(desks: SessionDesks, actions: DeskDragAction[]) {
+  function applyActions(desks: DeskBoard, actions: DeskDragAction[]) {
     let current = desks
     for (const action of actions) {
       current = moveDeskUnit(current, rowIdOf(current, action.from), rowIdOf(current, action.to))

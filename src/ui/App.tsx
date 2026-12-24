@@ -106,14 +106,14 @@ import { getSidebarSlotTab, setSidebarSlotTab } from '../domain/sidebarNavigatio
 import {
   DESK_HOVER_ROLE_ICON_SETTING_KEY,
   normalizeDeskHoverRoleIcon,
-  normalizeDesks,
   type DeskEntry,
 } from '../domain/desks'
+import { ACTIVE_DESK_UI_KEY, activeDeskSpace, normalizeSessionDesks } from '../domain/deskSpaces'
 import {
   FAVORITE_HOVER_ROLE_ICON_SETTING_KEY,
   normalizeFavoriteHoverRoleIcon,
 } from '../domain/favoriteFolderSettings'
-import { addDeskDraft, getDeskDrafts, removeDeskDraft, type DeskDraft } from '../domain/deskDrafts'
+import { addDeskDraft, getDeskDraftsForDesk, removeDeskDraft, type DeskDraft } from '../domain/deskDrafts'
 import { nextDeskRootAppendOrder } from '../domain/deskUnified'
 import { defaultHomeRoute, type HomeRoute } from '../domain/homeNavigation'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
@@ -1411,17 +1411,20 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const onOpenRunningSessions = useEvent(() => setRunningSessionsOpen(true))
   const onCloseRunningSessions = useEvent(() => setRunningSessionsOpen(false))
 
-  // 新建会话后统一追加到工作桌面末尾，并立即切入聊天视口。
+  // 新建会话后统一追加到当前激活的工作桌面末尾，并立即切入聊天视口。
   const appendCreatedPendingToDesk = useEvent((created: any) => {
     if (!created?.pendingChatId) return
-    const currentDesks = normalizeDesks((controller.getState()?.data as any)?.desks)
+    const stateData = controller.getState()?.data as any
+    const sessionDesks = normalizeSessionDesks(stateData?.desks)
+    const activeDesk = activeDeskSpace(sessionDesks, stateData?.ui?.[ACTIVE_DESK_UI_KEY])
     addDeskDraft({
       pendingChatId: created.pendingChatId,
+      deskId: activeDesk.id,
       targetKind: created.targetKind,
       targetId: created.targetId,
       roleId: created.roleId,
       title: created.title,
-      order: nextDeskRootAppendOrder(currentDesks, getDeskDrafts()),
+      order: nextDeskRootAppendOrder(activeDesk, getDeskDraftsForDesk(activeDesk.id)),
     })
     chatSwitch.clearRequested()
     setPage('chat')
@@ -1625,7 +1628,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
       if (entry.status === 'pending') return
       const targetId =
         entry.targetKind === 'workspace' ? workspaceRoleTargetId(entry.targetId, entry.roleId) : entry.targetId
-      onChatContextMenu(event, entry.targetKind, targetId, entry.chatId, entry.title)
+      onChatContextMenu(event, entry.targetKind, targetId, entry.chatId, entry.title, { fromDesk: true })
     },
     [onChatContextMenu],
   )

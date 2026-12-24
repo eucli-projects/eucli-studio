@@ -18,7 +18,7 @@ import {
 } from './branching'
 import { normalizeChatMessage } from './message'
 import { normalizeFavorites } from './favorites'
-import { normalizeDesks } from './desks'
+import { normalizeSessionDesks, resolveActiveDeskId } from './deskSpaces'
 import { chatMetasFromBox } from './chatMeta'
 import { writeChatListProjection } from './chatListProjection'
 import { looksLikeImageDataUrl } from './textProcessing'
@@ -355,7 +355,7 @@ export function normalizeData(raw: any) {
   }
 
   ;(d as any).favorites = normalizeFavorites((d as any).favorites)
-  ;(d as any).desks = normalizeDesks((d as any).desks)
+  ;(d as any).desks = normalizeSessionDesks((d as any).desks)
 
   if (!Array.isArray(d.roles)) d.roles = []
 
@@ -427,6 +427,7 @@ export function normalizeData(raw: any) {
   }
 
   if (!d.ui || typeof d.ui !== 'object') d.ui = {}
+  ;(d.ui as any).activeDeskId = resolveActiveDeskId((d as any).desks, (d.ui as any).activeDeskId)
 
   if (!Array.isArray((d as any).workspaces)) (d as any).workspaces = []
   ;(d as any).workspaces = (Array.isArray((d as any).workspaces) ? (d as any).workspaces : [])

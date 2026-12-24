@@ -8,7 +8,7 @@ import {
   planDeskGroupDisband,
   removeDeskGroupWithChats,
   toggleDeskGroupCollapsed,
-  type SessionDesks,
+  type DeskBoard,
 } from './desks'
 import { DESK_DRAG_CASES, buildInitialDesks, describeDesks, type DeskDragAction } from '../testing/deskDragCases'
 
@@ -16,7 +16,7 @@ import { DESK_DRAG_CASES, buildInitialDesks, describeDesks, type DeskDragAction 
 // 动作串本身放在 src/testing/deskDragCases.ts —— 控制台诊断用的是同一份数据。
 
 /** 把动作里的简写翻译成真正的行标识。 */
-function rowIdOf(desks: SessionDesks, token: string): string {
+function rowIdOf(desks: DeskBoard, token: string): string {
   const [kind, id] = String(token).split(':')
   if (kind === 'group') return deskGroupRowId(id)
   for (const item of desks.items) {
@@ -29,7 +29,7 @@ function rowIdOf(desks: SessionDesks, token: string): string {
   throw new Error(`动作里引用了不存在的会话：${token}`)
 }
 
-function runActions(desks: SessionDesks, actions: DeskDragAction[]): SessionDesks {
+function runActions(desks: DeskBoard, actions: DeskDragAction[]): DeskBoard {
   let current = desks
   for (const action of actions) {
     current = moveDeskUnit(current, rowIdOf(current, action.from), rowIdOf(current, action.to))
@@ -78,7 +78,7 @@ describe('解散分组的后果描述', () => {
 
   it('空组：两种方式都不带走东西', () => {
     const base = buildInitialDesks()
-    const desks: SessionDesks = {
+    const desks: DeskBoard = {
       items: [
         ...base.items,
         {

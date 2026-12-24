@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { collapseAllDeskGroups, hasExpandedDeskGroups, normalizeDesks, resolveDeskEntries } from './desks'
+import { collapseAllDeskGroups, hasExpandedDeskGroups, normalizeDeskBoard, resolveDeskEntries } from './desks'
 import { SESSION_REF_PENDING_TITLE } from './sessionRefPlaceholder'
 
 function desksOf(refs: any[]) {
-  return normalizeDesks({ items: refs.map((chat) => ({ type: 'chat', chat })) })
+  return normalizeDeskBoard({ items: refs.map((chat) => ({ type: 'chat', chat })) })
 }
 
 function ref(targetKind: 'role' | 'workspace', targetId: string, roleId: string, chatId: string) {
@@ -112,22 +112,8 @@ describe('工作桌面的数据结构', () => {
     expect(desks.items.map((item) => (item.type === 'chat' ? item.chat.chatId : ''))).toEqual(['chat-1', 'chat-2'])
   })
 
-  it('读到旧版两层结构时摊平：根收藏夹的会话回到顶层，其余收藏夹变成分组', () => {
-    const desks = normalizeDesks({
-      folders: [
-        { id: 'desk-root', name: '桌面', parentId: '', createdAt: 1, updatedAt: 1 },
-        { id: 'deskf-1', name: '重要', parentId: '', createdAt: 2, updatedAt: 2 },
-      ],
-      chatRefsByFolderId: {
-        'desk-root': [ref('role', 'role-a', '', 'top-1')],
-        'deskf-1': [ref('role', 'role-a', '', 'in-1')],
-      },
-    })
-    expect(desks.items.map((item) => item.type)).toEqual(['chat', 'group'])
-  })
-
   it('分组数据原样保留，不会被顶层渲染带走', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: ref('role', 'role-a', '', 'top-1') },
         {
@@ -150,7 +136,7 @@ describe('工作桌面的数据结构', () => {
 
 describe('工作桌面的收起全部', () => {
   function groupsOf(collapsed: boolean[]) {
-    return normalizeDesks({
+    return normalizeDeskBoard({
       items: collapsed.map((state, index) => ({
         type: 'group',
         group: {
@@ -195,7 +181,7 @@ describe('工作桌面的收起全部', () => {
   it('可用口径：还有展开着的分组才为真，空桌面为假', () => {
     expect(hasExpandedDeskGroups(groupsOf([true, false]))).toBe(true)
     expect(hasExpandedDeskGroups(groupsOf([true, true]))).toBe(false)
-    expect(hasExpandedDeskGroups(normalizeDesks({ items: [] }))).toBe(false)
+    expect(hasExpandedDeskGroups(normalizeDeskBoard({ items: [] }))).toBe(false)
     expect(hasExpandedDeskGroups(null)).toBe(false)
   })
 })

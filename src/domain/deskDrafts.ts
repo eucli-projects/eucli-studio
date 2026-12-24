@@ -1,16 +1,20 @@
 // 工作桌面的「临时条目」：新建未发送的会话先在这里挂一条内存记录。
 // 它只活在当前客户端进程里——后端根本还没有这条会话，写不进去也不该写。
-// 临时条目支持自由拖拽（包括在顶层换位与拖进/拖出分组），并能随时点击切回继续输入；
-// 会话真实建立（发送后拿到 chatId）时，按它此刻占的位置（含分组）原位转成正式引用写进后端，
-// 同时从这里摘掉；客户端重启后这里自然是空的，临时条目随之消失，这是预期行为。
+// 每条草稿显式记住自己归属的桌面（deskId）：切去别的桌面时隐藏，切回原桌面恢复；
+// 会话真实建立（发送后拿到 chatId）时，按它所属桌面与此刻占的位置（含分组）原位转成正式引用写进后端，
+// 即使期间用户已经切去别的桌面也不会串台。
 
 import { resolveDeskTargetMeta, type DeskTargetMeta } from './desks'
 
 export type DeskDraftTargetKind = 'role' | 'workspace'
 
+const FALLBACK_DESK_ID = 'desk-default'
+
 export type DeskDraft = {
   /** 草稿会话的客户端 id（draft-chat-…），用于和真实会话对应。 */
   pendingChatId: string
+  /** 归属的工作桌面 id。 */
+  deskId: string
   targetKind: DeskDraftTargetKind
   targetId: string
   roleId: string
@@ -24,6 +28,7 @@ export type DeskDraft = {
 
 export type DeskDraftPlacement = {
   pendingChatId: string
+  deskId?: string
   groupId: string
   order: number
 }
@@ -52,6 +57,11 @@ export function getDeskDrafts(): DeskDraft[] {
   return drafts.map((draft) => ({ ...draft }))
 }
 
+export function getDeskDraftsForDesk(deskId: unknown): DeskDraft[] {
+  const target = String(deskId || '').trim() || FALLBACK_DESK_ID
+  return drafts.filter((draft) => draft.deskId === target).map((draft) => ({ ...draft }))
+}
+
 export function findDeskDraftByPending(pendingChatId: unknown): DeskDraft | null {
   const id = String(pendingChatId || '').trim()
   if (!id) return null
@@ -61,6 +71,7 @@ export function findDeskDraftByPending(pendingChatId: unknown): DeskDraft | null
 
 export function addDeskDraft(input: {
   pendingChatId: string
+  deskId?: string
   targetKind: DeskDraftTargetKind
   targetId: string
   roleId?: string
@@ -77,14 +88,17 @@ export function addDeskDraft(input: {
   const roleId = kind === 'workspace' ? String(input.roleId || '').trim() : ''
   if (kind === 'workspace' && !roleId) return null
 
+  const deskId = String(input.deskId || '').trim() || FALLBACK_DESK_ID
   const groupId = String(input.groupId || '').trim()
+  const sameDeskCount = drafts.filter((draft) => draft.deskId === deskId).length
   const order =
     typeof input.order === 'number' && Number.isFinite(input.order) && input.order >= 0
       ? Math.floor(input.order)
-      : drafts.length
+      : sameDeskCount
 
   const draft: DeskDraft = {
     pendingChatId,
+    deskId,
     targetKind: kind,
     targetId,
     roleId,
@@ -98,15 +112,17 @@ export function addDeskDraft(input: {
   return { ...draft }
 }
 
-/** 批量更新内存草稿的容器与序号（拖拽、分组解散或转正后由统一视图回写）。 */
+/** 批量更新内存草稿的归属桌面、容器与序号（拖拽、跨桌面搬运分组、解散或转正后由统一视图回写）。 */
 export function applyDeskDraftPlacements(placements: readonly DeskDraftPlacement[]): void {
   if (!drafts.length) return
   const byId = new Map<string, DeskDraftPlacement>()
   for (const item of placements) {
     const id = String(item.pendingChatId || '').trim()
     if (!id) continue
+    const nextDeskId = item.deskId === undefined ? undefined : String(item.deskId || '').trim() || FALLBACK_DESK_ID
     byId.set(id, {
       pendingChatId: id,
+      ...(nextDeskId === undefined ? {} : { deskId: nextDeskId }),
       groupId: String(item.groupId || '').trim(),
       order: Math.max(0, Math.floor(Number(item.order) || 0)),
     })
@@ -115,9 +131,12 @@ export function applyDeskDraftPlacements(placements: readonly DeskDraftPlacement
   const next = drafts.map((draft) => {
     const placement = byId.get(draft.pendingChatId)
     if (!placement) return draft
-    if (draft.groupId === placement.groupId && draft.order === placement.order) return draft
+    const nextDeskId = placement.deskId ?? draft.deskId
+    if (draft.deskId === nextDeskId && draft.groupId === placement.groupId && draft.order === placement.order) {
+      return draft
+    }
     changed = true
-    return { ...draft, groupId: placement.groupId, order: placement.order }
+    return { ...draft, deskId: nextDeskId, groupId: placement.groupId, order: placement.order }
   })
   if (!changed) return
   drafts = next

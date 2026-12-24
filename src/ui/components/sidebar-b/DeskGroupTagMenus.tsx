@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Box, Button, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, TextField } from '@mui/material'
+import { Box, Button, DialogActions, DialogContent, DialogTitle, Divider, Menu, MenuItem, TextField, Typography } from '@mui/material'
 import { DependableDialog } from '../DependableOverlay'
 import {
   DESK_GROUP_NAME_MAX,
@@ -7,6 +7,7 @@ import {
   type DeskGroup,
   type DeskGroupDisbandPlan,
 } from '../../../domain/desks'
+import type { DeskSpace } from '../../../domain/deskSpaces'
 
 // 分组标签的菜单与对话框。
 //
@@ -20,13 +21,15 @@ const SWATCH = 20
 
 export function DeskGroupTagMenu(props: {
   state: DeskGroupTagMenuState
+  otherDesks?: readonly DeskSpace[]
   onClose: () => void
   onRename: (group: DeskGroup) => void
   onSetColor: (groupId: string, color: string) => void
+  onMoveToDesk?: (group: DeskGroup, toDeskId: string) => void
   onRemove: (group: DeskGroup) => void
   onRemoveWithChats: (group: DeskGroup) => void
 }) {
-  const { state, onClose, onRename, onSetColor, onRemove, onRemoveWithChats } = props
+  const { state, otherDesks = [], onClose, onRename, onSetColor, onMoveToDesk, onRemove, onRemoveWithChats } = props
   const group = state?.group
 
   return (
@@ -78,6 +81,44 @@ export function DeskGroupTagMenu(props: {
           )
         })}
       </Box>
+
+      {otherDesks.length > 0 && onMoveToDesk ? (
+        <>
+          <Divider sx={{ my: 0.5 }} />
+          <Typography
+            sx={{ px: 1.5, pt: 0.25, pb: 0.25, fontSize: 11, fontWeight: 600, color: 'text.disabled' }}
+          >
+            移到其他桌面
+          </Typography>
+          <Box sx={{ maxHeight: 168, overflowY: 'auto' }}>
+            {otherDesks.map((target) => (
+              <MenuItem
+                key={target.id}
+                onClick={() => {
+                  onClose()
+                  if (group) onMoveToDesk(group, target.id)
+                }}
+                sx={{ fontSize: 13, gap: 1 }}
+              >
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    bgcolor: target.color || 'primary.main',
+                  }}
+                />
+                <Typography component="span" noWrap sx={{ fontSize: 13 }}>
+                  {target.name}
+                </Typography>
+              </MenuItem>
+            ))}
+          </Box>
+          <Divider sx={{ my: 0.5 }} />
+        </>
+      ) : null}
 
       <MenuItem
         onClick={() => {
