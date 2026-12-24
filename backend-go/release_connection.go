@@ -64,23 +64,7 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 	info.EucliBoxVersion = boxRelease.Version
 	info.EucliBoxCompatibility = boxRelease.ClientCompatibility
 	info.Startup = cloneBoxStartupStatus(boxRelease.Startup)
-	if boxRelease.ClientCompatibility == nil {
-		info.EucliBoxIssue = "eucli-box 未返回客户端适用判断"
-	} else if !boxRelease.ClientCompatibility.Compatible {
-		info.EucliBoxIssue = strings.TrimSpace(boxRelease.ClientCompatibility.Reason)
-		if info.EucliBoxIssue == "" {
-			info.EucliBoxIssue = "eucli-box 返回了不适用状态，但未提供原因"
-		}
-	} else if !sameCompatibility(boxRelease.ClientCompatibility.RequiredEucliBoxCompatibility, s.release.EucliBoxCompatibility) {
-		info.EucliBoxIssue = "eucli-box 返回的客户端适用范围与客户端发布资料不一致"
-	} else if boxRelease.Startup != nil && !boxRelease.Startup.Ready {
-		info.EucliBoxIssue = strings.TrimSpace(boxRelease.Startup.Message)
-		if info.EucliBoxIssue == "" {
-			info.EucliBoxIssue = "eucli-box 正在升级数据，请稍候…"
-		}
-	} else {
-		info.BusinessAvailable = true
-	}
+	applyBoxReleaseAvailability(&info, boxRelease, s.release.EucliBoxCompatibility)
 	// 能力探测必须发生在 setConnectionState 之前：
 	// healthCheck.features 依赖「当前连接身份 → box 声明了什么」，
 	// 先探测再落状态，前端第一次 healthCheck 就能拿到正确的灰度集合。
@@ -90,6 +74,27 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 	}
 	s.setConnectionState(info)
 	return info, nil
+}
+
+func applyBoxReleaseAvailability(info *runtimeBootstrap, boxRelease ebcontract.EucliBoxReleaseInfo, required ebcontract.EucliBoxCompatibility) {
+	switch {
+	case boxRelease.ClientCompatibility == nil:
+		info.EucliBoxIssue = "eucli-box 未返回客户端适用判断"
+	case !boxRelease.ClientCompatibility.Compatible:
+		info.EucliBoxIssue = strings.TrimSpace(boxRelease.ClientCompatibility.Reason)
+		if info.EucliBoxIssue == "" {
+			info.EucliBoxIssue = "eucli-box 返回了不适用状态，但未提供原因"
+		}
+	case !sameCompatibility(boxRelease.ClientCompatibility.RequiredEucliBoxCompatibility, required):
+		info.EucliBoxIssue = "eucli-box 返回的客户端适用范围与客户端发布资料不一致"
+	case boxRelease.Startup != nil && !boxRelease.Startup.Ready:
+		info.EucliBoxIssue = strings.TrimSpace(boxRelease.Startup.Message)
+		if info.EucliBoxIssue == "" {
+			info.EucliBoxIssue = "eucli-box 正在升级数据，请稍候…"
+		}
+	default:
+		info.BusinessAvailable = true
+	}
 }
 
 // bootstrapUnavailable 把连接失败降级为可展示的连接状态：
