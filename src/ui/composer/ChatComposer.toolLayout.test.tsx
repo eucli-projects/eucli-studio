@@ -56,6 +56,10 @@ const baseProps = {
   chatSettingsReasoningSaving: false,
   openReasoningPicker: () => {},
   hasChatReasoningOverride: false,
+  activePermissionModeLabel: '标准',
+  chatSettingsPermissionSaving: false,
+  hasCustomPermissionMode: false,
+  openPermissionPicker: () => {},
   activeContextTokenUsageText: '12k tokens',
   activeContextTokenUsageShortText: '12k',
   activeCacheRateText: '45%',
@@ -159,6 +163,7 @@ describe('输入区工具条按布局渲染', () => {
     render(normalizeComposerToolsLayout(undefined))
 
     const labels = toolbarButtonLabels(host!)
+    expect(labels).toContain('选择权限档位')
     expect(labels).not.toContain('全局提示词')
     expect(labels).not.toContain('角色提示词')
     expect(labels).not.toContain('工作区提示词')

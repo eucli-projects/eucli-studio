@@ -38,6 +38,7 @@ export function useComposerTools(deps: {
   const [tempModelGroupId, setTempModelGroupId] = React.useState('')
   const [tempModelPick, setTempModelPick] = React.useState('')
   const [reasoningPickerEl, setReasoningPickerEl] = React.useState<HTMLElement | null>(null)
+  const [permissionPickerEl, setPermissionPickerEl] = React.useState<HTMLElement | null>(null)
   const [asyncToolTasksEl, setAsyncToolTasksEl] = React.useState<HTMLElement | null>(null)
   const [asyncToolTasks, setAsyncToolTasks] = React.useState<any[]>([])
   const [asyncToolTasksLoading, setAsyncToolTasksLoading] = React.useState(false)
@@ -46,6 +47,7 @@ export function useComposerTools(deps: {
     if (roleSessionControlsEnabled) return
     setTempModelPickerEl(null)
     setReasoningPickerEl(null)
+    setPermissionPickerEl(null)
   }, [roleSessionControlsEnabled])
 
   // 角色候选池是临时模型弹窗底部的可选项来源；角色设置变化时随数据一起刷新。
@@ -181,6 +183,16 @@ export function useComposerTools(deps: {
     controller.actions.setChatReasoningEffort?.('')
     closeReasoningPicker()
   })
+  const closePermissionPicker = useEvent(() => setPermissionPickerEl(null))
+  const openPermissionPicker = useEvent((anchor: HTMLElement | null) => {
+    if (!roleSessionControlsEnabled) return
+    if (!activeRole) return
+    setPermissionPickerEl(anchor)
+  })
+  const pickPermissionMode = useEvent((mode: string) => {
+    controller.actions.setChatPermissionMode?.(mode)
+    closePermissionPicker()
+  })
 
   return {
     tempModelPickerEl,
@@ -197,6 +209,7 @@ export function useComposerTools(deps: {
     roleModelStepNextEnabled,
     stepRoleModelCandidate,
     reasoningPickerEl,
+    permissionPickerEl,
     asyncToolTasksEl,
     asyncToolTasks,
     asyncToolTasksLoading,
@@ -211,6 +224,9 @@ export function useComposerTools(deps: {
     pickReasoningEffort,
     clearReasoningEffort,
     closeReasoningPicker,
+    openPermissionPicker,
+    pickPermissionMode,
+    closePermissionPicker,
     closeAsyncToolTasks,
     refreshAsyncToolTasks,
     openAsyncToolTasks,

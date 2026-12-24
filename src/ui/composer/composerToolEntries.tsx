@@ -7,6 +7,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CleaningServicesIcon from '@mui/icons-material/CleaningServices'
 import LibraryBooksOutlinedIcon from '@mui/icons-material/LibraryBooksOutlined'
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import { HookPromptSelector } from '../components/HookPromptSelector'
 import { FitTextLabel } from '../components/FitTextLabel'
@@ -61,6 +62,11 @@ export type ComposerToolEntriesContext = {
   chatSettingsReasoningSaving: boolean
   hasChatReasoningOverride: boolean
   openReasoningPicker: (anchor: HTMLElement | null) => void
+
+  activePermissionModeLabel: string
+  chatSettingsPermissionSaving: boolean
+  hasCustomPermissionMode: boolean
+  openPermissionPicker: (anchor: HTMLElement | null) => void
 
   activeContextTokenUsageText: string
   activeContextTokenUsageShortText: string
@@ -179,6 +185,10 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
     chatSettingsReasoningSaving,
     hasChatReasoningOverride,
     openReasoningPicker,
+    activePermissionModeLabel,
+    chatSettingsPermissionSaving,
+    hasCustomPermissionMode,
+    openPermissionPicker,
     activeContextTokenUsageText,
     activeContextTokenUsageShortText,
     activeCacheRateText,
@@ -196,6 +206,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
   const hookLabel = hookPromptSelectionLabel(hookLibrary, activeHookPromptMode, activeHookPromptPresetId, roleDefaultHookPromptPresetId)
   const modelButtonDisabled = loading || !activeRole || !providers.length
   const streamButtonDisabled = loading || chatSettingsStreamSaving || !roleSessionControlsEnabled || !hasActiveChat
+  const permissionButtonDisabled = loading || chatSettingsPermissionSaving || !roleSessionControlsEnabled || !activeRole || !hasActiveChat
 
   // 三个提示词库入口结构一致：直显是短文字按钮，菜单里是一行「xx 提示词库」。
   const promptLibraryEntry = (
@@ -372,6 +383,34 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
         label: `思考等级：${activeReasoningLabel || '默认'}`,
         disabled: loading || chatSettingsReasoningSaving || !activeRole,
         onSelect: (anchor) => openReasoningPicker(anchor),
+      },
+    },
+
+    'permission-mode': {
+      hidden: !roleSessionControlsEnabled,
+      inline: (
+        <Tooltip title={chatSettingsPermissionSaving ? '权限档位保存中…' : `权限档位：${activePermissionModeLabel || '标准'}`}>
+          <span>
+            <Button
+              aria-label="选择权限档位"
+              onClick={(e) => openPermissionPicker(e.currentTarget)}
+              disabled={permissionButtonDisabled}
+              size="small"
+              variant="text"
+              startIcon={<ShieldOutlinedIcon fontSize="small" />}
+              sx={{ ...composerToolTextButtonSx, color: hasCustomPermissionMode ? 'primary.main' : 'text.secondary' }}
+            >
+              {activePermissionModeLabel || '标准'}
+            </Button>
+          </span>
+        </Tooltip>
+      ),
+      menuItem: {
+        key: 'permission-mode',
+        label: `权限档位：${activePermissionModeLabel || '标准'}`,
+        icon: <ShieldOutlinedIcon fontSize="small" />,
+        disabled: permissionButtonDisabled,
+        onSelect: (anchor) => openPermissionPicker(anchor),
       },
     },
 

@@ -37,6 +37,7 @@ export type RoleRunInput = {
   hookPromptMode?: string
   hookPromptPresetId?: string
   stream?: boolean
+  permissionMode?: string
 }
 
 export type ChatOperationsDeps = {

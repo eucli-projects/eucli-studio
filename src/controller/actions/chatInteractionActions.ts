@@ -1,6 +1,7 @@
 import { now } from '../../core/utils'
 import { normalizeModelRef } from '../../domain/modelRefUtils'
 import { normalizeReasoningEffort } from '../../domain/reasoning'
+import { DEFAULT_SESSION_PERMISSION_MODE, normalizeSessionPermissionMode } from '../../domain/permissionMode'
 import { refreshScopes } from '../../domain/uiRefreshScope'
 import { workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import type { AiChatShowToast } from '../../gateway/capabilities'
@@ -114,6 +115,23 @@ export function createChatInteractionActions(deps: {
         '当前会话思考等级保存失败',
       )
       if (ok === 'saved' && isActiveChatSettingsTarget(target)) showToast?.('当前会话思考等级已保存', { kind: 'success' })
+    },
+    setChatPermissionMode: async (mode: any) => {
+      if (!state.data) return
+      const next = normalizeSessionPermissionMode(mode) || DEFAULT_SESSION_PERMISSION_MODE
+      const target = captureChatSettingsTarget()
+      if (!target) return showToast?.('请先创建或选择会话', { kind: 'error' })
+      const ok = await applyChatSettingsAction(
+        target,
+        'permission',
+        { permissionMode: next },
+        (current) => {
+          if (next && next !== DEFAULT_SESSION_PERMISSION_MODE) (current as any).permissionMode = next
+          else delete (current as any).permissionMode
+        },
+        '当前会话权限档位保存失败',
+      )
+      if (ok === 'saved' && isActiveChatSettingsTarget(target)) showToast?.('当前会话权限档位已保存', { kind: 'success' })
     },
     toggleChatStreamEnabled: async () => {
       if (!state.data) return

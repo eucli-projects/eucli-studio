@@ -84,6 +84,12 @@ import {
   normalizeTopbarOpacity,
 } from '../domain/appearanceSettings'
 import { chatStreamEnabled } from '../domain/chatStream'
+import {
+  chatPermissionMode,
+  effectivePermissionMode,
+  hasCustomPermissionMode,
+  permissionModeLabel,
+} from '../domain/permissionMode'
 import type { HookPromptLibrary } from '../domain/hookPrompt'
 import type { PlaceholderLibrary } from '../domain/placeholder'
 import type { ReleaseCandidatesViews, StudioBootstrap } from '../domain/release'
@@ -490,6 +496,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     [chatSettingsSavingStatuses],
   )
   const chatSettingsReasoningSaving = !!chatSettingsSavingFor('reasoning')
+  const chatSettingsPermissionSaving = !!chatSettingsSavingFor('permission')
   const chatSettingsStreamSaving = !!chatSettingsSavingFor('stream')
   const chatSettingsHookSaving = !!chatSettingsSavingFor('hook')
   const openingChatMeta = React.useMemo(() => {
@@ -1029,6 +1036,10 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const activeEffectiveReasoningEffort = effectiveReasoningEffort(activeChat, reasoningProfile)
   const activeReasoningLabel = reasoningEffortLabel(activeEffectiveReasoningEffort, s.providerCapabilities?.value?.reasoningEfforts || [])
   const hasChatReasoningOverride = !!activeChatReasoningEffort
+  const activeChatPermissionMode = chatPermissionMode(activeChat)
+  const activeEffectivePermissionMode = effectivePermissionMode(activeChat)
+  const activePermissionModeLabel = permissionModeLabel(activeEffectivePermissionMode, s.providerCapabilities?.value?.permissionModes || [])
+  const hasCustomChatPermissionMode = hasCustomPermissionMode(activeChatPermissionMode)
 
   const {
     tempModelPickerEl,
@@ -1045,6 +1056,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     roleModelStepNextEnabled,
     stepRoleModelCandidate,
     reasoningPickerEl,
+    permissionPickerEl,
     asyncToolTasksEl,
     asyncToolTasks,
     asyncToolTasksLoading,
@@ -1059,6 +1071,9 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     pickReasoningEffort,
     clearReasoningEffort,
     closeReasoningPicker,
+    openPermissionPicker,
+    pickPermissionMode,
+    closePermissionPicker,
     closeAsyncToolTasks,
     refreshAsyncToolTasks,
     openAsyncToolTasks,
@@ -1925,6 +1940,10 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     chatSettingsReasoningSaving,
     openReasoningPicker,
     hasChatReasoningOverride,
+    activePermissionModeLabel,
+    chatSettingsPermissionSaving,
+    hasCustomPermissionMode: hasCustomChatPermissionMode,
+    openPermissionPicker,
     activeContextTokenUsageText,
     activeContextTokenUsageShortText,
     activeCacheRateText,
@@ -1984,6 +2003,10 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     chatSettingsReasoningSaving,
     openReasoningPicker,
     hasChatReasoningOverride,
+    activePermissionModeLabel,
+    chatSettingsPermissionSaving,
+    hasCustomChatPermissionMode,
+    openPermissionPicker,
     activeContextTokenUsageText,
     activeContextTokenUsageShortText,
     activeCacheRateText,
@@ -2396,6 +2419,11 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     pickReasoningEffort,
     clearReasoningEffort,
     hasChatReasoningOverride,
+    permissionPickerEl,
+    closePermissionPicker,
+    permissionModeOptions: s.providerCapabilities?.value?.permissionModes || [],
+    activeEffectivePermissionMode,
+    pickPermissionMode,
     asyncToolTasksEl,
     closeAsyncToolTasks,
     refreshAsyncToolTasks,
@@ -2432,6 +2460,11 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     pickReasoningEffort,
     clearReasoningEffort,
     hasChatReasoningOverride,
+    permissionPickerEl,
+    closePermissionPicker,
+    s.providerCapabilities?.value?.permissionModes,
+    activeEffectivePermissionMode,
+    pickPermissionMode,
     asyncToolTasksEl,
     closeAsyncToolTasks,
     refreshAsyncToolTasks,

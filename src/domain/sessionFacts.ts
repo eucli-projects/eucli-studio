@@ -6,10 +6,12 @@ import {
 } from './hookPrompt'
 import { normalizeChatModelOverride, normalizeModelRef, type ModelRef } from './modelRefUtils'
 import { normalizeReasoningEffort, type ReasoningEffort } from './reasoning'
+import { DEFAULT_SESSION_PERMISSION_MODE, normalizeSessionPermissionMode, type SessionPermissionMode } from './permissionMode'
 
 export type SessionUiFacts = {
   streamEnabled?: false
   reasoningEffort?: ReasoningEffort
+  permissionMode?: SessionPermissionMode
   modelOverride?: ModelRef
   hookPromptMode?: Exclude<HookPromptSelectionMode, 'inherit'>
   hookPromptPresetId?: string
@@ -79,6 +81,12 @@ export function normalizeSessionFacts(raw: unknown): SessionUiFacts {
     ? ''
     : normalizeReasoningEffort(source.reasoningEffort) || normalizeReasoningEffort(metadata.reasoningEffort)
   if (reasoningEffort) out.reasoningEffort = reasoningEffort
+
+  const directPermissionClear = typeof source.permissionMode === 'string' && (source.permissionMode.trim() === '' || source.permissionMode.trim() === DEFAULT_SESSION_PERMISSION_MODE)
+  const permissionMode = directPermissionClear
+    ? ''
+    : normalizeSessionPermissionMode(source.permissionMode) || normalizeSessionPermissionMode(metadata.permissionMode)
+  if (permissionMode && permissionMode !== DEFAULT_SESSION_PERMISSION_MODE) out.permissionMode = permissionMode
 
   const directModelOverrideValue = directModelOverride(source)
   const modelOverride = directModelOverrideValue === undefined ? modelOverrideFromMetadata(metadata) : directModelOverrideValue

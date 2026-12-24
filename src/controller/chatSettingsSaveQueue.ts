@@ -3,11 +3,12 @@
 import type { ChatSettingsTarget } from './chatSessionTarget'
 import { chatSettingsTargetKey } from './chatSessionTarget'
 
-export type ChatSettingsAction = 'model' | 'reasoning' | 'stream' | 'hook'
+export type ChatSettingsAction = 'model' | 'reasoning' | 'permission' | 'stream' | 'hook'
 
 export const chatSettingsActionLabels: Record<ChatSettingsAction, string> = {
   model: '临时模型',
   reasoning: '思考等级',
+  permission: '权限档位',
   stream: '流式输出',
   hook: 'hook 提示词',
 }

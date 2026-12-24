@@ -3,6 +3,7 @@ import { normalizeChatModelOverride, normalizeModelRef } from '../domain/modelRe
 import { normalizeHookPromptSelection } from '../domain/hookPrompt'
 import { chatReasoningEffort } from '../domain/reasoning'
 import { chatStreamEnabled } from '../domain/chatStream'
+import { chatPermissionMode } from '../domain/permissionMode'
 import {
   activeEbRoleRunCards,
   activeEbRunCardsForTarget,
@@ -451,6 +452,7 @@ export function createChatRunOperations(
     const modelOverride = normalizeChatModelOverride(pendingChat || currentChat)
     const hookSelection = chatHookPromptSelection(pendingChat || currentChat)
     const stream = pendingChat ? chatStreamEnabled(pendingChat) : undefined
+    const permissionMode = pendingChat ? chatPermissionMode(pendingChat) : undefined
 
     const chat = pendingChat ? null : currentChat
     let sessionId = String(chat?.id || '').trim()
@@ -469,7 +471,7 @@ export function createChatRunOperations(
     let acceptedRunId = ''
     try {
       const reasoningEffort = chatReasoningEffort(pendingChat || currentChat)
-      await runRoleMessageViaEb({ roleId: rid, workspaceId, sessionId, message: input, attachments, parentMessageId, reasoningEffort, modelOverride, hookPromptMode: hookSelection.mode, hookPromptPresetId: hookSelection.presetId, stream }, (run) => {
+      await runRoleMessageViaEb({ roleId: rid, workspaceId, sessionId, message: input, attachments, parentMessageId, reasoningEffort, modelOverride, hookPromptMode: hookSelection.mode, hookPromptPresetId: hookSelection.presetId, stream, permissionMode }, (run) => {
         acceptedRunId = String(run?.id || '').trim()
         noteRunFollowIntent(run, { roleId: rid, workspaceId, sessionId })
         consumeComposerDraft(draftKey)

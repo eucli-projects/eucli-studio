@@ -78,6 +78,10 @@ export function ChatComposer(props: {
   chatSettingsReasoningSaving: boolean
   openReasoningPicker: (anchor: HTMLElement | null) => void
   hasChatReasoningOverride: boolean
+  activePermissionModeLabel: string
+  chatSettingsPermissionSaving: boolean
+  hasCustomPermissionMode: boolean
+  openPermissionPicker: (anchor: HTMLElement | null) => void
   activeContextTokenUsageText: string
   activeContextTokenUsageShortText: string
   activeCacheRateText: string
@@ -138,6 +142,10 @@ export function ChatComposer(props: {
     chatSettingsReasoningSaving,
     openReasoningPicker,
     hasChatReasoningOverride,
+    activePermissionModeLabel,
+    chatSettingsPermissionSaving,
+    hasCustomPermissionMode,
+    openPermissionPicker,
     activeContextTokenUsageText,
     activeContextTokenUsageShortText,
     activeCacheRateText,
@@ -246,6 +254,10 @@ export function ChatComposer(props: {
         chatSettingsReasoningSaving,
         hasChatReasoningOverride,
         openReasoningPicker,
+        activePermissionModeLabel,
+        chatSettingsPermissionSaving,
+        hasCustomPermissionMode,
+        openPermissionPicker,
         activeContextTokenUsageText,
         activeContextTokenUsageShortText,
         activeCacheRateText,
@@ -285,6 +297,10 @@ export function ChatComposer(props: {
       chatSettingsReasoningSaving,
       hasChatReasoningOverride,
       openReasoningPicker,
+      activePermissionModeLabel,
+      chatSettingsPermissionSaving,
+      hasCustomPermissionMode,
+      openPermissionPicker,
       activeContextTokenUsageText,
       activeContextTokenUsageShortText,
       activeCacheRateText,

@@ -49,6 +49,12 @@ export const ComposerControlsPopovers = React.memo(function ComposerControlsPopo
   pickReasoningEffort: (effort: string) => void
   clearReasoningEffort: () => void
   hasChatReasoningOverride: boolean
+  permissionPickerEl: HTMLElement | null
+  closePermissionPicker: () => void
+  // permissionModeOptions 是业务端声明的权限档位清单：客户端不持有枚举。
+  permissionModeOptions?: Array<{ value: string; label: string; description: string }>
+  activeEffectivePermissionMode: string
+  pickPermissionMode: (mode: string) => void
   asyncToolTasksEl: HTMLElement | null
   closeAsyncToolTasks: () => void
   refreshAsyncToolTasks: () => Promise<void> | void
@@ -85,6 +91,10 @@ export const ComposerControlsPopovers = React.memo(function ComposerControlsPopo
     pickReasoningEffort,
     clearReasoningEffort,
     hasChatReasoningOverride,
+    permissionPickerEl,
+    closePermissionPicker,
+    activeEffectivePermissionMode,
+    pickPermissionMode,
     asyncToolTasksEl,
     closeAsyncToolTasks,
     refreshAsyncToolTasks,
@@ -101,7 +111,7 @@ export const ComposerControlsPopovers = React.memo(function ComposerControlsPopo
       refreshScopes.entities('providers'),
       refreshScopes.entities('modelGroups'),
     ],
-    !!tempModelPickerEl || !!reasoningPickerEl || !!asyncToolTasksEl,
+    !!tempModelPickerEl || !!reasoningPickerEl || !!permissionPickerEl || !!asyncToolTasksEl,
   )
 
   return (
@@ -265,6 +275,65 @@ export const ComposerControlsPopovers = React.memo(function ComposerControlsPopo
             <Button variant="text" onClick={clearReasoningEffort} disabled={!hasChatReasoningOverride || loading}>
               恢复模型默认
             </Button>
+          </Stack>
+        </Box>
+      </DependablePopover>
+
+      <DependablePopover
+        open={roleSessionControlsEnabled && !!permissionPickerEl}
+        anchorEl={permissionPickerEl}
+        onClose={closePermissionPicker}
+        anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        <Box data-area="permission-mode" sx={{ width: 320, p: 1.5 }}>
+          <Stack spacing={1.25}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Typography variant="subtitle2" sx={{ fontWeight: 900 }}>
+                当前会话权限档位
+              </Typography>
+              <Box sx={{ flex: 1 }} />
+              <Button size="small" onClick={closePermissionPicker}>关闭</Button>
+            </Stack>
+
+            <Typography variant="caption" color="text.secondary">
+              仅影响当前会话；不修改角色设置。
+            </Typography>
+
+            <Stack spacing={0.75}>
+              {resolveCapabilitySelection(props.permissionModeOptions || [], activeEffectivePermissionMode).options.map((option) => {
+                const selected = String(activeEffectivePermissionMode || '') === option.value
+                return (
+                  <Button
+                    key={option.value}
+                    variant={selected ? 'contained' : 'outlined'}
+                    onClick={() => pickPermissionMode(option.value)}
+                    disabled={loading}
+                    sx={{
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      textAlign: 'left',
+                      flexDirection: 'column',
+                      gap: 0.25,
+                      py: 0.75,
+                      borderRadius: 2,
+                      textTransform: 'none',
+                    }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ width: '100%' }}>
+                      <span style={{ fontWeight: 800 }}>{option.label}</span>
+                      <Box sx={{ flex: 1 }} />
+                      <span style={{ fontSize: 12, opacity: 0.75 }}>{selected ? '当前生效' : ''}</span>
+                    </Stack>
+                    {option.description ? (
+                      <Typography variant="caption" sx={{ opacity: 0.85, lineHeight: 1.35 }}>
+                        {option.description}
+                      </Typography>
+                    ) : null}
+                  </Button>
+                )
+              })}
+            </Stack>
           </Stack>
         </Box>
       </DependablePopover>
