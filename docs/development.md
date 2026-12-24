@@ -38,6 +38,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-test-secret-scan` | `node --test ".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs"` | 密钥扫描原子的参数解析、可执行文件定位与真实 `gitleaks` 负向反证单测 |
 | `atom-test-localinst` | `node --test ".dev-tools/common/localinst/**/*.test.mjs" ".dev-tools/general-verification-tools/verify-isolation/**/*.test.mjs"` | 仓内自隔离底座 `localinst` 与 `verify-isolation` 辅助函数单测 |
 | `atom-test-ci-route` | `node --test ".dev-tools/ci-route/**/*.test.mjs"` | 重型验证默认云端 CI 路由器离线单测（防递归、脏工作区/未推送拦截、复用与触发） |
+| `atom-test-dev-preview` | `node --test ".dev-tools/dev-preview/tests/**/*.test.mjs"` | 本地隔离预览启动器离线单测（参数解析、预设选择与进程/数据守卫） |
+| `dev-preview` | `node .dev-tools/dev-preview/run.mjs` | 本地隔离预览启动器（详情见 [.dev-tools/dev-preview/README.md](../.dev-tools/dev-preview/README.md)） |
 | `atom-verify-isolation` | `node .dev-tools/general-verification-tools/verify-isolation/run.mjs` | 完整隔离自检：同机双实例并发隔离、数据目录锁冲突、端口冲突、参数优先级与停机清零 |
 | `atom-inst-testdata` | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` | 测试数据真机验收：仓内 `localinst` 自隔离会话、真实本地侧车 IPC、冻结样本反证与 `clean` 安全回收 |
 | `testdata-list` | `node .dev-tools/eucli-testdata/cli.mjs list` | 列出测试数据生成器当前挂载的全部预设与主题 |
@@ -54,7 +56,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（默认本机） |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` | 全部单测（含测试数据、密钥扫描、自隔离底座与 `ci-route` 离线单测）与属性测试（默认本机） |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-dev-preview` | 全部单测（含测试数据、密钥扫描、自隔离底座、`ci-route` 与 `dev-preview` 离线单测）与属性测试（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量档界面验收与随机交互探索 |
 | `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 全量真机实例验收（未提交/未推送时拦截并提示） |
 | `verify-instances-local` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 纯本机兜底与 Windows 云端 CI 实际执行的真实自隔离多实例验收 |
@@ -116,6 +118,6 @@ node scripts/run-eucli-actions.mjs ci-watch # 等价于 gh run watch --interval 
 gh pr create --base main --head feat/your-feature
 ```
 
-<!-- edm-dep: eucli-run.json @ d03f0cdfcbc0 -->
-<!-- edm-dep: package.json @ 95d3a3e15d26 -->
+<!-- edm-dep: eucli-run.json @ 9e3c8e60b295 -->
+<!-- edm-dep: package.json @ b7289e187e75 -->
 <!-- edm-dep: fw-app.json @ 5a4ff2b1a44b -->
