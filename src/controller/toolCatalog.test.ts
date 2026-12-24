@@ -142,4 +142,31 @@ describe('tool config files', () => {
     const saveRequest = harness.requests.find((req) => req.method === 'PUT')
     expect(saveRequest.body.configFiles).toEqual([])
   })
+
+  it('preserves explicit false capability grants when toggling switches off and back on', async () => {
+    const harness = createConfigHarness({
+      id: 'image_reader',
+      name: 'image_reader',
+      capabilities: [
+        { id: 'workspace', access: 'read', name: '工作区路径', grantRequired: true, domain: 'workspace', delivery: 'both' },
+        { id: 'session-attachments', access: 'write', name: '写入会话图片', grantRequired: true, domain: 'session-attachments', delivery: 'request' },
+      ],
+      capabilityGrants: {
+        'workspace:read': true,
+        'session-attachments:write': true,
+      },
+    })
+    await harness.catalog.openToolConfig('image_reader')
+    harness.catalog.setToolCapabilityGrant('workspace:read', false)
+    expect(harness.state.tools.capabilityGrantsDraft).toEqual({
+      'workspace:read': false,
+      'session-attachments:write': true,
+    })
+    await harness.catalog.saveSelectedToolConfig()
+    const saveRequest = harness.requests.find((req) => req.method === 'PUT')
+    expect(saveRequest.body.capabilityGrants).toEqual({
+      'workspace:read': false,
+      'session-attachments:write': true,
+    })
+  })
 })

@@ -10,6 +10,7 @@ import CancelIcon from '@mui/icons-material/Cancel'
 import { artifactStatusLabels, compatibilityRangeText, isArtifactBusy, isArtifactCancelable, type ArtifactInstallState, type ArtifactReleaseCandidate, type InstallSourceStatus, type ReleaseArtifactIdentity, type ReleaseCandidatesView, type ReleaseSource, type ReleaseSourceProvider, type SourceOutcome } from '../../domain/release'
 import { SettingsPill } from './SettingsSurfaces'
 import { SourceManagerDialog } from './SourceManagerDialog'
+import { ToolInstallConfirmDialog } from './ToolInstallConfirmDialog'
 
 type ArtifactStoreDialogProps = {
   open: boolean
@@ -39,6 +40,7 @@ export function ArtifactStoreDialog(props: ArtifactStoreDialogProps) {
   const [pendingSource, setPendingSource] = React.useState<string | null>(null)
   const [sourceError, setSourceError] = React.useState('')
   const [manageOpen, setManageOpen] = React.useState(false)
+  const [pendingConfirm, setPendingConfirm] = React.useState<{ candidate: ArtifactReleaseCandidate; action: 'install' | 'update' } | null>(null)
   // 回调统一经引用读取最新值：父级重渲染不会更换副作用依赖，打开读取只触发一次。
   const callbacksRef = React.useRef({ onSync, onRefresh, getInstallSource, getSources })
   callbacksRef.current = { onSync, onRefresh, getInstallSource, getSources }
@@ -62,6 +64,7 @@ export function ArtifactStoreDialog(props: ArtifactStoreDialogProps) {
     if (!open) return
     let cancelled = false
     setSourceError('')
+    setPendingConfirm(null)
     void Promise.resolve(callbacksRef.current.onSync?.()).catch(() => {})
     Promise.resolve(callbacksRef.current.getInstallSource?.())
       .then(async (status) => {
@@ -123,6 +126,21 @@ export function ArtifactStoreDialog(props: ArtifactStoreDialogProps) {
     await Promise.resolve(callbacksRef.current.onRefresh(kind)).catch(() => {})
   }
 
+  const handleItemAction = (candidate: ArtifactReleaseCandidate, action: 'install' | 'update') => {
+    if (kind === 'tool') {
+      setPendingConfirm({ candidate, action })
+      return
+    }
+    void onAction(candidate.artifact, action)
+  }
+
+  const handleConfirmInstall = () => {
+    if (!pendingConfirm) return
+    const target = pendingConfirm
+    setPendingConfirm(null)
+    void onAction(target.candidate.artifact, target.action)
+  }
+
   return (
     <DependableDialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -177,7 +195,7 @@ export function ArtifactStoreDialog(props: ArtifactStoreDialogProps) {
                 key={`${result.artifact.kind}:${result.artifact.id}`}
                 result={result}
                 installState={installStates[String(result.artifact?.id || '')] || null}
-                onAction={onAction}
+                onAction={handleItemAction}
                 onCancel={onCancel}
                 sourceKey={sourceKey}
               />
@@ -211,6 +229,13 @@ export function ArtifactStoreDialog(props: ArtifactStoreDialogProps) {
         removeSource={removeSource}
         onChanged={handleSourcesChanged}
       />
+      <ToolInstallConfirmDialog
+        open={!!pendingConfirm}
+        action={pendingConfirm?.action ?? 'install'}
+        candidate={pendingConfirm?.candidate ?? null}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={handleConfirmInstall}
+      />
     </DependableDialog>
   )
 }
@@ -222,7 +247,7 @@ function sourceLabel(value: string): string {
 function StoreItem(props: {
   result: ArtifactReleaseCandidate
   installState: ArtifactInstallState | null
-  onAction: (artifact: ReleaseArtifactIdentity, action: 'install' | 'update') => Promise<void> | void
+  onAction: (candidate: ArtifactReleaseCandidate, action: 'install' | 'update') => Promise<void> | void
   onCancel: (artifact: ReleaseArtifactIdentity) => Promise<void> | void
   sourceKey: string
 }) {
@@ -262,12 +287,12 @@ function StoreItem(props: {
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
             <SettingsPill tone={installed ? 'selected' : 'info'}>{installed ? '已安装' : '未安装'}</SettingsPill>
             {canInstall ? (
-              <Button size="small" variant="contained" startIcon={<DownloadIcon />} disabled={busy} onClick={() => onAction(artifact, 'install')}>
+              <Button size="small" variant="contained" startIcon={<DownloadIcon />} disabled={busy} onClick={() => onAction(result, 'install')}>
                 {busy ? '处理中…' : '安装'}
               </Button>
             ) : null}
             {canUpdate ? (
-              <Button size="small" variant="contained" startIcon={<UpdateIcon />} disabled={busy} onClick={() => onAction(artifact, 'update')}>
+              <Button size="small" variant="contained" startIcon={<UpdateIcon />} disabled={busy} onClick={() => onAction(result, 'update')}>
                 {busy ? '处理中…' : '更新'}
               </Button>
             ) : null}

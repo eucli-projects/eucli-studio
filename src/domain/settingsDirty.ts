@@ -257,7 +257,7 @@ function normalizeCapabilityGrantsMap(value: unknown): Record<string, boolean> {
   const out: Record<string, boolean> = {}
   for (const [key, granted] of Object.entries(source)) {
     const normalized = text(key)
-    if (normalized && granted === true) out[normalized] = true
+    if (normalized && typeof granted === 'boolean') out[normalized] = granted
   }
   return out
 }

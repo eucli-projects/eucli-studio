@@ -6,6 +6,7 @@ import type { AiChatShowToast } from '../gateway/capabilities'
 import { isArtifactBusy, normalizeArtifactInstallState, normalizeArtifactInstallStateList, type ArtifactInstallState } from '../domain/release'
 import { createArtifactInstallTracker, type ArtifactInstallStateMap } from './artifactInstallTracker'
 import { normalizeCompatibilityStatus, normalizeEucliBoxCompatibility } from '../domain/release'
+import { normalizeCapabilityGrants, normalizeToolCapabilities } from '../domain/toolCapability'
 
 type InstallTerminalListener = (id: string, state: ArtifactInstallState) => void
 
@@ -156,18 +157,13 @@ export function createToolCatalog(deps: {
     deps.emit()
   }
 
-  // setToolCapabilityGrant 按标准能力项（id:access）增删授权草稿；
-  // 授权项只保存开启状态，关闭即移除键。
+  // setToolCapabilityGrant 按标准能力项（id:access）写入显式开关状态（true 开启 / false 关闭）。
   function setToolCapabilityGrant(keyRaw: any, granted: any) {
     const key = String(keyRaw || '').trim()
     if (!key) return
     const { catalog } = currentCatalog()
     const draft = { ...clonePlainObject(catalog.capabilityGrantsDraft) }
-    if (granted) {
-      draft[key] = true
-    } else {
-      delete draft[key]
-    }
+    draft[key] = Boolean(granted)
     patchCatalog({ capabilityGrantsDraft: draft, saveError: '' })
     deps.emit()
   }
@@ -543,30 +539,6 @@ function normalizeToolConfigFiles(value: any): Array<{ path: string; content: st
     const path = String((item as any).path || '').trim()
     if (!path) continue
     out.push({ path, content: String((item as any).content ?? '') })
-  }
-  return out
-}
-
-function normalizeToolCapabilities(value: any): any[] {
-  const list = Array.isArray(value) ? value : []
-  const out: any[] = []
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue
-    const id = String((item as any).id || '').trim()
-    const access = String((item as any).access || '').trim()
-    if (!id || !access) continue
-    out.push({ id, access, name: String((item as any).name || '').trim(), description: String((item as any).description || '').trim(), grantRequired: (item as any).grantRequired === true })
-  }
-  return out
-}
-
-// normalizeCapabilityGrants 只保留明确开启的授权项，键为能力标识与访问方式。
-function normalizeCapabilityGrants(value: any): Record<string, boolean> {
-  const source = objectOrEmpty(value)
-  const out: Record<string, boolean> = {}
-  for (const [key, granted] of Object.entries(source)) {
-    const normalized = String(key || '').trim()
-    if (normalized && granted === true) out[normalized] = true
   }
   return out
 }
