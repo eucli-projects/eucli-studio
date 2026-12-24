@@ -7,11 +7,20 @@ import {
 import {
   deskAllRefs,
   hasExpandedDeskGroups,
-  normalizeDesks,
   type DeskEntry,
   type DeskGroup,
   type DeskGroupDisbandPlan,
 } from '../../domain/desks'
+import {
+  ACTIVE_DESK_UI_KEY,
+  activeDeskSpace,
+  defaultSessionDesks,
+  deskSpaceItemCount,
+  normalizeSessionDesks,
+  planDeskSpaceDelete,
+  type DeskSpace,
+  type DeskSpaceDeletePlan,
+} from '../../domain/deskSpaces'
 import { sessionRefScopes } from '../../domain/sessionRefScope'
 import {
   getDeskDrafts,
@@ -26,7 +35,12 @@ import {
 import { refreshScopes } from '../../domain/uiRefreshScope'
 import { workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import type { ChatSessionRunNotice } from '../chatSessionRunObservations'
-import { deskEntryNoticeKey, resolveDeskNoticeDot, type DeskNoticeDotKind } from '../deskNotice'
+import {
+  deskEntryNoticeKey,
+  resolveBackgroundDesksNoticeSummary,
+  resolveDeskNoticeDot,
+  type DeskNoticeDotKind,
+} from '../deskNotice'
 import { useScopedUiVersion, useScopedUiVersions } from '../hooks/useScopedUiVersion'
 import type { SidebarTabsVariant } from '../../domain/sidebarTabs'
 import { SidebarFrame } from './SidebarFrame'
@@ -34,6 +48,7 @@ import { SidebarTabsHeader, type SidebarTabItem } from './SidebarTabsHeader'
 import { FavoriteFoldersBrowser, type FavoriteFoldersBrowserProps } from './favorites/FavoriteFoldersBrowser'
 import { DeskChatList } from './sidebar-b/DeskChatList'
 import { DeskToolbar } from './sidebar-b/DeskToolbar'
+import { DeskSpaceDeleteDialog } from './sidebar-b/DeskSwitcherMenus'
 import {
   DeskGroupTagMenu,
   DeskGroupTagRemoveDialog,
@@ -126,28 +141,67 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
   // 仅在包含工作桌面模块时订阅桌面数据域；另一侧不含桌面模块时保持零额外订阅。
   const desksVersion = useScopedUiVersion(controller, refreshScopes.entities('desks'), hasDeskPanel)
   const deskSource = (data as any)?.desks
-  const desks = React.useMemo(
-    () => (hasDeskPanel ? normalizeDesks(deskSource) : normalizeDesks(null)),
+  const preferredActiveDeskId = (data as any)?.ui?.[ACTIVE_DESK_UI_KEY]
+
+  const sessionDesks = React.useMemo(
+    () => (hasDeskPanel ? normalizeSessionDesks(deskSource) : defaultSessionDesks()),
     [hasDeskPanel, deskSource, desksVersion],
   )
+  const activeDesk = React.useMemo(
+    () => activeDeskSpace(sessionDesks, preferredActiveDeskId),
+    [sessionDesks, preferredActiveDeskId],
+  )
+  const otherDesks = React.useMemo(
+    () => sessionDesks.desks.filter((desk) => desk.id !== activeDesk.id),
+    [sessionDesks, activeDesk.id],
+  )
 
-  const allRefs = React.useMemo(() => (hasDeskPanel ? deskAllRefs(desks) : []), [hasDeskPanel, desks])
+  const allActiveRefs = React.useMemo(
+    () => (hasDeskPanel ? deskAllRefs(activeDesk) : []),
+    [hasDeskPanel, activeDesk],
+  )
   const chatListScopes = React.useMemo(
     () =>
-      allRefs.map((ref: any) =>
+      allActiveRefs.map((ref: any) =>
         refreshScopes.chatList(
           ref.targetKind,
           ref.targetKind === 'workspace' ? workspaceRoleTargetId(ref.targetId, ref.roleId) : ref.targetId,
         ),
       ),
-    [allRefs],
+    [allActiveRefs],
   )
   const chatListVersion = useScopedUiVersions(controller, chatListScopes, hasDeskPanel)
-  const deskDrafts = useDeskDrafts()
+  const allDeskDrafts = useDeskDrafts()
+  const activeDeskDrafts = React.useMemo(
+    () => allDeskDrafts.filter((draft) => draft.deskId === activeDesk.id),
+    [allDeskDrafts, activeDesk.id],
+  )
+
+  const itemCountByDeskId = React.useMemo(() => {
+    const out: Record<string, number> = {}
+    for (const desk of sessionDesks.desks) {
+      out[desk.id] = deskSpaceItemCount(desk, allDeskDrafts)
+    }
+    return out
+  }, [sessionDesks, allDeskDrafts])
+
+  const backgroundNoticeSummary = React.useMemo(
+    () =>
+      hasDeskPanel
+        ? resolveBackgroundDesksNoticeSummary(
+            sessionDesks,
+            activeDesk.id,
+            activeChatId,
+            chatSessionRunNotices,
+            waitingConfirmationKeys,
+          )
+        : { dotByDeskId: {}, backgroundTopDot: '' as const },
+    [hasDeskPanel, sessionDesks, activeDesk.id, activeChatId, chatSessionRunNotices, waitingConfirmationKeys],
+  )
 
   const unifiedRows = React.useMemo(
-    () => (hasDeskPanel ? resolveUnifiedDeskRows(data, desks, deskDrafts) : []),
-    [hasDeskPanel, data, desks, deskDrafts, desksVersion, chatListVersion],
+    () => (hasDeskPanel ? resolveUnifiedDeskRows(data, activeDesk, activeDeskDrafts) : []),
+    [hasDeskPanel, data, activeDesk, activeDeskDrafts, desksVersion, chatListVersion],
   )
 
   const deskEntries = React.useMemo(() => {
@@ -187,10 +241,24 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
   const [groupMenu, setGroupMenu] = React.useState<DeskGroupTagMenuState>(null)
   const [renameTarget, setRenameTarget] = React.useState<DeskGroup | null>(null)
   const [removePlan, setRemovePlan] = React.useState<DeskGroupDisbandPlan | null>(null)
+  const [deleteDeskPlan, setDeleteDeskPlan] = React.useState<DeskSpaceDeletePlan | null>(null)
 
   const openGroupMenu = React.useCallback((event: React.MouseEvent, group: DeskGroup) => {
     setGroupMenu({ mouseX: event.clientX, mouseY: event.clientY, group })
   }, [])
+
+  const handleRequestDeleteDesk = React.useCallback(
+    (desk: DeskSpace) => {
+      const plan = planDeskSpaceDelete(sessionDesks, allDeskDrafts, desk.id)
+      if (!plan || !plan.canDelete) return
+      if (plan.totalLeaving === 0) {
+        controller.actions?.deleteDesk?.(desk.id)
+        return
+      }
+      setDeleteDeskPlan(plan)
+    },
+    [sessionDesks, allDeskDrafts, controller],
+  )
 
   const noticeDotByKey = React.useMemo(() => {
     const out: Record<string, DeskNoticeDotKind> = {}
@@ -247,13 +315,24 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
       {activeTab === 'desk' ? (
         <>
           <DeskToolbar
-            hasExpandedGroups={hasExpandedDeskGroups(desks)}
+            desks={sessionDesks.desks}
+            activeDeskId={activeDesk.id}
+            itemCountByDeskId={itemCountByDeskId}
+            backgroundTopDot={backgroundNoticeSummary.backgroundTopDot}
+            dotByDeskId={backgroundNoticeSummary.dotByDeskId}
+            onSelectDesk={(deskId) => controller.actions?.setActiveDesk?.(deskId)}
+            onCreateDesk={() => controller.actions?.createDesk?.()}
+            onRenameDesk={(deskId, name) => controller.actions?.renameDesk?.(deskId, name)}
+            onSetDeskColor={(deskId, color) => controller.actions?.setDeskColor?.(deskId, color)}
+            onReorderDesks={(fromId, toId) => controller.actions?.reorderDesks?.(fromId, toId)}
+            onRequestDeleteDesk={handleRequestDeleteDesk}
+            hasExpandedGroups={hasExpandedDeskGroups(activeDesk)}
             onCollapseAll={() => controller.actions?.collapseAllDeskGroups?.()}
             onCreateGroup={() => controller.actions?.createDeskGroup?.()}
           />
           <DeskChatList
             rows={unifiedRows}
-            desks={desks}
+            desks={activeDesk}
             activeChatId={activeChatId}
             runningChatIds={runningChatIds}
             noticeDotByKey={noticeDotByKey}
@@ -274,12 +353,14 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
 
           <DeskGroupTagMenu
             state={groupMenu}
+            otherDesks={otherDesks}
             onClose={() => setGroupMenu(null)}
             onRename={(group) => setRenameTarget(group)}
             onSetColor={(groupId, color) => controller.actions?.setDeskGroupColor?.(groupId, color)}
+            onMoveToDesk={(group, toDeskId) => controller.actions?.moveGroupToDesk?.(group.id, toDeskId)}
             onRemove={(group) => controller.actions?.dissolveDeskGroup?.(group.id)}
             onRemoveWithChats={(group) =>
-              setRemovePlan(planUnifiedDeskGroupDisband(desks, deskDrafts, group.id, 'remove-with-chats'))
+              setRemovePlan(planUnifiedDeskGroupDisband(activeDesk, activeDeskDrafts, group.id, 'remove-with-chats'))
             }
           />
           <DeskGroupTagRenameDialog
@@ -292,6 +373,11 @@ export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPa
             plan={removePlan}
             onClose={() => setRemovePlan(null)}
             onConfirm={(groupId) => controller.actions?.removeDeskGroupWithChats?.(groupId)}
+          />
+          <DeskSpaceDeleteDialog
+            plan={deleteDeskPlan}
+            onClose={() => setDeleteDeskPlan(null)}
+            onConfirm={(deskId) => controller.actions?.deleteDesk?.(deskId)}
           />
         </>
       ) : (

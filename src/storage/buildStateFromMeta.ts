@@ -1,7 +1,7 @@
 import { normalizeData } from '../domain/dataNormalizers'
 import { VERSION, SESSION_DESKS_KEY, SESSION_FAVORITES_KEY } from '../domain/constants'
 import { normalizeFavorites } from '../domain/favorites'
-import { normalizeDesks } from '../domain/desks'
+import { normalizeSessionDesks } from '../domain/deskSpaces'
 import { chatMetasFromBox } from '../domain/chatMeta'
 import { readActiveChatSelection } from '../domain/activeChatSelection'
 import { splitRoleKey } from '../domain/storageKeys'
@@ -69,7 +69,7 @@ export async function buildStateFromMeta(options: BuildStateFromMetaOptions): Pr
     version: VERSION,
     settings: preferencesView.settings,
     favorites: normalizeFavorites(favorites),
-    desks: normalizeDesks(desks),
+    desks: normalizeSessionDesks(desks),
     roles: [],
     chatsByRole: {},
     ui: preferencesView.ui,

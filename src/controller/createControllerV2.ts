@@ -20,6 +20,7 @@ import { pendingChatForTarget } from '../domain/pendingChat'
 import { writeActiveChatSelection } from '../domain/activeChatSelection'
 import { writeChatListProjection } from '../domain/chatListProjection'
 import { deskAllRefs } from '../domain/desks'
+import { ACTIVE_DESK_UI_KEY, activeDeskSpace, normalizeSessionDesks } from '../domain/deskSpaces'
 import { missingSessionRefScopes } from '../domain/sessionRefScope'
 import { activeBranchHeadMidOrLast } from '../domain/branching'
 import { currentSwitchSpan } from '../domain/switchSpan'
@@ -572,12 +573,14 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     return loaded.length > 0
   }
 
-  // 启动预热：首帧渲染之前，把工作桌面上「事实还没进内存」的会话索引一次补齐。
-  // 桌面引用数量有界（不是工作区 × 角色的笛卡尔积）；当前工作区已经拉过的部分自然被排除。
+  // 启动预热：首帧渲染之前，按当前激活桌面把「事实还没进内存」的会话索引一次补齐。
+  // 切去其它桌面时由 SidebarBPanel 按需预热，不拖慢启动性能。
   async function hydrateStartupChatIndexes() {
     const data = state.data
     if (!data) return false
-    const scopes = missingSessionRefScopes(data, deskAllRefs(data.desks))
+    const sessionDesks = normalizeSessionDesks(data.desks)
+    const activeDesk = activeDeskSpace(sessionDesks, data.ui?.[ACTIVE_DESK_UI_KEY])
+    const scopes = missingSessionRefScopes(data, deskAllRefs(activeDesk))
     if (!scopes.length) return false
     return hydrateSessionIndexScopes(scopes)
   }
@@ -908,9 +911,11 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   })
 
   // 工作桌面：与收藏夹同构的第二份会话去处数据，独立存储通道、独立实体域。
+  // 切换当前激活桌面走 savePreferences 本地偏好通道，不触发后端写盘。
   const deskOps = createDeskOperations({
     getState: () => state,
     save: saveDesksOnly,
+    savePreferences,
     emitScope,
     showToast: api.ui?.showToast,
     onDiscardPendingChats: (pendingChatIds) => {

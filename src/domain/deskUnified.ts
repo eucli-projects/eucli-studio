@@ -1,10 +1,10 @@
-// 工作桌面的统一投影与换位模型：把持久化的 SessionDesks（正式会话与分组）与
+// 工作桌面的统一投影与换位模型：把持久化的 DeskBoard（正式会话与分组）与
 // 内存态的 DeskDraft（未发送临时会话）合并成同一棵有序树。
 //
 // 核心性质（双射可逆）：
 //   buildUnifiedDeskTree 把每条草稿按 order 升序插回所属容器（顶层或分组），
 //   splitUnifiedDeskTree 把修改后的树无损拆回：
-//     - 过滤草稿后的 SessionDesks（仅在正式结构真的变化时才写后端）；
+//     - 过滤草稿后的 DeskBoard（仅在正式结构真的变化时才写后端）；
 //     - 每条草稿新的 (groupId, order)（写入内存草稿表）。
 //   因此拖拽正式条目、拖拽临时条目、互换、拖进空组、拖出分组、解散分组、
 //   临时条目发送后原位转正全部走同一套规则，不出现任何补丁分支。
@@ -25,7 +25,7 @@ import {
   type DeskGroupDisbandMode,
   type DeskGroupDisbandPlan,
   type DeskItem,
-  type SessionDesks,
+  type DeskBoard,
 } from './desks'
 import type { DeskDraft, DeskDraftEntry, DeskDraftPlacement } from './deskDrafts'
 import { normalizeFavoriteChatRef } from './favorites'
@@ -84,7 +84,7 @@ function insertDraftsInOrder<T>(base: T[], items: readonly { order: number; node
 }
 
 export function buildUnifiedDeskTree(
-  desks: SessionDesks | null | undefined,
+  desks: DeskBoard | null | undefined,
   drafts: readonly DeskDraft[],
 ): UnifiedDeskNode[] {
   const groupIds = new Set<string>()
@@ -149,7 +149,7 @@ export function buildUnifiedDeskTree(
 
 export function resolveUnifiedDeskRows(
   data: any,
-  desks: SessionDesks | null | undefined,
+  desks: DeskBoard | null | undefined,
   drafts: readonly DeskDraft[],
 ): UnifiedDeskRowView[] {
   const tree = buildUnifiedDeskTree(desks, drafts)
@@ -184,7 +184,7 @@ export function resolveUnifiedDeskRows(
 }
 
 export function splitUnifiedDeskTree(nodes: readonly UnifiedDeskNode[]): {
-  desks: SessionDesks
+  desks: DeskBoard
   draftPlacements: DeskDraftPlacement[]
 } {
   const items: DeskItem[] = []
@@ -229,7 +229,7 @@ export function splitUnifiedDeskTree(nodes: readonly UnifiedDeskNode[]): {
 }
 
 /** 比较两份持久化桌面数据的条目结构与顺序是否完全相同（忽略时间戳）。 */
-export function sameDeskOrder(a: SessionDesks, b: SessionDesks): boolean {
+export function sameDeskOrder(a: DeskBoard, b: DeskBoard): boolean {
   if (a.items.length !== b.items.length) return false
   for (let i = 0; i < a.items.length; i += 1) {
     const left = a.items[i]
@@ -252,7 +252,7 @@ export function sameDeskOrder(a: SessionDesks, b: SessionDesks): boolean {
 
 /** 新增临时条目时追加到顶层末尾的位置序号。 */
 export function nextDeskRootAppendOrder(
-  desks: SessionDesks | null | undefined,
+  desks: DeskBoard | null | undefined,
   drafts: readonly DeskDraft[],
 ): number {
   return buildUnifiedDeskTree(desks, drafts).length
@@ -322,14 +322,14 @@ function insertIntoTree(
 
 export type UnifiedDeskMoveResult = {
   changed: boolean
-  desks: SessionDesks
+  desks: DeskBoard
   desksChanged: boolean
   draftPlacements: DeskDraftPlacement[]
 }
 
 /** 统一换位：顶层换位、临时条目与正式条目互换、进出分组、组内换序全走这一条路径。 */
 export function moveUnifiedDeskUnit(
-  desks: SessionDesks,
+  desks: DeskBoard,
   drafts: readonly DeskDraft[],
   activeRowId: string,
   overRowId: string,
@@ -377,7 +377,7 @@ export function moveUnifiedDeskUnit(
 
 /** 把会话或临时条目放进某个分组末尾（空分组无成员可压时靠这条落点接住）。 */
 export function moveUnifiedDeskUnitToGroupEnd(
-  desks: SessionDesks,
+  desks: DeskBoard,
   drafts: readonly DeskDraft[],
   activeRowId: string,
   groupIdRaw: unknown,
@@ -413,11 +413,11 @@ export function moveUnifiedDeskUnitToGroupEnd(
 
 /** 临时条目原位转正：不管它在顶层还是在某个分组里，原地替换成正式会话引用。 */
 export function promoteUnifiedDeskDraft(
-  desks: SessionDesks,
+  desks: DeskBoard,
   drafts: readonly DeskDraft[],
   pendingChatIdRaw: unknown,
   rawRef: any,
-): { desks: SessionDesks; added: boolean; draftPlacements: DeskDraftPlacement[] } {
+): { desks: DeskBoard; added: boolean; draftPlacements: DeskDraftPlacement[] } {
   const pendingChatId = String(pendingChatIdRaw || '').trim()
   const chat = normalizeFavoriteChatRef(rawRef) as DeskChatRef | null
   if (!pendingChatId || !chat) {
@@ -466,10 +466,10 @@ export function promoteUnifiedDeskDraft(
 
 /** 解散分组（统一版）：组内正式会话与临时条目按原顺序一并摊平到组原来的位置。 */
 export function dissolveUnifiedDeskGroup(
-  desks: SessionDesks,
+  desks: DeskBoard,
   drafts: readonly DeskDraft[],
   groupIdRaw: unknown,
-): { desks: SessionDesks; changed: boolean; draftPlacements: DeskDraftPlacement[] } {
+): { desks: DeskBoard; changed: boolean; draftPlacements: DeskDraftPlacement[] } {
   const groupId = String(groupIdRaw || '').trim()
   const tree = buildUnifiedDeskTree(desks, drafts)
   const at = tree.findIndex((node) => node.kind === 'group' && node.group.id === groupId)
@@ -496,7 +496,7 @@ export function dissolveUnifiedDeskGroup(
 
 /** 预览解散 / 连成员移出时的数量：把组内临时条目也计入。 */
 export function planUnifiedDeskGroupDisband(
-  desks: SessionDesks | null | undefined,
+  desks: DeskBoard | null | undefined,
   drafts: readonly DeskDraft[],
   groupIdRaw: unknown,
   mode: DeskGroupDisbandMode,
@@ -518,11 +518,11 @@ export function planUnifiedDeskGroupDisband(
 
 /** 连成员一起移出分组（统一版）：同步回报被一起移出的临时条目 id，供控制器丢弃对应草稿。 */
 export function removeUnifiedDeskGroupWithChats(
-  desks: SessionDesks,
+  desks: DeskBoard,
   drafts: readonly DeskDraft[],
   groupIdRaw: unknown,
 ): {
-  desks: SessionDesks
+  desks: DeskBoard
   changed: boolean
   removedDraftIds: string[]
   draftPlacements: DeskDraftPlacement[]

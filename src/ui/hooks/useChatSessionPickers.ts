@@ -51,6 +51,7 @@ export function useChatSessionPickers(deps: {
     title: string
     x: number
     y: number
+    fromDesk?: boolean
   }>({
     targetKind: 'role',
     targetId: '',
@@ -58,6 +59,7 @@ export function useChatSessionPickers(deps: {
     title: '',
     x: 0,
     y: 0,
+    fromDesk: false,
   })
   const [confirmDelChat, setConfirmDelChat] = React.useState<{ targetKind: TargetKind; targetId: string; chatId: string }>({
     targetKind: 'role',
@@ -94,16 +96,35 @@ export function useChatSessionPickers(deps: {
     setEditingChatTitle({ targetKind: 'role', targetId: '', chatId: '', text: '' })
   }, [page, activeRole?.id, activeTargetKind, setFavoriteChatMenu, setEditingChatTitle])
 
-  const closeChatMenu = useEvent(() => setChatMenu({ targetKind: 'role', targetId: '', chatId: '', title: '', x: 0, y: 0 }))
-  const onChatContextMenu = useEvent((e: React.MouseEvent, targetKind: TargetKind, targetId: string, chatId: string, title: string) => {
-    const kind: TargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
-    const tid = String(targetId || '')
-    const cid = String(chatId || '')
-    if (!tid || !cid) return
-    e.preventDefault()
-    e.stopPropagation()
-    setChatMenu({ targetKind: kind, targetId: tid, chatId: cid, title: String(title ?? ''), x: e.clientX, y: e.clientY })
-  })
+  const closeChatMenu = useEvent(() =>
+    setChatMenu({ targetKind: 'role', targetId: '', chatId: '', title: '', x: 0, y: 0, fromDesk: false }),
+  )
+  const onChatContextMenu = useEvent(
+    (
+      e: React.MouseEvent,
+      targetKind: TargetKind,
+      targetId: string,
+      chatId: string,
+      title: string,
+      options?: { fromDesk?: boolean },
+    ) => {
+      const kind: TargetKind = targetKind === 'workspace' ? 'workspace' : 'role'
+      const tid = String(targetId || '')
+      const cid = String(chatId || '')
+      if (!tid || !cid) return
+      e.preventDefault()
+      e.stopPropagation()
+      setChatMenu({
+        targetKind: kind,
+        targetId: tid,
+        chatId: cid,
+        title: String(title ?? ''),
+        x: e.clientX,
+        y: e.clientY,
+        fromDesk: options?.fromDesk === true,
+      })
+    },
+  )
 
   const openRolePicker = useEvent((e: React.MouseEvent<HTMLElement>) => {
     setRolePickerView('role')

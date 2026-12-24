@@ -1,4 +1,5 @@
-import type { DeskEntry } from '../domain/desks'
+import { deskAllRefs, type DeskChatRef, type DeskEntry } from '../domain/desks'
+import type { DeskSpace, SessionDesks } from '../domain/deskSpaces'
 import { workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { chatSessionRunNoticeKey, type ChatSessionRunNotice } from './chatSessionRunObservations'
 
@@ -9,10 +10,19 @@ import { chatSessionRunNoticeKey, type ChatSessionRunNotice } from './chatSessio
 // 因此这里不另立标识，只把桌面条目换算成同一把键。
 export type DeskNoticeDotKind = 'waiting_confirmation' | 'error' | 'completed'
 
+const DOT_PRIORITY: Record<DeskNoticeDotKind, number> = {
+  completed: 1,
+  error: 2,
+  waiting_confirmation: 3,
+}
+
+export function deskChatRefNoticeKey(ref: Pick<DeskChatRef, 'targetKind' | 'targetId' | 'roleId' | 'chatId'>): string {
+  const targetId = ref.targetKind === 'workspace' ? workspaceRoleTargetId(ref.targetId, ref.roleId) : ref.targetId
+  return chatSessionRunNoticeKey(ref.targetKind, targetId, ref.chatId)
+}
+
 export function deskEntryNoticeKey(entry: DeskEntry): string {
-  const targetId =
-    entry.targetKind === 'workspace' ? workspaceRoleTargetId(entry.targetId, entry.roleId) : entry.targetId
-  return chatSessionRunNoticeKey(entry.targetKind, targetId, entry.chatId)
+  return deskChatRefNoticeKey(entry)
 }
 
 export function resolveDeskNoticeDot(params: {
@@ -23,4 +33,56 @@ export function resolveDeskNoticeDot(params: {
   if (params.notice?.kind === 'interrupted') return 'error'
   if (params.notice?.kind === 'completed') return 'completed'
   return ''
+}
+
+function higherPriorityDot(current: DeskNoticeDotKind | '', candidate: DeskNoticeDotKind | ''): DeskNoticeDotKind | '' {
+  if (!candidate) return current
+  if (!current) return candidate
+  return DOT_PRIORITY[candidate] > DOT_PRIORITY[current] ? candidate : current
+}
+
+/** 收敛单张桌面内所有条目的最高优先级通知点（跳过当前正在查看的会话）。 */
+export function resolveDeskSpaceNoticeDot(
+  desk: DeskSpace,
+  activeChatId: string,
+  chatSessionRunNotices: Readonly<Record<string, ChatSessionRunNotice>>,
+  waitingConfirmationKeys: ReadonlySet<string>,
+): DeskNoticeDotKind | '' {
+  let top: DeskNoticeDotKind | '' = ''
+  for (const ref of deskAllRefs(desk)) {
+    if (ref.chatId === activeChatId) continue
+    const key = deskChatRefNoticeKey(ref)
+    if (!key) continue
+    const dot = resolveDeskNoticeDot({
+      notice: chatSessionRunNotices[key],
+      waitingConfirmation: waitingConfirmationKeys.has(key),
+    })
+    top = higherPriorityDot(top, dot)
+    if (top === 'waiting_confirmation') return top
+  }
+  return top
+}
+
+/** 聚合后台桌面状态点：分别给出每张桌面的行尾提示点，以及非当前桌面汇总到顶部切换按钮的最高点。 */
+export function resolveBackgroundDesksNoticeSummary(
+  desks: SessionDesks | null | undefined,
+  activeDeskId: string,
+  activeChatId: string,
+  chatSessionRunNotices: Readonly<Record<string, ChatSessionRunNotice>>,
+  waitingConfirmationKeys: ReadonlySet<string>,
+): {
+  dotByDeskId: Record<string, DeskNoticeDotKind>
+  backgroundTopDot: DeskNoticeDotKind | ''
+} {
+  const dotByDeskId: Record<string, DeskNoticeDotKind> = {}
+  let backgroundTopDot: DeskNoticeDotKind | '' = ''
+  for (const desk of desks?.desks || []) {
+    const dot = resolveDeskSpaceNoticeDot(desk, activeChatId, chatSessionRunNotices, waitingConfirmationKeys)
+    if (!dot) continue
+    dotByDeskId[desk.id] = dot
+    if (desk.id !== activeDeskId) {
+      backgroundTopDot = higherPriorityDot(backgroundTopDot, dot)
+    }
+  }
+  return { dotByDeskId, backgroundTopDot }
 }

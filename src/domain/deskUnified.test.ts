@@ -3,8 +3,8 @@ import {
   deskChatKey,
   deskChatRowId,
   deskGroupRowId,
-  normalizeDesks,
-  type SessionDesks,
+  normalizeDeskBoard,
+  type DeskBoard,
 } from './desks'
 import type { DeskDraft } from './deskDrafts'
 import {
@@ -27,6 +27,7 @@ function chat(id: string) {
 function draft(id: string, overrides: Partial<DeskDraft> = {}): DeskDraft {
   return {
     pendingChatId: id,
+    deskId: 'desk-default',
     targetKind: 'role',
     targetId: 'role-a',
     roleId: '',
@@ -38,7 +39,7 @@ function draft(id: string, overrides: Partial<DeskDraft> = {}): DeskDraft {
   }
 }
 
-function describeTree(desks: SessionDesks, drafts: readonly DeskDraft[]): string[] {
+function describeTree(desks: DeskBoard, drafts: readonly DeskDraft[]): string[] {
   return buildUnifiedDeskTree(desks, drafts).map((node) => {
     if (node.kind === 'chat') return `chat:${node.chat.chatId}`
     if (node.kind === 'draft') return `draft:${node.draft.pendingChatId}`
@@ -57,7 +58,7 @@ function applyPlacements(drafts: readonly DeskDraft[], placements: readonly { pe
 
 describe('工作桌面统一树（正式条目、分组、临时草稿自由混排）', () => {
   it('双射往返：任意交错的正式条目、分组与多条临时草稿拆分再合并完全保序', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: chat('c1') },
         {
@@ -90,7 +91,7 @@ describe('工作桌面统一树（正式条目、分组、临时草稿自由混�
   })
 
   it('新临时条目默认追加在顶层末尾，且可自由拖到任意位置而无需改写后端', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: chat('c1') },
         { type: 'chat', chat: chat('c2') },
@@ -120,7 +121,7 @@ describe('工作桌面统一树（正式条目、分组、临时草稿自由混�
   })
 
   it('正式条目跨过临时条目换位时，同时更新持久化顺序与草稿位置', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: chat('c1') },
         { type: 'chat', chat: chat('c2') },
@@ -138,7 +139,7 @@ describe('工作桌面统一树（正式条目、分组、临时草稿自由混�
   })
 
   it('临时条目可以拖进空分组、在分组内换位、拖出分组，并随分组在原位转正', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: chat('c1') },
         {
@@ -176,7 +177,7 @@ describe('工作桌面统一树（正式条目、分组、临时草稿自由混�
   })
 
   it('解散分组与连成员移出分组时，组内临时条目同步摊平或一并统计移除', () => {
-    const desks = normalizeDesks({
+    const desks = normalizeDeskBoard({
       items: [
         { type: 'chat', chat: chat('c1') },
         {
@@ -202,7 +203,7 @@ describe('工作桌面统一树（正式条目、分组、临时草稿自由混�
     expect(describeTree(removed.desks, [])).toEqual(['chat:c1'])
 
     // 分组不能被拖进另一个分组，压在草稿成员上时提升为顶层换位
-    const twoGroups = normalizeDesks({
+    const twoGroups = normalizeDeskBoard({
       items: [
         { type: 'group', group: { id: 'g1', name: '一', color: '', collapsed: false, chats: [], createdAt: 1, updatedAt: 1 } },
         { type: 'group', group: { id: 'g2', name: '二', color: '', collapsed: false, chats: [], createdAt: 1, updatedAt: 1 } },

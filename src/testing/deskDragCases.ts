@@ -1,4 +1,4 @@
-import type { SessionDesks } from '../domain/desks'
+import type { DeskBoard } from '../domain/desks'
 
 // 工作桌面的拖拽动作串。
 //
@@ -17,7 +17,7 @@ export type DeskDragAction = { from: string; to: string }
 export type DeskDragCase = {
   id: string
   desc: string
-  build: () => SessionDesks
+  build: () => DeskBoard
   actions: DeskDragAction[]
   expect: string[]
 }
@@ -45,7 +45,7 @@ function group(id: string, name: string, collapsed: boolean, chatIds: string[]) 
  * 原型上验证过的那份初始桌面：
  *   c1 · g1(展开 c2,c3) · c4 · g2(收起 c5,c6,c7) · g3(展开 c8) · c9
  */
-export function buildInitialDesks(): SessionDesks {
+export function buildInitialDesks(): DeskBoard {
   return {
     items: [
       { type: 'chat', chat: ref('c1') },
@@ -59,7 +59,7 @@ export function buildInitialDesks(): SessionDesks {
 }
 
 /** 把一份桌面摊成一行行文本，直接和 expect 比对。 */
-export function describeDesks(desks: SessionDesks): string[] {
+export function describeDesks(desks: DeskBoard): string[] {
   return desks.items.map((item) =>
     item.type === 'chat'
       ? `c:${item.chat.chatId}`
