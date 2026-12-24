@@ -11,7 +11,7 @@ import type { ArtifactReleaseCandidate, ReleaseCandidatesView } from '../../doma
 function makeCandidate(overrides: Partial<ArtifactReleaseCandidate> = {}): ArtifactReleaseCandidate {
   return {
     artifact: { kind: 'tool', id: 'image_reader' },
-    source: { kind: 'github', repository: 'https://github.com/noelle-silva/eucli-box-series-release', owner: 'noelle-silva', name: 'official' },
+    source: { kind: 'github', repository: 'https://github.com/eucli-projects/eucli-box-series-release', owner: 'eucli-projects', name: 'official' },
     installed: false,
     currentVersion: '',
     latestVersion: '0.2.0',

@@ -8,7 +8,7 @@ describe('normalizeArtifactCandidateList capabilities', () => {
       candidates: [
         {
           artifact: { kind: 'tool', id: 'ai-image' },
-          source: { kind: 'github', name: 'official', repository: 'https://github.com/noelle-silva/eucli-box-series-release' },
+          source: { kind: 'github', name: 'official', repository: 'https://github.com/eucli-projects/eucli-box-series-release' },
           installed: false,
           latestVersion: '0.2.0',
           status: 'completed',
@@ -28,7 +28,7 @@ describe('normalizeArtifactCandidateList capabilities', () => {
         },
         {
           artifact: { kind: 'tool', id: 'context7' },
-          source: { kind: 'github', name: 'official', repository: 'https://github.com/noelle-silva/eucli-box-series-release' },
+          source: { kind: 'github', name: 'official', repository: 'https://github.com/eucli-projects/eucli-box-series-release' },
           installed: false,
           latestVersion: '0.2.0',
           status: 'completed',
@@ -38,7 +38,7 @@ describe('normalizeArtifactCandidateList capabilities', () => {
         },
         {
           artifact: { kind: 'tool', id: 'legacy-tool' },
-          source: { kind: 'github', name: 'official', repository: 'https://github.com/noelle-silva/eucli-box-series-release' },
+          source: { kind: 'github', name: 'official', repository: 'https://github.com/eucli-projects/eucli-box-series-release' },
           installed: false,
           latestVersion: '0.1.0',
           status: 'completed',
