@@ -10,7 +10,7 @@ import { EUCLI_STUDIO_CHAT_ROOT_ID } from '../runtime/eucliStudioGlobals'
 import { createAiChatAppRuntime, isTauriRuntime, readStudioDevEndpoint, type AiChatAppRuntime, type EucliBoxConfig, type EucliBoxConfigInput, type StudioDevEndpoint } from './aiChatAppHost'
 import { EucliBoxConnectionOverlay } from './EucliBoxConnectionOverlay'
 import { useReleaseStore } from './useReleaseStore'
-import type { StudioBootstrap } from '../domain/release'
+import { isStudioBootstrapMigrating, type StudioBootstrap } from '../domain/release'
 import type { PerfLogService } from '../runtime/perf/perfLogService'
 
 type DataDirStatus = {
@@ -89,6 +89,7 @@ export function App() {
   const runtimeVersionRef = React.useRef(0)
   const mountedRef = React.useRef(false)
   const toastSeqRef = React.useRef(0)
+  const reconnectReadyRef = React.useRef<(() => void) | null>(null)
 
   const showToast = React.useCallback((message: unknown, options?: AiChatToastOptions) => {
     const text = String((message as any)?.message || message || '').trim()
@@ -116,13 +117,25 @@ export function App() {
     setRuntimeBootstrap(null)
     setPerfLogService(null)
     if (isCancelled()) return null
+    let readyHandled = false
     const runtime = await createAiChatAppRuntime({
       showToast,
       onBack: () => getCurrentWindow().hide(),
+      onBootstrapUpdated: (next) => {
+        if (isCancelled() || runtimeVersionRef.current !== runtimeVersion) return
+        setRuntimeBootstrap(next)
+        if (next.businessAvailable && !readyHandled) {
+          readyHandled = true
+          reconnectReadyRef.current?.()
+        }
+      },
     })
     if (isCancelled() || runtimeVersionRef.current !== runtimeVersion) {
       runtime.dispose()
       return null
+    }
+    if (runtime.bootstrap.businessAvailable) {
+      readyHandled = true
     }
     runtimeRef.current = runtime
     setController(runtime.controller)
@@ -142,6 +155,10 @@ export function App() {
   const connectMountedBackend = React.useCallback(async () => {
     return connectBackend(isAppUnmounted)
   }, [connectBackend, isAppUnmounted])
+
+  reconnectReadyRef.current = () => {
+    void connectMountedBackend()
+  }
 
   const loadEucliBoxConfig = React.useCallback((): Promise<EucliBoxConfig> => {
     const runtime = runtimeRef.current
@@ -284,6 +301,7 @@ export function App() {
   const issue = bootError || dataDirStatus?.error || (dataDirStatus && !dataDirStatus.writable ? '数据目录不可写' : '')
   const canRenderChatApp = !!controller && bootStatus === 'ready' && !!runtimeBootstrap && !issue
   const needsEucliBoxConnection = canRenderChatApp && !!runtimeBootstrap && !runtimeBootstrap.businessAvailable
+  const eucliBoxMigrating = needsEucliBoxConnection && isStudioBootstrapMigrating(runtimeBootstrap)
 
   return (
     <div className="appShell">
@@ -309,7 +327,7 @@ export function App() {
             />
           {needsEucliBoxConnection && runtimeBootstrap ? (
             <EucliBoxConnectionOverlay
-              phase="form"
+              phase={eucliBoxMigrating ? 'migrating' : 'form'}
               bootstrap={runtimeBootstrap}
               issue={runtimeBootstrap.eucliBoxIssue || ''}
               standalone={launchInfo.standalone}

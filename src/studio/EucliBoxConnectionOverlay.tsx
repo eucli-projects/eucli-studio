@@ -1,12 +1,26 @@
 import * as React from 'react'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
-import { CircularProgress } from '@mui/material'
-import { compatibilityRangeText, type StudioBootstrap } from '../domain/release'
+import { CircularProgress, LinearProgress } from '@mui/material'
+import { compatibilityRangeText, type BoxStartupStatus, type StudioBootstrap } from '../domain/release'
 import { StandaloneWindowControls, type WindowControlActions } from '../ui/components/StandaloneWindowControls'
 import type { EucliBoxConfig, EucliBoxConfigInput } from './aiChatAppHost'
 
-export type EucliBoxConnectionPhase = 'loading' | 'error' | 'form'
+export type EucliBoxConnectionPhase = 'loading' | 'migrating' | 'error' | 'form'
+
+const MIGRATION_STAGE_LABELS: Record<string, string> = {
+  preparing: '准备检查',
+  backing_up: '备份涉及数据',
+  migrating: '执行版本迁移',
+  verifying: '核对迁移结果',
+  recovering: '恢复上次现场',
+  starting_systems: '启动核心服务',
+}
+
+function migrationStageLabel(startup: BoxStartupStatus | null | undefined): string {
+  const stage = String(startup?.stage || '').trim()
+  return MIGRATION_STAGE_LABELS[stage] || '升级处理中'
+}
 
 type EucliBoxConnectionOverlayProps = {
   phase: EucliBoxConnectionPhase
@@ -23,7 +37,7 @@ type EucliBoxConnectionOverlayProps = {
 }
 
 // EucliBoxConnectionOverlay 是客户端唯一的「连接窗口」外壳：透明遮罩 + 居中窗口。
-// 三种内容态共享同一外壳：启动加载中 / 启动问题 / 连接表单。
+// 四种内容态共享同一外壳：启动加载中 / 业务端数据升级中 / 启动问题 / 连接表单。
 export function EucliBoxConnectionOverlay(props: EucliBoxConnectionOverlayProps) {
   const { phase, issue, standalone, windowControlActions, onStartDragging, bootstrap, onLoadConfig, onSaveConfig, onApply, onPickDataDir, dataDirBusy } = props
   const [url, setUrl] = React.useState('')
@@ -83,6 +97,11 @@ export function EucliBoxConnectionOverlay(props: EucliBoxConnectionOverlayProps)
     onStartDragging()
   }, [onStartDragging])
 
+  const startup = bootstrap?.startup || null
+  const migrationPercent = Math.max(0, Math.min(100, Math.round(startup?.percent || 0)))
+  const hasDeterminateProgress = !!startup && startup.percent > 0
+  const dialogTitle = phase === 'migrating' ? 'eucli-box 正在升级数据' : '连接 eucli-box'
+
   return (
     <div className="eucliConnectOverlay" role="dialog" aria-modal="true" aria-labelledby="eucliConnectTitle" onPointerDown={onOverlayPointerDown}>
       {standalone ? (
@@ -91,11 +110,53 @@ export function EucliBoxConnectionOverlay(props: EucliBoxConnectionOverlayProps)
         </div>
       ) : null}
       <section className="eucliConnectDialog">
-        <h1 id="eucliConnectTitle" className="eucliConnectTitle">连接 eucli-box</h1>
+        <h1 id="eucliConnectTitle" className="eucliConnectTitle">{dialogTitle}</h1>
         {phase === 'loading' ? (
           <div className="eucliConnectLoading" role="status" aria-live="polite">
             <CircularProgress size={22} thickness={4.5} sx={{ color: 'var(--studio-primary, #4f72b8)' }} />
             <span>正在连接本机后台，请稍候…</span>
+          </div>
+        ) : null}
+        {phase === 'migrating' ? (
+          <div className="eucliMigrationPanel" role="status" aria-live="polite">
+            <div className="eucliMigrationHeader">
+              <span className="eucliMigrationStage">{migrationStageLabel(startup)}</span>
+              {startup?.fromVersion && startup?.toVersion ? (
+                <span className="eucliMigrationVersion">数据版本 {startup.fromVersion} → {startup.toVersion}</span>
+              ) : null}
+            </div>
+            <div className="eucliMigrationBarRow">
+              <LinearProgress
+                className="eucliMigrationProgress"
+                variant={hasDeterminateProgress ? 'determinate' : 'indeterminate'}
+                value={migrationPercent}
+                aria-label="数据升级进度"
+                sx={{
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: 'color-mix(in srgb, var(--studio-primary, #4f72b8) 14%, transparent)',
+                  '& .MuiLinearProgress-bar': {
+                    borderRadius: 999,
+                    backgroundColor: 'var(--studio-primary, #4f72b8)',
+                  },
+                }}
+              />
+              <span className="eucliMigrationPercent">{hasDeterminateProgress ? `${migrationPercent}%` : '进行中'}</span>
+            </div>
+            <p className="eucliMigrationMessage">{startup?.message || issue || '正在安全升级本地数据，请稍候…'}</p>
+            <dl className="releaseFacts">
+              {startup && startup.filesTotal > 0 ? (
+                <div><dt>备份进度</dt><dd>{startup.filesCompleted} / {startup.filesTotal} 个文件</dd></div>
+              ) : null}
+              {startup && startup.stepTotal > 0 ? (
+                <div><dt>迁移步骤</dt><dd>{startup.stepIndex} / {startup.stepTotal}</dd></div>
+              ) : null}
+              {bootstrap?.eucliBoxVersion ? (
+                <div><dt>业务端版本</dt><dd>{bootstrap.eucliBoxVersion}</dd></div>
+              ) : null}
+              <div><dt>业务写入保护</dt><dd>已暂停写入</dd></div>
+            </dl>
+            <p className="eucliMigrationNote">升级期间已自动拦截写入请求以保护数据安全，完成后将自动进入工作区，无需手动刷新。</p>
           </div>
         ) : null}
         {phase === 'error' ? (

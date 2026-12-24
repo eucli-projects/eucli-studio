@@ -5,7 +5,9 @@ import {
   isArtifactBusy,
   isArtifactCancelable,
   isReleaseCacheFresh,
+  isStudioBootstrapMigrating,
   normalizeArtifactInstallStateList,
+  normalizeStudioBootstrap,
   pruneReleaseCache,
   releaseCacheCell,
   releaseKindsToLoad,
@@ -258,5 +260,45 @@ describe('composeReleaseCandidatesView', () => {
     expect(view.sourceCandidates['甲'][0].latestVersion).toBe('0.1.1')
     expect(view.sourceCandidates['甲']).toHaveLength(1)
     expect(view.sourceCheckedAt['甲']).not.toBe('')
+  })
+})
+
+describe('studio bootstrap migration status', () => {
+  it('normalizes startup progress and identifies active migration', () => {
+    const migrating = normalizeStudioBootstrap({
+      clientVersion: '0.7.15',
+      eucliBoxConfigured: true,
+      eucliBoxReachable: true,
+      eucliBoxVersion: '0.1.42',
+      businessAvailable: false,
+      eucliBoxIssue: '正在备份迁移涉及的数据（2/4 个文件）…',
+      startup: {
+        phase: 'migrating',
+        ready: false,
+        stage: 'backing_up',
+        fromVersion: '1.2.0',
+        toVersion: '1.4.0',
+        filesCompleted: 2,
+        filesTotal: 4,
+        percent: 35,
+        message: '正在备份迁移涉及的数据（2/4 个文件）…',
+      },
+    })
+    expect(isStudioBootstrapMigrating(migrating)).toBe(true)
+    expect(migrating.startup?.filesCompleted).toBe(2)
+    expect(migrating.startup?.percent).toBe(35)
+
+    const ready = normalizeStudioBootstrap({
+      ...migrating,
+      businessAvailable: true,
+      startup: { phase: 'ready', ready: true, percent: 100 },
+    })
+    expect(isStudioBootstrapMigrating(ready)).toBe(false)
+
+    const unreachable = normalizeStudioBootstrap({
+      ...migrating,
+      eucliBoxReachable: false,
+    })
+    expect(isStudioBootstrapMigrating(unreachable)).toBe(false)
   })
 })

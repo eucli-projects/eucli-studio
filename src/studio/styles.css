@@ -107,6 +107,76 @@ textarea {
   line-height: 1.6;
 }
 
+.eucliMigrationPanel {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.eucliMigrationHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eucliMigrationStage {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--studio-primary, #4f72b8);
+  background: color-mix(in srgb, var(--studio-primary, #4f72b8) 12%, transparent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.eucliMigrationVersion {
+  color: var(--studio-text-secondary, #566073);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.eucliMigrationBarRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.eucliMigrationProgress {
+  width: 100%;
+}
+
+.eucliMigrationPercent {
+  min-width: 44px;
+  text-align: right;
+  color: var(--studio-text-primary, #1f2430);
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.eucliMigrationMessage {
+  margin: 0;
+  color: var(--studio-text-primary, #1f2430);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.eucliMigrationNote {
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--studio-primary, #4f72b8) 20%, transparent);
+  border-radius: 12px;
+  color: var(--studio-text-secondary, #566073);
+  background: color-mix(in srgb, var(--studio-primary, #4f72b8) 6%, transparent);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .eucliConnectActions {
   display: grid;
   margin-top: 16px;
