@@ -95,4 +95,33 @@ describe('EucliBoxConnectionOverlay migrating phase', () => {
     expect(host.querySelector('#eucliBoxUrl')).toBeNull()
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('35')
   })
+
+  it('renders the 100% completion state during minimum display dwell', () => {
+    const completed = migratingBootstrap(100)
+    completed.startup = {
+      ...completed.startup!,
+      stage: 'completed',
+      filesCompleted: 4,
+      stepIndex: 2,
+      percent: 100,
+      message: '数据升级已完成，正在进入工作区…',
+    }
+    act(() => {
+      root.render(
+        <EucliBoxConnectionOverlay
+          phase="migrating"
+          bootstrap={completed}
+          standalone={false}
+          windowControlActions={noopWindowActions}
+          onStartDragging={() => {}}
+        />,
+      )
+    })
+
+    expect(host.textContent).toContain('eucli-box 数据升级完成')
+    expect(host.textContent).toContain('升级完成')
+    expect(host.textContent).toContain('100%')
+    expect(host.textContent).toContain('即将恢复服务')
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100')
+  })
 })

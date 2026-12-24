@@ -293,6 +293,8 @@ func TestBootstrapReportsMigratingProgressAndEventBridgeBroadcastsUntilReady(t *
 
 	bridge := newEventBridge(svc, hub)
 	bridge.migrationPollInterval = 20 * time.Millisecond
+	bridge.migrationMinDisplay = 140 * time.Millisecond
+	startedAt := time.Now()
 	bridgeCtx, cancelBridge := context.WithCancel(context.Background())
 	doneBridge := make(chan struct{})
 	go func() {
@@ -306,7 +308,7 @@ func TestBootstrapReportsMigratingProgressAndEventBridgeBroadcastsUntilReady(t *
 
 	var received []runtimeBootstrap
 	_ = wsClient.SetReadDeadline(time.Now().Add(3 * time.Second))
-	for len(received) < 2 {
+	for len(received) < 3 {
 		_, rawFrame, err := wsClient.ReadMessage()
 		if err != nil {
 			t.Fatalf("ReadMessage() #%d error = %v", len(received), err)
@@ -324,15 +326,99 @@ func TestBootstrapReportsMigratingProgressAndEventBridgeBroadcastsUntilReady(t *
 		}
 		received = append(received, frame.Payload)
 	}
+	elapsed := time.Since(startedAt)
 	if received[0].Startup == nil || received[0].Startup.Percent != 65 || received[0].BusinessAvailable {
 		t.Fatalf("first update = %#v", received[0])
 	}
-	if !received[1].BusinessAvailable || received[1].Startup == nil || !received[1].Startup.Ready {
-		t.Fatalf("second update = %#v", received[1])
+	if received[1].BusinessAvailable || received[1].Startup == nil || received[1].Startup.Stage != "completed" || received[1].Startup.Percent != 100 {
+		t.Fatalf("second update should show 100%% completed dwell preview, got %#v", received[1])
+	}
+	if !received[2].BusinessAvailable || received[2].Startup == nil || !received[2].Startup.Ready {
+		t.Fatalf("third update = %#v", received[2])
+	}
+	if elapsed < 120*time.Millisecond {
+		t.Fatalf("migration overlay dismissed too quickly (%v), want at least minimum dwell", elapsed)
 	}
 	final := svc.connectionSnapshot()
 	if final == nil || !final.BusinessAvailable || final.Startup == nil || !final.Startup.Ready {
 		t.Fatalf("final bootstrap = %#v", final)
+	}
+}
+
+func TestMigrationOverlaySkipsExtraDwellWhenAlreadyVisibleLongEnough(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"version":     "0.1.42",
+				"dataVersion": "1.4.0",
+				"clientCompatibility": map[string]any{
+					"compatible":             true,
+					"currentEucliBoxVersion": "0.1.42",
+					"requiredEucliBoxCompatibility": map[string]any{
+						"minimumVersion":          "0.1.0",
+						"maximumVersionExclusive": "0.2.0",
+					},
+				},
+				"startup": map[string]any{
+					"phase":   "ready",
+					"ready":   true,
+					"stage":   "ready",
+					"percent": 100,
+				},
+			},
+		})
+	}))
+	defer server.Close()
+
+	hub := newEventHub()
+	wsServer, wsClient := newWebSocketPair(t)
+	defer wsClient.Close()
+	conn := newDirectConnection(wsServer)
+	defer conn.close()
+	hub.add(conn)
+	defer hub.remove(conn)
+
+	svc, err := newService(configuredTestStore(t, server.URL), testClientRelease(), hub)
+	if err != nil {
+		t.Fatalf("newService() error = %v", err)
+	}
+	prev := runtimeBootstrap{
+		EucliBoxConfigured: true,
+		EucliBoxReachable:  true,
+		EucliBoxURL:        server.URL,
+		EucliBoxVersion:    "0.1.42",
+		Startup: &ebcontract.BoxStartupStatus{
+			Phase:   "migrating",
+			Ready:   false,
+			Stage:   "migrating",
+			Percent: 80,
+		},
+	}
+	svc.setConnectionState(prev)
+
+	bridge := newEventBridge(svc, hub)
+	bridge.migrationMinDisplay = 2 * time.Second
+	startedAt := time.Now()
+	// 已经展示超过 2 秒：直接切换到就绪，不额外等待或发送 completed 预览帧。
+	bridge.pollMigrationProgress(context.Background(), &prev, time.Now().Add(-3*time.Second))
+	if elapsed := time.Since(startedAt); elapsed > 500*time.Millisecond {
+		t.Fatalf("pollMigrationProgress() waited %v when overlay was already visible long enough", elapsed)
+	}
+
+	_ = wsClient.SetReadDeadline(time.Now().Add(time.Second))
+	_, rawFrame, err := wsClient.ReadMessage()
+	if err != nil {
+		t.Fatalf("ReadMessage() error = %v", err)
+	}
+	var frame struct {
+		Name    string           `json:"name"`
+		Payload runtimeBootstrap `json:"payload"`
+	}
+	if err := json.Unmarshal(rawFrame, &frame); err != nil {
+		t.Fatalf("unmarshal frame: %v", err)
+	}
+	if frame.Name != directEventBootstrapUpdated || !frame.Payload.BusinessAvailable {
+		t.Fatalf("unexpected frame = %#v", frame)
 	}
 }
 

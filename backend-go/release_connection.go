@@ -23,10 +23,25 @@ type runtimeBootstrap struct {
 	EucliBoxIssue               string                           `json:"eucliBoxIssue,omitempty"`
 }
 
+type fetchedBootstrap struct {
+	info   runtimeBootstrap
+	raw    any
+	probed bool
+}
+
 func (s *service) bootstrap(ctx context.Context) (runtimeBootstrap, error) {
-	cfg, err := s.config.load()
+	fetched, err := s.fetchBootstrap(ctx)
 	if err != nil {
 		return runtimeBootstrap{}, err
+	}
+	s.commitBootstrap(ctx, fetched)
+	return fetched.info, nil
+}
+
+func (s *service) fetchBootstrap(ctx context.Context) (fetchedBootstrap, error) {
+	cfg, err := s.config.load()
+	if err != nil {
+		return fetchedBootstrap{}, err
 	}
 	info := runtimeBootstrap{
 		ClientVersion:               s.release.Version,
@@ -35,45 +50,54 @@ func (s *service) bootstrap(ctx context.Context) (runtimeBootstrap, error) {
 	}
 	if strings.TrimSpace(cfg.EucliBoxURL) == "" {
 		info.EucliBoxIssue = "EUCLI_BOX_NOT_CONFIGURED: 请先配置业务端地址与访问 Key"
-		s.setConnectionState(info)
-		return info, nil
+		return fetchedBootstrap{info: info}, nil
 	}
 	info.EucliBoxConfigured = true
 	if cfg.EucliBoxDisconnected {
 		info.EucliBoxIssue = "已退出当前连接，地址与 Key 已保留，点「保存并连接」即可重连。"
-		s.setConnectionState(info)
-		return info, nil
+		return fetchedBootstrap{info: info}, nil
 	}
-	return s.bootstrapConnected(ctx, info)
+	return s.fetchBootstrapConnected(ctx, info), nil
+}
+
+func (s *service) commitBootstrap(ctx context.Context, fetched fetchedBootstrap) {
+	// 能力探测必须发生在 setConnectionState 之前：
+	// healthCheck.features 依赖「当前连接身份 → box 声明了什么」，
+	// 先探测再落状态，前端第一次 healthCheck 就能拿到正确的灰度集合。
+	// 迁移期间网关只放行 /api/release，不在此阶段缓存空能力集。
+	if fetched.probed && !isBoxMigrating(&fetched.info) {
+		s.probeBoxCapabilities(ctx, connectionIdentity(&fetched.info), fetched.raw)
+	}
+	s.setConnectionState(fetched.info)
 }
 
 func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap) (runtimeBootstrap, error) {
+	fetched := s.fetchBootstrapConnected(ctx, info)
+	s.commitBootstrap(ctx, fetched)
+	return fetched.info, nil
+}
+
+func (s *service) fetchBootstrapConnected(ctx context.Context, info runtimeBootstrap) fetchedBootstrap {
 	if connection, err := s.currentBoxConnection(); err == nil {
 		info.EucliBoxConfigured = true
 		info.EucliBoxURL = connection.BaseURL
 	}
 	raw, err := s.eb.request(ctx, ebRequest{Method: "GET", Path: "/api/release", Timeout: 8000})
 	if err != nil {
-		return s.bootstrapUnavailable(info, err)
+		info.EucliBoxIssue = err.Error()
+		return fetchedBootstrap{info: info}
 	}
 	info.EucliBoxReachable = true
 	boxRelease, err := decodeBoxRelease(raw)
 	if err != nil {
-		return s.bootstrapUnavailable(info, err)
+		info.EucliBoxIssue = err.Error()
+		return fetchedBootstrap{info: info}
 	}
 	info.EucliBoxVersion = boxRelease.Version
 	info.EucliBoxCompatibility = boxRelease.ClientCompatibility
 	info.Startup = cloneBoxStartupStatus(boxRelease.Startup)
 	applyBoxReleaseAvailability(&info, boxRelease, s.release.EucliBoxCompatibility)
-	// 能力探测必须发生在 setConnectionState 之前：
-	// healthCheck.features 依赖「当前连接身份 → box 声明了什么」，
-	// 先探测再落状态，前端第一次 healthCheck 就能拿到正确的灰度集合。
-	// 迁移期间网关只放行 /api/release，不在此阶段缓存空能力集。
-	if !isBoxMigrating(&info) {
-		s.probeBoxCapabilities(ctx, connectionIdentity(&info), raw)
-	}
-	s.setConnectionState(info)
-	return info, nil
+	return fetchedBootstrap{info: info, raw: raw, probed: true}
 }
 
 func applyBoxReleaseAvailability(info *runtimeBootstrap, boxRelease ebcontract.EucliBoxReleaseInfo, required ebcontract.EucliBoxCompatibility) {
@@ -95,15 +119,6 @@ func applyBoxReleaseAvailability(info *runtimeBootstrap, boxRelease ebcontract.E
 	default:
 		info.BusinessAvailable = true
 	}
-}
-
-// bootstrapUnavailable 把连接失败降级为可展示的连接状态：
-// box 不可达、发布资料不可解析都不是请求失败，UI 需要拿到 issue 而不是错误。
-// 这是刻意降级：错误内容完整写入 info.EucliBoxIssue，不会被丢弃。
-func (s *service) bootstrapUnavailable(info runtimeBootstrap, err error) (runtimeBootstrap, error) {
-	info.EucliBoxIssue = err.Error()
-	s.setConnectionState(info)
-	return info, nil
 }
 
 func decodeBoxRelease(raw any) (ebcontract.EucliBoxReleaseInfo, error) {
