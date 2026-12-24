@@ -1,7 +1,7 @@
 {
-  "version": "0.7.13",
+  "version": "0.7.14",
   "eucliBoxCompatibility": {
-    "minimumVersion": "0.1.40",
+    "minimumVersion": "0.1.41",
     "maximumVersionExclusive": "0.2.0"
   }
 }
