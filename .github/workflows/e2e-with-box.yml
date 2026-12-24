@@ -1,0 +1,90 @@
+name: E2E with Box
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ci/**'
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-with-box:
+    name: Real eucli-box + eucli-studio E2E (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout eucli-studio
+        uses: actions/checkout@v7
+        with:
+          path: eucli-studio
+          fetch-depth: 0
+
+      - name: Checkout eucli-box (main)
+        uses: actions/checkout@v7
+        with:
+          repository: eucli-projects/eucli-box
+          ref: main
+          path: eucli-box
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: eucli-studio/pnpm-lock.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '^1.23.0'
+          cache-dependency-path: |
+            eucli-studio/backend-go/go.sum
+            eucli-box/go.sum
+
+      - name: Install eucli-studio frontend dependencies
+        working-directory: eucli-studio
+        run: pnpm install --frozen-lockfile
+
+      - name: Download Go modules (eucli-studio sidecar & eucli-box)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          go -C eucli-studio/backend-go mod download
+          go -C eucli-box mod download
+
+      - name: Build real eucli-box.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outExe = Join-Path $env:RUNNER_TEMP "eucli-box.exe"
+          go -C eucli-box build -o $outExe ./cmd/eucli-box
+          if (-not (Test-Path $outExe)) { throw "Missing built eucli-box.exe at $outExe" }
+          Write-Host "Built real eucli-box.exe: $outExe"
+
+      - name: Run dual-end E2E (verify-box-e2e)
+        working-directory: eucli-studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $boxExe = Join-Path $env:RUNNER_TEMP "eucli-box.exe"
+          node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin $boxExe

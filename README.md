@@ -28,6 +28,7 @@
 | 工具 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
 | [dev-preview](.dev-tools/dev-preview/README.md) | 本地隔离桌面预览启动器：自动灌数、分配 CDP 端口、支持直连 `eucli-box` 与静默启动 | 一键拉起本地隔离桌面预览或联调时 |
+| [eucli-mock-box](.dev-tools/eucli-mock-box/README.md) | 零依赖确定性 `eucli-box` 协议模拟服务端（迁移进度闸门、双模式供应商/插件与 `/ws/events` 流式对话） | 维护或调试主工作区自动化验收、模拟迁移与流式对话协议时 |
 | [eucli-testdata](.dev-tools/eucli-testdata/README.md) | 客户端测试数据生成器：全新引导态、连接联调、偏好投影、压力布局与损坏样本 | 需要铺设可复现客户端测试数据时 |
 | [common (`localinst`)](.dev-tools/common/README.md) | 零依赖仓内自隔离与原生 CDP 共享底座（端口、哨兵主目录、工作区守卫与进程回收） | 维护或新增隔离验证与界面自动化原子时 |
 | [ci-route](.dev-tools/ci-route/README.md) | 重型验证默认云端 CI 路由器（自动接管/触发云端，保留 `*-local` 本机兜底） | 理解或排查 `verify-all` / `verify-instances` 路由行为时 |
@@ -42,7 +43,9 @@
 | [verify-isolation](.dev-tools/general-verification-tools/verify-isolation/README.md) | 完整隔离自检器（真机） | 同机双侧车与双桌面并发隔离、目录锁、端口冲突与参数优先级 |
 | [verify-testdata](.dev-tools/general-verification-tools/verify-testdata/README.md) | 造数器真机端到端验收（真机） | 真实 Go 侧车 WebSocket IPC 核验、异常样本反证与安全回收 |
 | [verify-ui-light](.dev-tools/general-verification-tools/verify-ui-light/README.md) | 轻量档界面自动化验收（真机） | 隔离 Vite + 真实侧车 + 无头浏览器原生 CDP 交互与持久化回环 |
+| [verify-ui-workspace](.dev-tools/general-verification-tools/verify-ui-workspace/README.md) | 主工作区全流程界面验收（真机） | `eucli-mock-box` 迁移进度遮罩自动进入工作区、双模式供应商/插件、角色导航与流式对话持久化 |
 | [verify-ui-property](.dev-tools/general-verification-tools/verify-ui-property/README.md) | 代码层与界面层属性测试（真机） | `fast-check` 领域不变量 + 固定种子无头浏览器随机交互探索 |
+| [verify-box-e2e](.dev-tools/general-verification-tools/verify-box-e2e/README.md) | 真实双端自动 E2E 验收（真机） | 真实 `eucli-box` + 模拟 OpenAI 上游 + 真实 `eucli-studio` 侧车与无头浏览器流式对话和持久化 |
 | [verify-desktop-silent](.dev-tools/general-verification-tools/verify-desktop-silent/README.md) | 完整静默实机档桌面验收（真机） | 真实 Tauri 桌面程序 + WebView2 CDP + 静默窗口与进程树清零 |
 
 ## 发布（Release）
