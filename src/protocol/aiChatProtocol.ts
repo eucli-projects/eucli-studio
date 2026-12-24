@@ -78,6 +78,8 @@ export const AI_CHAT_DIRECT_EVENT = {
   eucliBoxRunEvent: 'eucliBox.run.event',
   // 会话变更广播：载荷携带 version，客户端据此判定事实新旧。
   eucliBoxSessionChange: 'eucliBox.session.change',
+  // 业务端启动/迁移状态推送：迁移进度推进或切换就绪时广播给界面层。
+  studioBootstrapUpdated: 'studio.bootstrap.updated',
 } as const
 
 export type AiChatDirectMethod = (typeof AI_CHAT_DIRECT_METHOD)[keyof typeof AI_CHAT_DIRECT_METHOD]

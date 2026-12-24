@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"eucli-studio-backend/internal/ebcontract"
 )
@@ -188,6 +189,150 @@ func TestBusinessMethodsRequireSuccessfulBootstrap(t *testing.T) {
 	_, err = svc.dispatch(context.Background(), "aiChat.storageGet", json.RawMessage(`{"key":"runtime/test"}`))
 	if !errors.As(err, &coded) || coded.Code() != "EUCLI_BOX_INCOMPATIBLE" {
 		t.Fatalf("error = %#v", err)
+	}
+
+	svc.setConnectionState(runtimeBootstrap{
+		EucliBoxReachable: true,
+		BusinessAvailable: false,
+		Startup: &ebcontract.BoxStartupStatus{
+			Phase:   "migrating",
+			Ready:   false,
+			Stage:   "backing_up",
+			Percent: 35,
+			Message: "正在备份迁移涉及的数据（2/4 个文件）…",
+		},
+		EucliBoxIssue: "正在备份迁移涉及的数据（2/4 个文件）…",
+	})
+	_, err = svc.dispatch(context.Background(), "aiChat.storageGet", json.RawMessage(`{"key":"runtime/test"}`))
+	if !errors.As(err, &coded) || coded.Code() != "EUCLI_BOX_MIGRATING" {
+		t.Fatalf("migrating error = %#v", err)
+	}
+}
+
+func TestBootstrapReportsMigratingProgressAndEventBridgeBroadcastsUntilReady(t *testing.T) {
+	step := 0
+	statuses := []*ebcontract.BoxStartupStatus{
+		{
+			Phase:          "migrating",
+			Ready:          false,
+			Stage:          "backing_up",
+			FromVersion:    "1.2.0",
+			ToVersion:      "1.4.0",
+			FilesCompleted: 1,
+			FilesTotal:     4,
+			Percent:        20,
+			Message:        "正在备份迁移涉及的数据（1/4 个文件）…",
+		},
+		{
+			Phase:       "migrating",
+			Ready:       false,
+			Stage:       "migrating",
+			FromVersion: "1.2.0",
+			ToVersion:   "1.4.0",
+			StepID:      "v1_2_0_to_v1_3_0",
+			StepIndex:   1,
+			StepTotal:   2,
+			Percent:     65,
+			Message:     "正在执行版本迁移步骤 1/2…",
+		},
+		{
+			Phase:   "ready",
+			Ready:   true,
+			Stage:   "ready",
+			Percent: 100,
+			Message: "eucli-box 已就绪",
+		},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/release" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		idx := step
+		if idx >= len(statuses) {
+			idx = len(statuses) - 1
+		}
+		step++
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"version":     "0.1.42",
+				"dataVersion": "1.4.0",
+				"clientCompatibility": map[string]any{
+					"compatible":             true,
+					"currentEucliBoxVersion": "0.1.42",
+					"requiredEucliBoxCompatibility": map[string]any{
+						"minimumVersion":          "0.1.0",
+						"maximumVersionExclusive": "0.2.0",
+					},
+				},
+				"startup": statuses[idx],
+			},
+		})
+	}))
+	defer server.Close()
+
+	hub := newEventHub()
+	wsServer, wsClient := newWebSocketPair(t)
+	defer wsClient.Close()
+	conn := newDirectConnection(wsServer)
+	defer conn.close()
+	hub.add(conn)
+	defer hub.remove(conn)
+
+	svc, err := newService(configuredTestStore(t, server.URL), testClientRelease(), hub)
+	if err != nil {
+		t.Fatalf("newService() error = %v", err)
+	}
+	initial, err := svc.bootstrap(context.Background())
+	if err != nil {
+		t.Fatalf("bootstrap() error = %v", err)
+	}
+	if initial.BusinessAvailable || !initial.EucliBoxReachable || initial.Startup == nil || initial.Startup.Percent != 20 {
+		t.Fatalf("initial bootstrap = %#v", initial)
+	}
+
+	bridge := newEventBridge(svc, hub)
+	bridge.migrationPollInterval = 20 * time.Millisecond
+	bridgeCtx, cancelBridge := context.WithCancel(context.Background())
+	doneBridge := make(chan struct{})
+	go func() {
+		defer close(doneBridge)
+		bridge.run(bridgeCtx)
+	}()
+	defer func() {
+		cancelBridge()
+		<-doneBridge
+	}()
+
+	var received []runtimeBootstrap
+	_ = wsClient.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for len(received) < 2 {
+		_, rawFrame, err := wsClient.ReadMessage()
+		if err != nil {
+			t.Fatalf("ReadMessage() #%d error = %v", len(received), err)
+		}
+		var frame struct {
+			Type    string           `json:"type"`
+			Name    string           `json:"name"`
+			Payload runtimeBootstrap `json:"payload"`
+		}
+		if err := json.Unmarshal(rawFrame, &frame); err != nil {
+			t.Fatalf("unmarshal event frame: %v", err)
+		}
+		if frame.Name != directEventBootstrapUpdated {
+			t.Fatalf("event name = %q, want %q", frame.Name, directEventBootstrapUpdated)
+		}
+		received = append(received, frame.Payload)
+	}
+	if received[0].Startup == nil || received[0].Startup.Percent != 65 || received[0].BusinessAvailable {
+		t.Fatalf("first update = %#v", received[0])
+	}
+	if !received[1].BusinessAvailable || received[1].Startup == nil || !received[1].Startup.Ready {
+		t.Fatalf("second update = %#v", received[1])
+	}
+	final := svc.connectionSnapshot()
+	if final == nil || !final.BusinessAvailable || final.Startup == nil || !final.Startup.Ready {
+		t.Fatalf("final bootstrap = %#v", final)
 	}
 }
 

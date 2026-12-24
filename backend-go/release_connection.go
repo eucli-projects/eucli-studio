@@ -18,6 +18,7 @@ type runtimeBootstrap struct {
 	EucliBoxURL                 string                           `json:"eucliBoxUrl"`
 	EucliBoxVersion             string                           `json:"eucliBoxVersion,omitempty"`
 	EucliBoxCompatibility       *ebcontract.CompatibilityStatus  `json:"eucliBoxCompatibility,omitempty"`
+	Startup                     *ebcontract.BoxStartupStatus     `json:"startup,omitempty"`
 	BusinessAvailable           bool                             `json:"businessAvailable"`
 	EucliBoxIssue               string                           `json:"eucliBoxIssue,omitempty"`
 }
@@ -62,6 +63,7 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 	}
 	info.EucliBoxVersion = boxRelease.Version
 	info.EucliBoxCompatibility = boxRelease.ClientCompatibility
+	info.Startup = cloneBoxStartupStatus(boxRelease.Startup)
 	if boxRelease.ClientCompatibility == nil {
 		info.EucliBoxIssue = "eucli-box 未返回客户端适用判断"
 	} else if !boxRelease.ClientCompatibility.Compatible {
@@ -71,14 +73,21 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 		}
 	} else if !sameCompatibility(boxRelease.ClientCompatibility.RequiredEucliBoxCompatibility, s.release.EucliBoxCompatibility) {
 		info.EucliBoxIssue = "eucli-box 返回的客户端适用范围与客户端发布资料不一致"
+	} else if boxRelease.Startup != nil && !boxRelease.Startup.Ready {
+		info.EucliBoxIssue = strings.TrimSpace(boxRelease.Startup.Message)
+		if info.EucliBoxIssue == "" {
+			info.EucliBoxIssue = "eucli-box 正在升级数据，请稍候…"
+		}
 	} else {
 		info.BusinessAvailable = true
 	}
 	// 能力探测必须发生在 setConnectionState 之前：
 	// healthCheck.features 依赖「当前连接身份 → box 声明了什么」，
 	// 先探测再落状态，前端第一次 healthCheck 就能拿到正确的灰度集合。
-	// 旧版 box 不返回 features → 集合为空 → 所有依赖 box 的能力保持关闭。
-	s.probeBoxCapabilities(ctx, connectionIdentity(&info), raw)
+	// 迁移期间网关只放行 /api/release，不在此阶段缓存空能力集。
+	if !isBoxMigrating(&info) {
+		s.probeBoxCapabilities(ctx, connectionIdentity(&info), raw)
+	}
 	s.setConnectionState(info)
 	return info, nil
 }
@@ -120,6 +129,12 @@ func (s *service) requireBusinessConnection() error {
 	}
 	if !state.BusinessAvailable {
 		message := strings.TrimSpace(state.EucliBoxIssue)
+		if state.Startup != nil && !state.Startup.Ready {
+			if message == "" {
+				message = "eucli-box 正在升级数据，请稍候完成后再操作"
+			}
+			return newErrorWithDetails("EUCLI_BOX_MIGRATING", message, *state)
+		}
 		if message == "" {
 			message = "当前连接不可用于正常业务，但连接状态未提供原因"
 		}
@@ -131,16 +146,20 @@ func (s *service) requireBusinessConnection() error {
 // setConnectionState 只在「连接身份」真正变化时才重置读模型：
 // bootstrap 会被反复调用，若无条件清空快照，读模型就退化成每次都重算。
 func (s *service) setConnectionState(state runtimeBootstrap) {
+	stored := cloneRuntimeBootstrap(state)
 	s.connectionMu.Lock()
 	previous := s.connectionState
-	s.connectionState = &state
+	s.connectionState = &stored
 	s.connectionMu.Unlock()
-	if connectionIdentityChanged(previous, &state) {
+	identityChanged := connectionIdentityChanged(previous, &stored)
+	if identityChanged {
 		// 连接身份变化意味着读模型的「业务端事实」整体换代：
 		// 清空所有快照并推进 epoch，避免旧连接的数据被当成新连接的事实。
 		s.projection.resetReadModel()
 	}
-	s.signalConnectionChanged()
+	if previous == nil || identityChanged || isBoxMigrating(previous) != isBoxMigrating(&stored) {
+		s.signalConnectionChanged()
+	}
 }
 
 func (s *service) clearConnectionState() {
@@ -171,14 +190,38 @@ func connectionIdentityChanged(previous *runtimeBootstrap, next *runtimeBootstra
 	return connectionIdentity(previous) != connectionIdentity(next)
 }
 
+func isBoxMigrating(state *runtimeBootstrap) bool {
+	return state != nil && state.EucliBoxReachable && !state.BusinessAvailable && state.Startup != nil && !state.Startup.Ready
+}
+
+func cloneBoxStartupStatus(status *ebcontract.BoxStartupStatus) *ebcontract.BoxStartupStatus {
+	if status == nil {
+		return nil
+	}
+	copied := *status
+	return &copied
+}
+
+func cloneRuntimeBootstrap(state runtimeBootstrap) runtimeBootstrap {
+	state.Startup = cloneBoxStartupStatus(state.Startup)
+	return state
+}
+
+func sameBoxStartupStatus(left *ebcontract.BoxStartupStatus, right *ebcontract.BoxStartupStatus) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return *left == *right
+}
+
 func (s *service) connectionSnapshot() *runtimeBootstrap {
 	s.connectionMu.RLock()
 	defer s.connectionMu.RUnlock()
 	if s.connectionState == nil {
 		return nil
 	}
-	copy := *s.connectionState
-	return &copy
+	copied := cloneRuntimeBootstrap(*s.connectionState)
+	return &copied
 }
 
 func (s *service) signalConnectionChanged() {

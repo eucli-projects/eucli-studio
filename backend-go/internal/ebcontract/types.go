@@ -16,10 +16,28 @@ type CompatibilityStatus struct {
 	RequiredEucliBoxCompatibility EucliBoxCompatibility `json:"requiredEucliBoxCompatibility"`
 }
 
+type BoxStartupStatus struct {
+	Phase          string `json:"phase"`
+	Ready          bool   `json:"ready"`
+	Stage          string `json:"stage,omitempty"`
+	FromVersion    string `json:"fromVersion,omitempty"`
+	ToVersion      string `json:"toVersion,omitempty"`
+	StepID         string `json:"stepId,omitempty"`
+	StepIndex      int    `json:"stepIndex,omitempty"`
+	StepTotal      int    `json:"stepTotal,omitempty"`
+	FilesCompleted int    `json:"filesCompleted,omitempty"`
+	FilesTotal     int    `json:"filesTotal,omitempty"`
+	BytesCompleted int64  `json:"bytesCompleted,omitempty"`
+	BytesTotal     int64  `json:"bytesTotal,omitempty"`
+	Percent        int    `json:"percent,omitempty"`
+	Message        string `json:"message,omitempty"`
+}
+
 type EucliBoxReleaseInfo struct {
 	Version             string               `json:"version"`
 	DataVersion         string               `json:"dataVersion"`
 	ClientCompatibility *CompatibilityStatus `json:"clientCompatibility,omitempty"`
+	Startup             *BoxStartupStatus    `json:"startup,omitempty"`
 }
 
 const (

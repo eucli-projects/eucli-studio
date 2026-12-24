@@ -16,8 +16,9 @@ import (
 
 // 事件桥重连退避（design-5 第九节第 7 条）：1.5s 固定节奏改指数退避。
 const (
-	eventBridgeInitialBackoff = 500 * time.Millisecond
-	eventBridgeMaxBackoff     = 30 * time.Second
+	eventBridgeInitialBackoff          = 500 * time.Millisecond
+	eventBridgeMaxBackoff              = 30 * time.Second
+	eventBridgeMigrationPollInterval   = 350 * time.Millisecond
 )
 
 type eventHub struct {
@@ -99,8 +100,9 @@ func isTerminalRunEventType(kind string) bool {
 }
 
 type eventBridge struct {
-	service *service
-	hub     *eventHub
+	service               *service
+	hub                   *eventHub
+	migrationPollInterval time.Duration
 }
 
 // eventBridgeAttempt 携带一次连接尝试的结果：通道的消费方按分支决定
@@ -110,7 +112,43 @@ type eventBridgeAttempt struct {
 }
 
 func newEventBridge(service *service, hub *eventHub) *eventBridge {
-	return &eventBridge{service: service, hub: hub}
+	return &eventBridge{
+		service:               service,
+		hub:                   hub,
+		migrationPollInterval: eventBridgeMigrationPollInterval,
+	}
+}
+
+func (b *eventBridge) pollInterval() time.Duration {
+	if b.migrationPollInterval > 0 {
+		return b.migrationPollInterval
+	}
+	return eventBridgeMigrationPollInterval
+}
+
+func (b *eventBridge) pollMigrationProgress(ctx context.Context, previous *runtimeBootstrap) {
+	next, err := b.service.bootstrap(ctx)
+	if err != nil {
+		return
+	}
+	if !bootstrapProgressChanged(previous, &next) {
+		return
+	}
+	payload, err := json.Marshal(next)
+	if err != nil {
+		return
+	}
+	b.hub.broadcastRaw(directEventBootstrapUpdated, payload)
+}
+
+func bootstrapProgressChanged(previous *runtimeBootstrap, next *runtimeBootstrap) bool {
+	if previous == nil || next == nil {
+		return previous != next
+	}
+	return previous.BusinessAvailable != next.BusinessAvailable ||
+		previous.EucliBoxReachable != next.EucliBoxReachable ||
+		previous.EucliBoxIssue != next.EucliBoxIssue ||
+		!sameBoxStartupStatus(previous.Startup, next.Startup)
 }
 
 func (b *eventBridge) run(ctx context.Context) {
@@ -118,6 +156,18 @@ func (b *eventBridge) run(ctx context.Context) {
 	for {
 		state := b.service.connectionSnapshot()
 		if state == nil || !state.BusinessAvailable {
+			if isBoxMigrating(state) {
+				select {
+				case <-ctx.Done():
+					return
+				case <-b.service.connectionChanged:
+					backoff = eventBridgeInitialBackoff
+					continue
+				case <-time.After(b.pollInterval()):
+					b.pollMigrationProgress(ctx, state)
+					continue
+				}
+			}
 			select {
 			case <-ctx.Done():
 				return

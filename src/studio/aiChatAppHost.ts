@@ -4,7 +4,7 @@ import { createAiChatControllerV2 } from '../controller/createControllerV2'
 import type { AiChatController } from '../controller/types'
 import { createDirectCapabilitiesAdapter } from '../direct/createDirectCapabilitiesAdapter'
 import { createAiChatCapabilitiesFromHostApi, type AiChatShowToast } from '../gateway/capabilities'
-import { AI_CHAT_DIRECT_PROTOCOL_VERSION } from '../protocol/aiChatProtocol'
+import { AI_CHAT_DIRECT_EVENT, AI_CHAT_DIRECT_PROTOCOL_VERSION } from '../protocol/aiChatProtocol'
 import { EUCLI_STUDIO_APP_ID, EUCLI_STUDIO_CONTROLLER_KEY } from '../runtime/eucliStudioGlobals'
 import { installNotifyDiagnostics } from '../diagnostics/notify.diagnostics'
 import { installSessionDiagnostics } from '../diagnostics/session.diagnostics'
@@ -69,11 +69,19 @@ export type EucliBoxConfigInput = {
 export type AiChatAppHostOptions = {
   showToast: AiChatShowToast
   onBack: () => Promise<void> | void
+  onBootstrapUpdated?: (bootstrap: StudioBootstrap) => void
 }
 
 export async function createAiChatAppRuntime(options: AiChatAppHostOptions): Promise<AiChatAppRuntime> {
   const baseApi = createEucliStudioHostApi(options)
   const { api, directClient, refreshCapabilities } = await createDirectCapabilitiesAdapter(baseApi)
+  const unsubscribeBootstrap = typeof options.onBootstrapUpdated === 'function'
+    ? directClient.subscribe((event) => {
+      if (event.name === AI_CHAT_DIRECT_EVENT.studioBootstrapUpdated) {
+        options.onBootstrapUpdated?.(normalizeStudioBootstrap(event.payload))
+      }
+    })
+    : null
   const bootstrap = normalizeStudioBootstrap(await directClient.invoke('studio.bootstrap'))
   // 能力协商的时序：bootstrap 触发 box 能力探测，之后必须重新握手，
   // 否则首次 healthCheck 拿到的 features 永远是探测前的空集合（gated 功能全关）。
@@ -117,6 +125,7 @@ export async function createAiChatAppRuntime(options: AiChatAppHostOptions): Pro
     listArtifactInstallations: async () => normalizeArtifactInstallationList(await directClient.invoke('artifacts.installations')),
     dispose() {
       try {
+        unsubscribeBootstrap?.()
         perfLog.dispose()
         if ((window as any)[EUCLI_STUDIO_CONTROLLER_KEY] === controller) {
           delete (window as any)[EUCLI_STUDIO_CONTROLLER_KEY]

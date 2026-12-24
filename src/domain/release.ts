@@ -217,6 +217,23 @@ export function normalizeArtifactActivityState(value: unknown): ArtifactActivity
   }
 }
 
+export type BoxStartupStatus = {
+  phase: string
+  ready: boolean
+  stage: string
+  fromVersion: string
+  toVersion: string
+  stepId: string
+  stepIndex: number
+  stepTotal: number
+  filesCompleted: number
+  filesTotal: number
+  bytesCompleted: number
+  bytesTotal: number
+  percent: number
+  message: string
+}
+
 export type StudioBootstrap = {
   clientVersion: string
   clientEucliBoxCompatibility: EucliBoxCompatibility
@@ -225,8 +242,33 @@ export type StudioBootstrap = {
   eucliBoxUrl: string
   eucliBoxVersion: string
   eucliBoxCompatibility: CompatibilityStatus | null
+  startup: BoxStartupStatus | null
   businessAvailable: boolean
   eucliBoxIssue: string
+}
+
+export function normalizeBoxStartupStatus(value: unknown): BoxStartupStatus {
+  const source = objectValue(value)
+  return {
+    phase: text(source.phase),
+    ready: source.ready === true,
+    stage: text(source.stage),
+    fromVersion: text(source.fromVersion),
+    toVersion: text(source.toVersion),
+    stepId: text(source.stepId),
+    stepIndex: finiteNumber(source.stepIndex),
+    stepTotal: finiteNumber(source.stepTotal),
+    filesCompleted: finiteNumber(source.filesCompleted),
+    filesTotal: finiteNumber(source.filesTotal),
+    bytesCompleted: finiteNumber(source.bytesCompleted),
+    bytesTotal: finiteNumber(source.bytesTotal),
+    percent: Math.min(100, finiteNumber(source.percent)),
+    message: text(source.message),
+  }
+}
+
+export function isStudioBootstrapMigrating(bootstrap: StudioBootstrap | null | undefined): boolean {
+  return !!bootstrap && bootstrap.eucliBoxReachable && !bootstrap.businessAvailable && !!bootstrap.startup && !bootstrap.startup.ready
 }
 
 export function normalizeEucliBoxCompatibility(value: unknown): EucliBoxCompatibility {
@@ -258,6 +300,9 @@ export function normalizeStudioBootstrap(value: unknown): StudioBootstrap {
     eucliBoxVersion: text(source.eucliBoxVersion),
     eucliBoxCompatibility: source.eucliBoxCompatibility && typeof source.eucliBoxCompatibility === 'object'
       ? normalizeCompatibilityStatus(source.eucliBoxCompatibility)
+      : null,
+    startup: source.startup && typeof source.startup === 'object'
+      ? normalizeBoxStartupStatus(source.startup)
       : null,
     businessAvailable: source.businessAvailable === true,
     eucliBoxIssue: text(source.eucliBoxIssue),
