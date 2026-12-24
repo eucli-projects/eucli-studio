@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { processesMentioning, terminateProcessTree } from './process.mjs'
 
 export class CdpError extends Error {
   constructor(message) {
@@ -537,16 +538,21 @@ export async function launchHeadlessBrowser({ executablePath, profileDir, extraA
   const activePortFile = path.join(profileDir, 'DevToolsActivePort')
   if (fs.existsSync(activePortFile)) fs.rmSync(activePortFile, { force: true })
 
+  const resolvedProfileDir = path.resolve(profileDir)
   const args = [
     '--headless=new',
     '--disable-gpu',
     '--disable-extensions',
+    '--disable-crash-reporter',
+    '--disable-breakpad',
+    '--disable-component-update',
+    '--disable-background-networking',
     '--no-first-run',
     '--no-default-browser-check',
     '--no-proxy-server',
     '--remote-allow-origins=*',
     '--remote-debugging-port=0',
-    `--user-data-dir=${path.resolve(profileDir)}`,
+    `--user-data-dir=${resolvedProfileDir}`,
     '--window-size=1280,800',
     '--hide-scrollbars',
     'about:blank',
@@ -579,6 +585,20 @@ export async function launchHeadlessBrowser({ executablePath, profileDir, extraA
       profileDir,
       stderrTail,
       async close() {
+        if (!exited && active.browserPath) {
+          let browserConn = null
+          try {
+            browserConn = await CdpConnection.connect(`ws://127.0.0.1:${active.port}${active.browserPath}`, {
+              timeoutMs: 2_000,
+            })
+            await browserConn.send('Browser.close', {}, { timeoutMs: 2_000 })
+          } catch {
+            // Fall through to process-tree termination if browser already closing.
+          } finally {
+            browserConn?.close()
+          }
+          await Promise.race([exitedPromise, sleep(3_000)])
+        }
         if (!exited) {
           if (process.platform === 'win32') {
             spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
@@ -587,6 +607,15 @@ export async function launchHeadlessBrowser({ executablePath, profileDir, extraA
           }
         }
         await Promise.race([exitedPromise, sleep(5_000)])
+        if (process.platform === 'win32') {
+          try {
+            const lingering = processesMentioning(resolvedProfileDir).filter((entry) => entry.pid !== process.pid)
+            for (const entry of lingering) terminateProcessTree(entry.pid)
+            if (lingering.length > 0) await sleep(300)
+          } catch {
+            // Best-effort cleanup of detached profile helpers (e.g. crashpad-handler).
+          }
+        }
       },
     }
   } catch (error) {

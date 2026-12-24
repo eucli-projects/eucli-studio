@@ -15,6 +15,10 @@
 - `cdp.mjs`：基于 Node 22+ 原生 `fetch` / `WebSocket` 的零依赖 CDP 驱动，支持无头 Chromium/Edge 轻量界面验收与 Tauri WebView2 桌面实机挂载；
 - `index.mjs`：统一导出入口。
 
+## `studio-cdp.mjs` 工作区界面驱动复用模块
+
+- 汇总 `eucli-studio` 侧车编译/复用、开发桥接探测、连接表单、迁移进度遮罩断言、设置页（供应商与插件）、主页角色导航及流式对话持久化等原生 CDP 复用步骤，供 `verify-ui-workspace` 与 `verify-box-e2e` 共同复用。
+
 ## 自测
 
 ```powershell
@@ -22,3 +26,4 @@ node scripts/run-eucli-actions.mjs atom-test-localinst
 ```
 
 <!-- edm-dep: .dev-tools/common/localinst/index.mjs @ 3f225646949c -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 97f45709195e -->
