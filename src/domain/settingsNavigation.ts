@@ -4,6 +4,7 @@
 export type SettingsTabValue =
   | 'tools'
   | 'systemPlugins'
+  | 'providerPlugins'
   | 'roles'
   | 'providers'
   | 'modelGroups'
@@ -27,6 +28,7 @@ export type SettingsTabValue =
 export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'tools',
   'systemPlugins',
+  'providerPlugins',
   'roles',
   'providers',
   'modelGroups',

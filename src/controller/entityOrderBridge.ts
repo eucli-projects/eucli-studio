@@ -6,6 +6,7 @@ export type EntityOrderCollection =
   | 'providers'
   | 'tools'
   | 'system-plugins'
+  | 'provider-plugins'
   | 'sticker-categories'
   | 'placeholders'
 
@@ -15,6 +16,7 @@ const orderPaths: Record<EntityOrderCollection, string> = {
   providers: '/api/providers/order',
   tools: '/api/tools/order',
   'system-plugins': '/api/system-plugins/order',
+  'provider-plugins': '/api/provider-plugins/order',
   'sticker-categories': '/api/stickers/categories/order',
   placeholders: '/api/placeholders/order',
 }

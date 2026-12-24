@@ -20,10 +20,14 @@ import type { AiChatShowToast } from '../gateway/capabilities'
 import { refreshScopes } from '../domain/uiRefreshScope'
 import {
   normalizeProviderApiKeys,
+  normalizeProviderConnectionMode,
+  normalizeProviderPluginConfig,
+  normalizeProviderPluginId,
   normalizeProviderProtocol,
   normalizeProviderRegisteredModels,
   validateProviderRegisteredModels,
 } from '../domain/providerEntity'
+import { cloneConfigObject } from '../domain/toolConfigDraft'
 import { roleMatchesWrite } from '../domain/roleEntity'
 import type { EntityAuthorityReader } from './entityAuthority'
 import {
@@ -67,6 +71,8 @@ export function createEntityEditors(deps: {
   // 其他读取失败继续抛出，由对账层标记为结果未确认。
   readProviderEntity?: EntityAuthorityReader
   readRoleEntity?: EntityAuthorityReader
+  onOpenPluginProvider?: (providerId: string, pluginId: string) => void
+  onLoadProviderPluginDetail?: (pluginId: string) => void
   emitScope: (scope: string) => void
   closeModal: () => void
   showToast?: AiChatShowToast
@@ -87,7 +93,7 @@ export function createEntityEditors(deps: {
   cleanupFavoriteRefsForTarget: (kind: string, targetId: string) => void
   cleanupFavoriteRefsForChat: (targetKind: string, targetId: string, roleId: string, chatId: string) => void
 }) {
-  const { getState, save, saveRoleEntity, removeRoleEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, renameRoleChatInStore, removeChatInStore, setRoleActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
+  const { getState, save, saveRoleEntity, removeRoleEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, onOpenPluginProvider, onLoadProviderPluginDetail, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, renameRoleChatInStore, removeChatInStore, setRoleActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
   const sa = createStateAccessors({ getState })
 
   function scrollToBottomSoon() {
@@ -450,15 +456,25 @@ export function createEntityEditors(deps: {
     const state = getState()
     const p = sa.getProvider(providerId)
     if (!p) return false
+    const connectionMode = normalizeProviderConnectionMode(p.connectionMode)
+    const pluginId = normalizeProviderPluginId(p.pluginId)
     state.draft.editProviderId = String(p.id)
     state.draft.providerName = String(p.name || '')
+    state.draft.providerConnectionMode = connectionMode
     state.draft.providerBaseUrl = String(p.baseUrl || '')
     state.draft.providerApiKey = String(p.apiKey || '')
     state.draft.providerProtocol = String(p.protocol || '')
     state.draft.providerApiKeyStrategy = String(p.apiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential'
     state.draft.providerApiKeys = Array.isArray(p.apiKeys) ? p.apiKeys.map((key: any) => ({ ...key })) : []
-    if (!state.draft.providerApiKeys.length && String(p.apiKey || '').trim()) state.draft.providerApiKeys = [{ id: 'legacy', name: '默认 Key', key: String(p.apiKey || ''), enabled: true, weight: 1 }]
+    if (connectionMode === 'api' && !state.draft.providerApiKeys.length && String(p.apiKey || '').trim()) {
+      state.draft.providerApiKeys = [{ id: 'legacy', name: '默认 Key', key: String(p.apiKey || ''), enabled: true, weight: 1 }]
+    }
+    state.draft.providerPluginId = pluginId
+    state.draft.providerPluginConfig = cloneConfigObject(p.pluginConfig)
     state.draft.providerRegisteredModels = Array.isArray(p.registeredModels) ? p.registeredModels.map((model: any) => ({ ...model })) : []
+    if (connectionMode === 'provider_plugin') {
+      onOpenPluginProvider?.(String(p.id), pluginId)
+    }
     return true
   }
 
@@ -489,23 +505,30 @@ export function createEntityEditors(deps: {
   }
 
   function readProviderDraft(state: any) {
+    const connectionMode = normalizeProviderConnectionMode(state.draft.providerConnectionMode)
     return {
       name: String(state.draft.providerName || ''),
-      baseUrl: String(state.draft.providerBaseUrl || '').trim() || 'http://',
-      protocol: normalizeProviderProtocol(state.draft.providerProtocol),
+      connectionMode,
+      baseUrl: connectionMode === 'api' ? (String(state.draft.providerBaseUrl || '').trim() || 'http://') : '',
+      protocol: connectionMode === 'api' ? normalizeProviderProtocol(state.draft.providerProtocol) : '',
       apiKeyStrategy: String(state.draft.providerApiKeyStrategy || '') === 'weighted_random' ? 'weighted_random' : 'sequential',
-      apiKeys: normalizeProviderApiKeys(state.draft.providerApiKeys),
+      apiKeys: connectionMode === 'api' ? normalizeProviderApiKeys(state.draft.providerApiKeys) : [],
+      pluginId: connectionMode === 'provider_plugin' ? normalizeProviderPluginId(state.draft.providerPluginId) : '',
+      pluginConfig: connectionMode === 'provider_plugin' ? cloneConfigObject(normalizeProviderPluginConfig(state.draft.providerPluginConfig)) : {},
       registeredModels: normalizeProviderRegisteredModels(state.draft.providerRegisteredModels),
     }
   }
 
   function writeProviderDraft(state: any, values: any) {
     state.draft.providerName = values.name
+    state.draft.providerConnectionMode = values.connectionMode
     state.draft.providerBaseUrl = values.baseUrl
     state.draft.providerApiKey = ''
     state.draft.providerProtocol = values.protocol
     state.draft.providerApiKeyStrategy = values.apiKeyStrategy
     state.draft.providerApiKeys = values.apiKeys.map((key: any) => ({ ...key }))
+    state.draft.providerPluginId = values.pluginId
+    state.draft.providerPluginConfig = cloneConfigObject(values.pluginConfig)
     state.draft.providerRegisteredModels = values.registeredModels.map((model: any) => ({ ...model }))
   }
 
@@ -520,15 +543,23 @@ export function createEntityEditors(deps: {
     const values = readProviderDraft(state)
     const nextName = nextProviderName(state, values.name, p?.name)
 
-    if (!values.protocol) {
-      showToast?.('请选择供应商协议', { kind: 'error' })
-      notifyScopes([refreshScopes.uiShell()])
-      return
-    }
-    if (!values.apiKeys.length) {
-      showToast?.('请至少填写一个供应商 Key', { kind: 'error' })
-      notifyScopes([refreshScopes.uiShell()])
-      return
+    if (values.connectionMode === 'provider_plugin') {
+      if (!values.pluginId) {
+        showToast?.('请选择供应商插件', { kind: 'error' })
+        notifyScopes([refreshScopes.uiShell()])
+        return
+      }
+    } else {
+      if (!values.protocol) {
+        showToast?.('请选择供应商协议', { kind: 'error' })
+        notifyScopes([refreshScopes.uiShell()])
+        return
+      }
+      if (!values.apiKeys.length) {
+        showToast?.('请至少填写一个供应商 Key', { kind: 'error' })
+        notifyScopes([refreshScopes.uiShell()])
+        return
+      }
     }
 
     // 先校验用户原始草稿，再走 normalize：缺映射的行必须报错，不能被静默过滤。
@@ -543,11 +574,14 @@ export function createEntityEditors(deps: {
       const provider = {
         id: uid('p'),
         name: nextName,
+        connectionMode: values.connectionMode,
         baseUrl: values.baseUrl,
         apiKey: '',
         protocol: values.protocol,
         apiKeyStrategy: values.apiKeyStrategy,
         apiKeys: values.apiKeys,
+        pluginId: values.pluginId,
+        pluginConfig: values.pluginConfig,
         registeredModels: values.registeredModels,
         modelsCache: { items: [], fetchedAt: 0 },
       }
@@ -558,6 +592,9 @@ export function createEntityEditors(deps: {
         state.data.settings.providers.unshift(provider)
         state.draft.editProviderId = provider.id
         writeProviderDraft(state, { ...values, name: nextName })
+        if (provider.connectionMode === 'provider_plugin') {
+          onOpenPluginProvider?.(provider.id, provider.pluginId)
+        }
         showToast?.('供应商已保存', { kind: 'success' })
         notifyScopes([refreshScopes.entities('providers'), refreshScopes.uiShell()])
       } catch (e: any) {
@@ -572,6 +609,9 @@ export function createEntityEditors(deps: {
           state.data.settings.providers.unshift(provider)
           state.draft.editProviderId = provider.id
           writeProviderDraft(state, { ...values, name: nextName })
+          if (provider.connectionMode === 'provider_plugin') {
+            onOpenPluginProvider?.(provider.id, provider.pluginId)
+          }
           showToast?.('供应商已保存（已通过回读确认）', { kind: 'success' })
           notifyScopes([refreshScopes.entities('providers'), refreshScopes.uiShell()])
           return
@@ -583,20 +623,38 @@ export function createEntityEditors(deps: {
     }
 
     const provider = p as any
-    const previous = { ...provider, modelsCache: provider.modelsCache && typeof provider.modelsCache === 'object' ? { ...provider.modelsCache } : provider.modelsCache }
+    const previous = {
+      ...provider,
+      pluginConfig: cloneConfigObject(provider.pluginConfig),
+      modelsCache: provider.modelsCache && typeof provider.modelsCache === 'object' ? { ...provider.modelsCache } : provider.modelsCache,
+    }
 
     try {
+      const prevMode = normalizeProviderConnectionMode(previous.connectionMode)
+      const connectionChanged =
+        prevMode !== values.connectionMode ||
+        (values.connectionMode === 'api' && String(previous.baseUrl || '').trim() !== values.baseUrl) ||
+        (values.connectionMode === 'provider_plugin' &&
+          (normalizeProviderPluginId(previous.pluginId) !== values.pluginId ||
+            JSON.stringify(normalizeProviderPluginConfig(previous.pluginConfig)) !== JSON.stringify(values.pluginConfig)))
+
       provider.name = nextName
+      provider.connectionMode = values.connectionMode
       provider.baseUrl = values.baseUrl
       provider.apiKey = ''
       provider.protocol = values.protocol
       provider.apiKeyStrategy = values.apiKeyStrategy
       provider.apiKeys = values.apiKeys
+      provider.pluginId = values.pluginId
+      provider.pluginConfig = values.pluginConfig
       provider.registeredModels = values.registeredModels
-      if (String(previous.baseUrl || '').trim() !== values.baseUrl) provider.modelsCache = { items: [], fetchedAt: 0 }
+      if (connectionChanged) provider.modelsCache = { items: [], fetchedAt: 0 }
       await saveProviderEntity?.(provider)
       // 保留选中与编辑器：用归一化后的结果回写草稿，避免显示值与已保存值分叉。
       writeProviderDraft(state, { ...values, name: nextName })
+      if (provider.connectionMode === 'provider_plugin') {
+        onOpenPluginProvider?.(provider.id, provider.pluginId)
+      }
       showToast?.('供应商已保存', { kind: 'success' })
       notifyScopes([refreshScopes.entities('providers'), refreshScopes.uiShell()])
     } catch (e: any) {
@@ -619,17 +677,30 @@ export function createEntityEditors(deps: {
     }
   }
 
-  function createProvider() {
+  function createProvider(options?: { connectionMode?: 'api' | 'provider_plugin'; pluginId?: string }) {
     const state = getState()
     if (!state.data) return
+    const mode = normalizeProviderConnectionMode(options?.connectionMode)
+    const pluginId = mode === 'provider_plugin' ? normalizeProviderPluginId(options?.pluginId) : ''
+    const pluginDetail = pluginId ? state.providerPlugins?.detailsById?.[pluginId] : null
+    const pluginSummary = pluginId && Array.isArray(state.providerPlugins?.items)
+      ? state.providerPlugins.items.find((item: any) => String(item?.id || item?.sourceId || '').trim() === pluginId)
+      : null
+    const desiredName = mode === 'provider_plugin'
+      ? String(pluginDetail?.name || pluginSummary?.name || pluginId || '新插件供应商')
+      : NEW_PROVIDER_DEFAULT_NAME
     state.draft.editProviderId = NEW_PROVIDER_ID
-    state.draft.providerName = nextProviderName(state, NEW_PROVIDER_DEFAULT_NAME)
-    state.draft.providerBaseUrl = 'http://'
+    state.draft.providerName = nextProviderName(state, desiredName)
+    state.draft.providerConnectionMode = mode
+    state.draft.providerBaseUrl = mode === 'api' ? 'http://' : ''
     state.draft.providerApiKey = ''
     state.draft.providerProtocol = ''
     state.draft.providerApiKeyStrategy = 'sequential'
     state.draft.providerApiKeys = []
+    state.draft.providerPluginId = pluginId
+    state.draft.providerPluginConfig = pluginDetail?.defaultConfig ? cloneConfigObject(pluginDetail.defaultConfig) : {}
     state.draft.providerRegisteredModels = []
+    if (pluginId) onLoadProviderPluginDetail?.(pluginId)
     notifyScopes([refreshScopes.uiShell()])
   }
 

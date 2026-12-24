@@ -19,7 +19,7 @@ export function createEntityActions(deps: {
   openProvidersEditor: () => any
   openProviderInlineEditor: (providerId: string) => any
   saveProviderInlineEditor: () => any
-  createProvider: () => any
+  createProvider: (options?: { connectionMode?: 'api' | 'provider_plugin'; pluginId?: string }) => any
   deleteProvider: (providerId: string, options?: EntityDeleteOptions) => Promise<boolean>
   openRoleEditor: (roleId: string) => any
   openRoleEditorInPlace: (roleId: string) => any
@@ -60,7 +60,7 @@ export function createEntityActions(deps: {
   return {
     closeModal: () => closeModal(),
     openProviders: () => openProvidersEditor(),
-    createProvider: () => createProvider(),
+    createProvider: (options?: { connectionMode?: 'api' | 'provider_plugin'; pluginId?: string }) => createProvider(options),
     openProviderEditor: (providerId: any) => openProviderInlineEditor(String(providerId || '')),
     closeProviderEditor: () => {
       state.draft.editProviderId = ''

@@ -34,7 +34,7 @@ export type ReleaseStore = {
 }
 
 function emptyReleaseStoreSnapshot(): ReleaseStoreSnapshot {
-  return { cache: emptyReleaseCache(), sources: { tool: 'official', plugin: 'official' }, installations: [], busy: false }
+  return { cache: emptyReleaseCache(), sources: { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, installations: [], busy: false }
 }
 
 // createReleaseStore 是发行数据的唯一编排与缓存核心（不依赖 React）：

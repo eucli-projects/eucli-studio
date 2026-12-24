@@ -33,7 +33,7 @@ export function createProviderCapabilitiesController(deps: {
   async function loadProviderCapabilities(force = false) {
     const { box } = currentBox()
     const cached = box.value as ProviderCapabilities
-    const hasCache = cached.protocols.length > 0 || cached.reasoningEfforts.length > 0 || cached.permissionModes.length > 0
+    const hasCache = cached.protocols.length > 0 || cached.connectionModes.length > 0 || cached.reasoningEfforts.length > 0 || cached.permissionModes.length > 0
     if (!force && hasCache && now() - Number(box.fetchedAt || 0) < PROVIDER_CAPABILITIES_CACHE_MS) return cached
     try {
       const response = await deps.netRequest({ method: 'GET', path: '/api/capabilities' })
@@ -47,7 +47,7 @@ export function createProviderCapabilitiesController(deps: {
       const error = String(e?.message || e || '加载能力清单失败')
       patchBox({ error })
       deps.emitScope(refreshScopes.entities('providers'))
-      return { protocols: [], reasoningEfforts: [], permissionModes: [] }
+      return { protocols: [], connectionModes: [], reasoningEfforts: [], permissionModes: [] }
     }
   }
 
@@ -61,7 +61,7 @@ export function createProviderCapabilitiesController(deps: {
 
 export function defaultProviderCapabilitiesState() {
   return {
-    value: { protocols: [], reasoningEfforts: [], permissionModes: [] } as ProviderCapabilities,
+    value: { protocols: [], connectionModes: [], reasoningEfforts: [], permissionModes: [] } as ProviderCapabilities,
     error: '',
     fetchedAt: 0,
   }

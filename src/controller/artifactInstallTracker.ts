@@ -1,6 +1,34 @@
 import type { ArtifactInstallState } from '../domain/release'
 import { isArtifactBusy } from '../domain/release'
 
+// ControlledInterval 是控制器层共用的受控周期轮询原语（安装任务跟踪与认证状态轮询共用）。
+export type ControlledInterval = {
+  start: () => void
+  stop: () => void
+  isRunning: () => boolean
+}
+
+export function createControlledInterval(callback: () => void, intervalMs: number): ControlledInterval {
+  let timer: ReturnType<typeof setInterval> | null = null
+
+  function start() {
+    if (timer) return
+    timer = setInterval(callback, Math.max(100, Math.round(intervalMs)))
+  }
+
+  function stop() {
+    if (!timer) return
+    clearInterval(timer)
+    timer = null
+  }
+
+  return {
+    start,
+    stop,
+    isRunning: () => timer !== null,
+  }
+}
+
 // ArtifactInstallStateMap 是每个发布物一条安装状态的索引；key 为发布物 ID。
 export type ArtifactInstallStateMap = Record<string, ArtifactInstallState>
 
@@ -21,8 +49,10 @@ const POLL_INTERVAL_MS = 1000
 // 它不持有业务状态，只把事实写回调用方提供的状态索引。
 export function createArtifactInstallTracker(deps: ArtifactInstallTrackerDeps) {
   const tracked = new Set<string>()
-  let timer: ReturnType<typeof setInterval> | null = null
   let disposed = false
+  const loop = createControlledInterval(() => {
+    void refreshTracked()
+  }, POLL_INTERVAL_MS)
 
   function applyOne(id: string, state: ArtifactInstallState) {
     const current = deps.getStates()
@@ -35,17 +65,12 @@ export function createArtifactInstallTracker(deps: ArtifactInstallTrackerDeps) {
 
   function stopTimerIfIdle() {
     if (tracked.size) return
-    if (timer) {
-      clearInterval(timer)
-      timer = null
-    }
+    loop.stop()
   }
 
   function ensureTimer() {
-    if (disposed || timer || !tracked.size) return
-    timer = setInterval(() => {
-      void refreshTracked()
-    }, POLL_INTERVAL_MS)
+    if (disposed || !tracked.size) return
+    loop.start()
   }
 
   // refreshOne 对账单条任务：仍忙碌则保持跟踪，进入终态则触发收尾。
@@ -116,10 +141,7 @@ export function createArtifactInstallTracker(deps: ArtifactInstallTrackerDeps) {
   function dispose() {
     disposed = true
     tracked.clear()
-    if (timer) {
-      clearInterval(timer)
-      timer = null
-    }
+    loop.stop()
   }
 
   return { track, sync, cancel, dispose, isTrackedRunning }

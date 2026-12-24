@@ -221,6 +221,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const hookPrompts = (s as any)?.hookPrompts && typeof (s as any).hookPrompts === 'object' ? (s as any).hookPrompts : { loading: false, error: '', library: { presets: [] } as HookPromptLibrary }
   const placeholders = (s as any)?.placeholders && typeof (s as any).placeholders === 'object' ? (s as any).placeholders : { loading: false, error: '', library: { placeholders: [], folders: [] } as PlaceholderLibrary, preview: { text: '', problems: [] }, problems: [], dependencyTree: { name: '' } }
   const systemPlugins = (s as any)?.systemPlugins && typeof (s as any).systemPlugins === 'object' ? (s as any).systemPlugins : { loading: false, error: '', items: [], selectedPluginId: '', selectedPlugin: null, availableInterfaces: [] }
+  const providerPlugins = (s as any)?.providerPlugins && typeof (s as any).providerPlugins === 'object' ? (s as any).providerPlugins : { loading: false, error: '', items: [], selectedPluginId: '', selectedPlugin: null, detailsById: {}, installStates: {}, authStatusByProvider: {}, authSessionByProvider: {}, authBusyByProvider: {}, authErrorByProvider: {} }
   const transparentChatBg = isTransparentChatBg(data?.settings)
   const chatBgOpacity = normalizeChatBgOpacity(data?.settings?.chatBgOpacity)
   const chatBgBlur = normalizeChatBgBlur(data?.settings?.chatBgBlur)
@@ -339,7 +340,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
         settingsSurface={settingsSurface}
       />
 
-      <ProvidersDialog open={s.modal === 'providers'} controller={controller} providers={providers} draft={s.draft} models={s.models} loading={!!s.loading} providerCapabilities={s.providerCapabilities?.value} />
+      <ProvidersDialog open={s.modal === 'providers'} controller={controller} providers={providers} draft={s.draft} models={s.models} loading={!!s.loading} providerCapabilities={s.providerCapabilities?.value} providerPlugins={providerPlugins} />
       <RoleDialog open={s.modal === 'role'} controller={controller} providers={providers} modelGroups={modelGroups} draft={s.draft} models={s.models} tools={(s as any).tools} hookPrompts={hookPrompts} placeholders={placeholders} systemPlugins={systemPlugins} />
       <WorkspaceDialog open={s.modal === 'workspace'} controller={controller} draft={s.draft} roles={roles} />
       <ToolWorkDirectoryPromptDialog controller={controller} state={(s as any).toolWorkDirectory} />

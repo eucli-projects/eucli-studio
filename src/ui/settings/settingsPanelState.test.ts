@@ -33,6 +33,6 @@ describe('设置面板读取能力清单', () => {
 
   it('缓存缺席时返回空数组，不编造选项', () => {
     const state = readSettingsPanelState({ getState: () => ({}) })
-    expect(state.providerCapabilities).toEqual({ protocols: [], reasoningEfforts: [] })
+    expect(state.providerCapabilities).toEqual({ protocols: [], connectionModes: [], reasoningEfforts: [] })
   })
 })

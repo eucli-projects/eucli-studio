@@ -24,6 +24,7 @@ export function useReleaseStore(getRuntime: () => AiChatAppRuntime | null, showT
     return {
       tool: composeReleaseCandidatesView(state.cache, 'tool', { source: state.sources.tool, checking, installations }),
       plugin: composeReleaseCandidatesView(state.cache, 'plugin', { source: state.sources.plugin, checking, installations }),
+      'provider-plugin': composeReleaseCandidatesView(state.cache, 'provider-plugin', { source: state.sources['provider-plugin'], checking, installations }),
     }
   }, [state])
 

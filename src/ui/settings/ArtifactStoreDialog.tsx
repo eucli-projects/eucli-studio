@@ -15,7 +15,7 @@ import { ToolInstallConfirmDialog } from './ToolInstallConfirmDialog'
 type ArtifactStoreDialogProps = {
   open: boolean
   onClose: () => void
-  kind: 'tool' | 'plugin'
+  kind: 'tool' | 'plugin' | 'provider-plugin'
   title: string
   releaseView?: ReleaseCandidatesView | null
   installStates: Record<string, ArtifactInstallState>
@@ -392,7 +392,9 @@ function phaseLabel(phase: string) {
 }
 
 function itemTitle(kind: string) {
-  return kind === 'plugin' ? '系统插件' : 'AI 工具'
+  if (kind === 'plugin') return '系统插件'
+  if (kind === 'provider-plugin') return '供应商插件'
+  return 'AI 工具'
 }
 
 function hasSourceCandidates(view: ReleaseCandidatesView | null | undefined, source: string): boolean {

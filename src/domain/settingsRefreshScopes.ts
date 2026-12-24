@@ -28,6 +28,7 @@ export const SETTINGS_PAGE_CHROME_REFRESH_SCOPES: readonly string[] = [APP_DATA,
 export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly string[]> = {
   tools: [APP_DATA, entity('tools'), entity('toolWorkDirectory')],
   systemPlugins: [APP_DATA, entity('plugins')],
+  providerPlugins: [APP_DATA, entity('providerPlugins')],
   roles: [
     APP_DATA,
     entity('roles'),
@@ -39,7 +40,7 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
     NAVIGATION,
     UI_SHELL,
   ],
-  providers: [APP_DATA, entity('providers'), UI_SHELL],
+  providers: [APP_DATA, entity('providers'), entity('providerPlugins'), UI_SHELL],
   modelGroups: [APP_DATA, entity('modelGroups'), entity('providers')],
   placeholders: [APP_DATA, entity('placeholders'), entity('plugins')],
   hookPrompts: [APP_DATA, entity('hookPrompts')],

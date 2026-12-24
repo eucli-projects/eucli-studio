@@ -165,7 +165,7 @@ describe('release cache', () => {
 describe('releaseKindsToLoad', () => {
   it('loads every requested kind when nothing is cached', () => {
     const cache = emptyReleaseCache()
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official' }, ['tool', 'plugin'], false)).toEqual(['tool', 'plugin'])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, ['tool', 'plugin', 'provider-plugin'], false)).toEqual(['tool', 'plugin', 'provider-plugin'])
   })
 
   it('skips fresh cells and keeps expired or failed ones', () => {
@@ -178,7 +178,7 @@ describe('releaseKindsToLoad', () => {
       failure: '',
     })
     releaseCacheCell(cache, 'plugin', 'official').checkedAt = new Date(Date.now() - RELEASE_CACHE_FRESHNESS_MS - 1000).toISOString()
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official' }, ['tool', 'plugin'], false)).toEqual(['plugin'])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, ['tool', 'plugin'], false)).toEqual(['plugin'])
   })
 
   it('reloads failed cells even when freshly checked', () => {
@@ -186,7 +186,7 @@ describe('releaseKindsToLoad', () => {
       candidates: [],
       failure: '插件候选读取失败',
     })
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official' }, ['tool', 'plugin'], false)).toEqual(['tool', 'plugin'])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, ['tool', 'plugin'], false)).toEqual(['tool', 'plugin'])
   })
 
   it('judges freshness against each kind own source', () => {
@@ -198,8 +198,8 @@ describe('releaseKindsToLoad', () => {
       candidates: [candidate('plugin', 'time-plugin', '0.1.0')],
       failure: '',
     })
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: '甲' }, ['tool', 'plugin'], false)).toEqual([])
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official' }, ['tool', 'plugin'], false)).toEqual(['plugin'])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: '甲', 'provider-plugin': 'official' }, ['tool', 'plugin'], false)).toEqual([])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, ['tool', 'plugin'], false)).toEqual(['plugin'])
   })
 
   it('loads every requested kind on force refresh', () => {
@@ -207,7 +207,7 @@ describe('releaseKindsToLoad', () => {
       candidates: [candidate('tool', 'context7', '0.1.2')],
       failure: '',
     })
-    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official' }, ['tool'], true)).toEqual(['tool'])
+    expect(releaseKindsToLoad(cache, { tool: 'official', plugin: 'official', 'provider-plugin': 'official' }, ['tool'], true)).toEqual(['tool'])
   })
 })
 
