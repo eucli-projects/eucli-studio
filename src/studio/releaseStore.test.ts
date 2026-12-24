@@ -16,6 +16,8 @@ function candidate(kind: string, id: string, version: string): ArtifactReleaseCa
     releaseNotes: '',
     downloadSize: 0,
     compatibility: null,
+    capabilities: [],
+    capabilitiesDeclared: false,
     affectedArtifacts: [],
     failureReason: '',
   }

@@ -262,6 +262,7 @@ describe('设置页未保存脏状态判定（纯领域规则）', () => {
       expect(isAiToolConfigDirty({ ...cleanTools, selectedTool: { ...selectedTool, status: 'error' }, configDraft: { a: 9 } })).toBe(false)
       expect(isAiToolConfigDirty({ ...cleanTools, configDraft: { a: 2, b: { c: 2, d: 3 } } })).toBe(true)
       expect(isAiToolConfigDirty({ ...cleanTools, promptDescriptionDraft: '新说明' })).toBe(true)
+      expect(isAiToolConfigDirty({ ...cleanTools, capabilityGrantsDraft: { 'fs:read': false } })).toBe(true)
       expect(isAiToolConfigDirty({ ...cleanTools, capabilityGrantsDraft: {} })).toBe(true)
       expect(isAiToolConfigDirty({ ...cleanTools, configFilesDraft: { 'a.json': '{"x":1}' } })).toBe(true)
       expect(isAiToolConfigDirty({ ...cleanTools, configFilesDraft: {}, configFilesRemoved: ['a.json'] })).toBe(true)

@@ -1,3 +1,7 @@
+import { normalizeToolCapabilities, type ToolCapabilityItem } from './toolCapability'
+
+export type { ToolCapabilityItem }
+
 export type EucliBoxCompatibility = {
   minimumVersion: string
   maximumVersionExclusive: string
@@ -48,6 +52,8 @@ export type ArtifactReleaseCandidate = {
   releaseNotes: string
   downloadSize: number
   compatibility: CompatibilityStatus | null
+  capabilities: ToolCapabilityItem[]
+  capabilitiesDeclared: boolean
   affectedArtifacts: ReleaseArtifactIdentity[]
   failureReason: string
 }
@@ -420,6 +426,8 @@ function normalizeArtifactReleaseCandidate(value: unknown): ArtifactReleaseCandi
     compatibility: source.compatibility && typeof source.compatibility === 'object'
       ? normalizeCompatibilityStatus(source.compatibility)
       : null,
+    capabilities: normalizeToolCapabilities(source.capabilities),
+    capabilitiesDeclared: source.capabilitiesDeclared === true,
     affectedArtifacts: Array.isArray(source.affectedArtifacts)
       ? source.affectedArtifacts.map(normalizeReleaseArtifactIdentity)
       : [],
