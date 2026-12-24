@@ -37,4 +37,4 @@ node scripts/run-eucli-actions.mjs atom-test-box-e2e
 
 <!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ 97f45709195e -->
 <!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ 97f45709195e -->
-<!-- edm-dep: .github/workflows/e2e-with-box.yml @ 97f45709195e -->
+<!-- edm-dep: .github/workflows/e2e-with-box.yml @ 73e6bec22c34 -->
