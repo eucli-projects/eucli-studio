@@ -71,6 +71,7 @@ export function createEntityEditors(deps: {
   // 其他读取失败继续抛出，由对账层标记为结果未确认。
   readProviderEntity?: EntityAuthorityReader
   readRoleEntity?: EntityAuthorityReader
+  onOpenProvidersEditor?: () => void
   onOpenPluginProvider?: (providerId: string, pluginId: string) => void
   onLoadProviderPluginDetail?: (pluginId: string) => void
   emitScope: (scope: string) => void
@@ -93,7 +94,7 @@ export function createEntityEditors(deps: {
   cleanupFavoriteRefsForTarget: (kind: string, targetId: string) => void
   cleanupFavoriteRefsForChat: (targetKind: string, targetId: string, roleId: string, chatId: string) => void
 }) {
-  const { getState, save, saveRoleEntity, removeRoleEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, onOpenPluginProvider, onLoadProviderPluginDetail, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, renameRoleChatInStore, removeChatInStore, setRoleActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
+  const { getState, save, saveRoleEntity, removeRoleEntity, saveProviderEntity, removeProviderEntity, readProviderEntity, readRoleEntity, onOpenProvidersEditor, onOpenPluginProvider, onLoadProviderPluginDetail, emitScope, closeModal, showToast, pickImageFiles, shrinkImageDataUrl, filesImages, ensureChatLoaded, renameRoleChatInStore, removeChatInStore, setRoleActiveChatSelection, removeLoadedChat, onChatDeleted, onTargetDeleted, sessionWrites, cleanupFavoriteRefsForTarget, cleanupFavoriteRefsForChat } = deps
   const sa = createStateAccessors({ getState })
 
   function scrollToBottomSoon() {
@@ -449,6 +450,7 @@ export function createEntityEditors(deps: {
     const state = getState()
     state.draft.editProviderId = ''
     state.modal = 'providers'
+    onOpenProvidersEditor?.()
     notifyScopes([refreshScopes.uiShell()])
   }
 

@@ -327,9 +327,9 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
           ) : null}
 
           {selectedPluginId && authMethods.length > 0 ? (
-            <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2 }}>
-              <Stack spacing={1.25}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+            <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, minWidth: 0, overflow: 'hidden' }}>
+              <Stack spacing={1.25} sx={{ minWidth: 0 }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ minWidth: 0 }}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 900 }}>账号认证</Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -337,7 +337,7 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                     </Typography>
                   </Box>
                   {providerId ? (
-                    <Stack direction="row" spacing={0.75}>
+                    <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
                       <Button
                         size="small"
                         startIcon={<RefreshIcon />}
@@ -380,8 +380,8 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                     ) : null}
 
                     {authSession && authSession.status === 'pending' ? (
-                      <Paper variant="outlined" sx={{ p: 1.1, bgcolor: 'grey.50' }}>
-                        <Stack spacing={0.75}>
+                      <Paper variant="outlined" sx={{ p: 1.1, bgcolor: 'grey.50', minWidth: 0, overflow: 'hidden' }}>
+                        <Stack spacing={0.75} sx={{ minWidth: 0 }}>
                           <Stack direction="row" spacing={1} alignItems="center">
                             <CircularProgress size={14} />
                             <Typography variant="body2" sx={{ fontWeight: 800 }}>
@@ -389,7 +389,7 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                             </Typography>
                           </Stack>
                           {authSession.instructions ? (
-                            <Typography variant="caption" color="text.secondary">{authSession.instructions}</Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{authSession.instructions}</Typography>
                           ) : null}
                           {authSession.userCode ? (
                             <Typography variant="body2">
@@ -397,7 +397,7 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                             </Typography>
                           ) : null}
                           {authSession.verificationUrl ? (
-                            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+                            <Stack spacing={0.5} alignItems="flex-start" sx={{ minWidth: 0, width: '100%' }}>
                               <Button
                                 component={Link}
                                 href={authSession.verificationUrl}
@@ -407,15 +407,16 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                                 variant="contained"
                                 startIcon={<OpenInNewIcon />}
                                 underline="none"
+                                sx={{ maxWidth: '100%' }}
                               >
                                 打开登录页面
                               </Button>
-                              <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                              <Typography variant="caption" color="text.secondary" sx={{ width: '100%', overflowWrap: 'anywhere', wordBreak: 'break-all' }}>
                                 {authSession.verificationUrl}
                               </Typography>
                             </Stack>
                           ) : null}
-                          <Stack direction="row" spacing={1}>
+                          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                             <Button
                               size="small"
                               variant="outlined"
@@ -471,18 +472,19 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
                           )
                         }
                         return (
-                          <Stack key={method.id} direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+                          <Stack key={method.id} direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ minWidth: 0 }}>
                             <Button
                               size="small"
                               variant="contained"
                               startIcon={<LoginIcon />}
                               disabled={authBusy}
+                              sx={{ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left' }}
                               onClick={() => void controller.actions.startProviderPluginAuth?.(providerId, method.id)}
                             >
                               {providerPluginAuthMethodLabel(method)}
                             </Button>
                             {method.description ? (
-                              <Typography variant="caption" color="text.secondary">{method.description}</Typography>
+                              <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{method.description}</Typography>
                             ) : null}
                           </Stack>
                         )

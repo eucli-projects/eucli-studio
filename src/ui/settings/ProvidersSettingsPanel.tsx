@@ -85,8 +85,8 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
           />
         </Stack>
 
-        <Stack direction="row" spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>
-          <SettingsSection tone="muted" sx={{ p: 1, width: { xs: 200, sm: 260, lg: 300 }, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+          <SettingsSection tone="muted" sx={{ p: 1, width: { xs: '100%', sm: 204, md: 224, lg: 256 }, maxHeight: { xs: 200, sm: 'none' }, flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
               <Typography variant="body2" sx={{ fontWeight: 900 }}>供应商列表</Typography>
               <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', ...customScrollbarHiddenSx }}>
@@ -142,7 +142,7 @@ export function ProvidersSettingsPanel(props: ProvidersSettingsPanelProps) {
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
             <CustomScrollArea hostSx={{ height: '100%', minHeight: 0 }} scrollSx={{ height: '100%' }}>
               {editorProvider ? (
-                <SettingsSection>
+                <SettingsSection sx={{ minWidth: 0, overflow: 'hidden' }}>
                   <ProviderConfigEditor controller={controller} draft={draft} provider={editorProvider} loading={loading} models={models} providerCapabilities={providerCapabilities} providerPlugins={providerPlugins} />
                 </SettingsSection>
               ) : (

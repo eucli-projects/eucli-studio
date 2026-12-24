@@ -1025,6 +1025,9 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     removeProviderEntity,
     readProviderEntity,
     readRoleEntity,
+    onOpenProvidersEditor: () => {
+      void refreshProviderPlugins(false).catch(() => {})
+    },
     onOpenPluginProvider: (providerId: string, pluginId: string) => {
       if (pluginId) void loadProviderPluginDetailCached(pluginId).catch(() => {})
       if (providerId) void refreshProviderPluginAuthStatus(providerId).catch(() => {})

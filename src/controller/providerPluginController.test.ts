@@ -125,4 +125,66 @@ describe('供应商插件控制器', () => {
     expect(state.providerPlugins.authStatusByProvider.p1?.authenticated).toBe(false)
     ctrl.dispose()
   })
+
+  it('刷新插件列表会清空陈旧详情缓存，重装恢复后能拉取最新配置与认证方式', async () => {
+    const state: any = { providerPlugins: undefined }
+    let repaired = false
+    const netRequest = vi.fn(async (req: any) => {
+      if (req.method === 'GET' && req.path === '/api/provider-plugins') {
+        return {
+          status: 200,
+          body: [
+            { id: 'opencode-zen-free', name: 'OpenCode Zen Free', version: '0.1.0', status: repaired ? 'active' : 'unavailable', enabled: true },
+            { id: 'workbuddy', name: 'WorkBuddy', version: '0.1.0', status: repaired ? 'active' : 'unavailable', enabled: true },
+          ],
+        }
+      }
+      if (req.method === 'GET' && req.path === '/api/provider-plugins/opencode-zen-free') {
+        return {
+          status: 200,
+          body: { id: 'opencode-zen-free', name: 'OpenCode Zen Free', version: '0.1.0', status: repaired ? 'active' : 'unavailable', enabled: true },
+        }
+      }
+      if (req.method === 'GET' && req.path === '/api/provider-plugins/workbuddy') {
+        if (!repaired) {
+          return {
+            status: 200,
+            body: { id: 'workbuddy', name: 'WorkBuddy', version: '', status: 'unavailable', enabled: true, authMethods: [] },
+          }
+        }
+        return {
+          status: 200,
+          body: {
+            id: 'workbuddy',
+            name: 'WorkBuddy',
+            version: '0.1.0',
+            status: 'active',
+            enabled: true,
+            defaultConfig: { edition: 'china' },
+            configSchema: { type: 'object', properties: { edition: { type: 'string' } } },
+            authMethods: [{ id: 'browser', type: 'browser', label: 'WorkBuddy 浏览器登录' }],
+          },
+        }
+      }
+      return { status: 404, body: null }
+    })
+
+    const ctrl = createProviderPluginController({
+      getState: () => state,
+      getNetRequest: () => netRequest,
+      emitScope: () => {},
+    })
+
+    await ctrl.refreshProviderPlugins(true)
+    await ctrl.openProviderPlugin('workbuddy')
+    expect(state.providerPlugins.detailsById.workbuddy?.status).toBe('unavailable')
+
+    repaired = true
+    await ctrl.refreshProviderPlugins(true)
+    const fresh = await ctrl.loadProviderPluginDetailCached('workbuddy')
+    expect(fresh?.status).toBe('active')
+    expect(fresh?.configSchema?.properties?.edition?.type).toBe('string')
+    expect(fresh?.authMethods).toHaveLength(1)
+    ctrl.dispose()
+  })
 })

@@ -132,7 +132,14 @@ export function createProviderPluginController(deps: {
       const selectedPluginId = items.some((item) => providerPluginLocatorId(item) === currentSelected)
         ? currentSelected
         : providerPluginLocatorId(items[0] || { id: '', sourceId: '' })
-      patchBox({ loading: false, error: '', items, selectedPluginId })
+      patchBox({
+        loading: false,
+        error: '',
+        items,
+        selectedPluginId,
+        selectedPlugin: selectedPluginId ? currentBox().selectedPlugin : null,
+        detailsById: {},
+      })
       if (selectedPluginId) await openProviderPlugin(selectedPluginId).catch(() => null)
       return items
     } catch (e: any) {
@@ -171,7 +178,7 @@ export function createProviderPluginController(deps: {
     const pluginId = String(pluginIdRaw || '').trim()
     if (!pluginId) return null
     const cached = currentBox().detailsById?.[pluginId]
-    if (cached) return cached
+    if (cached && String(cached.status || '').trim() === 'active') return cached
     const netRequest = getNetRequest()
     if (typeof netRequest !== 'function') return null
     try {
