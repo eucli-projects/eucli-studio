@@ -22,4 +22,4 @@ node .dev-tools/eucli-mock-box/cli.mjs --migrating --migrate-ms 1500
 node --test ".dev-tools/eucli-mock-box/tests/**/*.test.mjs"
 ```
 
-<!-- edm-dep: .dev-tools/eucli-mock-box/index.mjs @ PENDING -->
+<!-- edm-dep: .dev-tools/eucli-mock-box/index.mjs @ 97f45709195e -->

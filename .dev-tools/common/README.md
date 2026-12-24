@@ -26,4 +26,4 @@ node scripts/run-eucli-actions.mjs atom-test-localinst
 ```
 
 <!-- edm-dep: .dev-tools/common/localinst/index.mjs @ 3f225646949c -->
-<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ PENDING -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 97f45709195e -->

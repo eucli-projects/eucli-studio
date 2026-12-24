@@ -35,6 +35,6 @@ node scripts/run-eucli-actions.mjs atom-test-box-e2e
 
 独立工作流 [`.github/workflows/e2e-with-box.yml`](../../../.github/workflows/e2e-with-box.yml) 在 `windows-latest` 上并列检出 `eucli-studio` 与 `eucli-projects/eucli-box`（`main`），现场编译真实 `eucli-box.exe` 并执行本原子。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ PENDING -->
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ PENDING -->
-<!-- edm-dep: .github/workflows/e2e-with-box.yml @ PENDING -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ 97f45709195e -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ 97f45709195e -->
+<!-- edm-dep: .github/workflows/e2e-with-box.yml @ 97f45709195e -->
