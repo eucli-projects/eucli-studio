@@ -1,9 +1,23 @@
 // 工作桌面动作的对外出口：与 favoriteActions 同构的一层薄包装，
-// 数据仍由 deskOperations 读写后端那一份。
+// 数据仍由 deskOperations 读写后端那一份，切换视角走本地偏好通道。
 export function createDeskActions(deps: { deskOps: any }) {
   const { deskOps } = deps
 
   return {
+    // 多桌面：切换视角 / 新建 / 改名 / 换色 / 拖拽排序 / 删除。
+    setActiveDesk: (deskId: any) => deskOps.setActiveDesk(deskId),
+    createDesk: (input?: { name?: string; color?: string }) => deskOps.createDesk(input),
+    renameDesk: (deskId: any, name: any) => deskOps.renameDesk(deskId, name),
+    setDeskColor: (deskId: any, color: any) => deskOps.setDeskColor(deskId, color),
+    reorderDesks: (activeDeskId: any, overDeskId: any) => deskOps.reorderDesks(activeDeskId, overDeskId),
+    deleteDesk: (deskId: any) => deskOps.deleteDesk(deskId),
+
+    // 跨桌面搬运：单条会话与整组搬家。
+    moveChatToDesk: (targetKind: any, targetId: any, roleId: any, chatId: any, toDeskId: any) =>
+      deskOps.moveChatToDesk(targetKind, targetId, roleId, chatId, toDeskId),
+    moveGroupToDesk: (groupId: any, toDeskId: any) => deskOps.moveGroupToDesk(groupId, toDeskId),
+
+    // 当前桌面条目操作。
     addChatToDesk: (
       targetKind: any,
       targetId: any,

@@ -3,19 +3,34 @@ import {
   addDeskRef,
   collapseAllDeskGroups as collapseAllGroups,
   createDeskGroup as addDeskGroup,
-  defaultDesks,
-  normalizeDesks,
   removeDeskRef,
-  removeDeskRefsByChatId,
-  removeDeskRefsForTarget,
   toggleDeskGroupCollapsed as toggleGroupCollapsed,
   updateDeskGroup as patchDeskGroup,
-  type SessionDesks,
+  type DeskBoard,
 } from '../domain/desks'
+import {
+  ACTIVE_DESK_UI_KEY,
+  activeDeskSpace,
+  createDeskSpace,
+  defaultSessionDesks,
+  findDeskSpace,
+  moveChatRefBetweenDesks,
+  moveGroupBetweenDesks,
+  normalizeSessionDesks,
+  removeChatByIdAcrossDesks,
+  removeDeskSpace,
+  removeTargetAcrossDesks,
+  reorderDeskSpaces,
+  resolveActiveDeskId,
+  updateDeskItems,
+  updateDeskSpace,
+  type SessionDesks,
+} from '../domain/deskSpaces'
 import {
   applyDeskDraftPlacements,
   findDeskDraftByPending,
   getDeskDrafts,
+  getDeskDraftsForDesk,
   removeDeskDraft,
   removeDeskDraftsByIds,
 } from '../domain/deskDrafts'
@@ -29,19 +44,23 @@ import {
 import type { AiChatShowToast } from '../gateway/capabilities'
 
 // 工作桌面的动作：与收藏夹同构——读当前数据 → 在副本上改 → 写回后端通道 → 成功才生效。
-// 数据只有后端 sessions/desks.json 那一份；写失败一律不生效，界面不会凭空多出一条。
-// 临时条目（新建未发送会话产生的草稿）只活在客户端内存里，但与正式条目共享同一棵拖拽序列；
-// 只拖动临时条目且未改变正式条目顺序时不写后端，转正时按此刻所在位置（含分组）原位写进后端。
+//
+// 职责边界：
+//   - 全部桌面的定义与条目清单（SessionDesks）存后端 sessions/desks.json；
+//   - 「当前正在看哪张桌面」（data.ui.activeDeskId）属于客户端视角偏好，走本地偏好通道，
+//     切换零网络往返、多窗口互不打架；
+//   - 临时草稿（DeskDraft）记住出生时所属桌面，转正时精准落回原归属桌面，切走不串台。
 export function createDeskOperations(deps: {
   getState: () => any
   save: (desks?: any) => Promise<void>
+  savePreferences?: () => Promise<any>
   emitScope: (scope: string) => void
   showToast?: AiChatShowToast
   onDiscardPendingChats?: (pendingChatIds: string[]) => void
 }) {
-  const { getState, save, emitScope, showToast, onDiscardPendingChats } = deps
+  const { getState, save, savePreferences, emitScope, showToast, onDiscardPendingChats } = deps
 
-  // 桌面是 entities:desks 域：清单变化只通知这个地址。
+  // 桌面是 entities:desks 域：清单变化与切换桌面统一通知这个地址。
   function emitDesks() {
     emitScope(refreshScopes.entities('desks'))
   }
@@ -49,12 +68,32 @@ export function createDeskOperations(deps: {
   function currentDesks(): SessionDesks | null {
     const data = getState().data
     if (!data) return null
-    return normalizeDesks(data.desks ?? defaultDesks())
+    return normalizeSessionDesks(data.desks ?? defaultSessionDesks())
   }
 
-  function snapshotDraftPlacements() {
-    return getDeskDrafts().map((draft) => ({
+  function currentActiveDeskId(desks: SessionDesks): string {
+    const data = getState().data
+    return resolveActiveDeskId(desks, data?.ui?.[ACTIVE_DESK_UI_KEY])
+  }
+
+  function setLocalActiveDeskId(deskId: string) {
+    const data = getState().data
+    if (!data) return
+    if (!data.ui || typeof data.ui !== 'object') data.ui = {}
+    data.ui[ACTIVE_DESK_UI_KEY] = deskId
+  }
+
+  function persistActiveDeskPreference() {
+    if (!savePreferences) return
+    void Promise.resolve(savePreferences()).catch((error: any) => {
+      showToast?.(String(error?.message || error || '保存当前桌面偏好失败'), { kind: 'error' })
+    })
+  }
+
+  function snapshotDraftPlacementsForDesk(deskId: string) {
+    return getDeskDraftsForDesk(deskId).map((draft) => ({
       pendingChatId: draft.pendingChatId,
+      deskId: draft.deskId,
       groupId: draft.groupId,
       order: draft.order,
     }))
@@ -93,7 +132,121 @@ export function createDeskOperations(deps: {
     return true
   }
 
+  function updateActiveBoard(desks: SessionDesks, updater: (board: DeskBoard) => DeskBoard): SessionDesks {
+    const deskId = currentActiveDeskId(desks)
+    return updateDeskItems(desks, deskId, updater)
+  }
+
   return {
+    // ---- 多桌面视角切换与桌面管理 ----
+    setActiveDesk: async (deskId: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const target = findDeskSpace(desks, deskId)
+      if (!target) return false
+      const previousId = currentActiveDeskId(desks)
+      if (previousId === target.id) return true
+      setLocalActiveDeskId(target.id)
+      emitDesks()
+      persistActiveDeskPreference()
+      return true
+    },
+    createDesk: async (input?: { name?: string; color?: string }) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const { desks: next, created } = createDeskSpace(desks, input)
+      const ok = await commit(next)
+      if (!ok) return false
+      setLocalActiveDeskId(created.id)
+      emitDesks()
+      persistActiveDeskPreference()
+      return true
+    },
+    renameDesk: async (deskId: any, name: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const next = updateDeskSpace(desks, deskId, { name: String(name ?? '') })
+      if (next === desks) return true
+      return commit(next)
+    },
+    setDeskColor: async (deskId: any, color: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const next = updateDeskSpace(desks, deskId, { color: String(color ?? '') })
+      if (next === desks) return true
+      return commit(next)
+    },
+    reorderDesks: async (activeDeskId: any, overDeskId: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const next = reorderDeskSpaces(desks, activeDeskId, overDeskId)
+      if (next === desks) return true
+      return commit(next, undefined, { optimistic: true })
+    },
+    deleteDesk: async (deskId: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const activeId = currentActiveDeskId(desks)
+      const result = removeDeskSpace(desks, getDeskDrafts(), deskId)
+      if (!result.changed) return false
+      const ok = await commit(result.desks)
+      if (!ok) return false
+      if (result.removedDraftIds.length) {
+        removeDeskDraftsByIds(result.removedDraftIds)
+        onDiscardPendingChats?.(result.removedDraftIds)
+      }
+      if (activeId === String(deskId || '').trim()) {
+        setLocalActiveDeskId(result.nextActiveDeskId)
+        persistActiveDeskPreference()
+      }
+      emitDesks()
+      return true
+    },
+
+    // ---- 跨桌面搬运 ----
+    moveChatToDesk: async (targetKind: any, targetId: any, roleId: any, chatId: any, toDeskId: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const fromDeskId = currentActiveDeskId(desks)
+      const targetDesk = findDeskSpace(desks, toDeskId)
+      if (!targetDesk || targetDesk.id === fromDeskId) return false
+      const result = moveChatRefBetweenDesks(desks, fromDeskId, targetDesk.id, {
+        targetKind: targetKind === 'workspace' ? 'workspace' : 'role',
+        targetId: String(targetId || '').trim(),
+        roleId: targetKind === 'workspace' ? String(roleId || '').trim() : '',
+        chatId: String(chatId || '').trim(),
+        addedAt: Date.now(),
+      })
+      if (result.alreadyInTarget) {
+        showToast?.(`「${targetDesk.name}」已经有这个会话了`, { kind: 'info' })
+        return false
+      }
+      if (!result.moved) return false
+      return commit(result.desks, `已移至「${targetDesk.name}」`)
+    },
+    moveGroupToDesk: async (groupId: any, toDeskId: any) => {
+      const desks = currentDesks()
+      if (!desks) return false
+      const fromDeskId = currentActiveDeskId(desks)
+      const targetDesk = findDeskSpace(desks, toDeskId)
+      if (!targetDesk || targetDesk.id === fromDeskId) return false
+      const result = moveGroupBetweenDesks(desks, getDeskDrafts(), fromDeskId, targetDesk.id, groupId)
+      if (!result.moved) return false
+      const ok = await commit(
+        result.desks,
+        result.skippedDuplicateChats > 0
+          ? `已移至「${targetDesk.name}」（已跳过 ${result.skippedDuplicateChats} 条重复会话）`
+          : `已移至「${targetDesk.name}」`,
+      )
+      if (!ok) return false
+      if (result.draftPlacements.length) {
+        applyDeskDraftPlacements(result.draftPlacements)
+        emitDesks()
+      }
+      return true
+    },
+
+    // ---- 当前激活桌面内的会话条目操作 ----
     addChatToDesk: async (
       targetKind: any,
       targetId: any,
@@ -104,35 +257,48 @@ export function createDeskOperations(deps: {
     ) => {
       const desks = currentDesks()
       if (!desks) return false
+      const activeId = currentActiveDeskId(desks)
+      const board = activeDeskSpace(desks, activeId)
       const result = addDeskRef(
-        desks,
+        board,
         { targetKind, targetId, roleId, chatId, addedAt: Date.now() },
         typeof index === 'number' ? index : undefined,
       )
       if (!result.added) {
         if (!options?.silent && !options?.silentIfExists) {
-          showToast?.('这个会话已经在工作桌面上了', { kind: 'info' })
+          showToast?.('这个会话已经在当前桌面上了', { kind: 'info' })
         }
         return false
       }
-      return commit(result.desks, options?.silent ? undefined : '已添加到工作桌面')
+      const next = updateDeskItems(desks, activeId, () => result.desks)
+      return commit(next, options?.silent ? undefined : '已添加到工作桌面')
     },
     removeChatFromDesk: async (targetKind: any, targetId: any, roleId: any, chatId: any) => {
       const desks = currentDesks()
       if (!desks) return
-      await commit(removeDeskRef(desks, { targetKind, targetId, roleId, chatId }))
+      const next = updateActiveBoard(desks, (board) => removeDeskRef(board, { targetKind, targetId, roleId, chatId }))
+      if (next === desks) return
+      await commit(next)
     },
 
     // ---- 顺序：唯一入口。顶层换位、临时条目自由拖拽、进出分组、组内换序都是它。
     moveDeskUnit: async (activeUnitId: any, overUnitId: any) => {
       const desks = currentDesks()
       if (!desks) return
-      const previousPlacements = snapshotDraftPlacements()
-      const result = moveUnifiedDeskUnit(desks, getDeskDrafts(), String(activeUnitId || ''), String(overUnitId || ''))
+      const activeId = currentActiveDeskId(desks)
+      const board = activeDeskSpace(desks, activeId)
+      const previousPlacements = snapshotDraftPlacementsForDesk(activeId)
+      const result = moveUnifiedDeskUnit(
+        board,
+        getDeskDraftsForDesk(activeId),
+        String(activeUnitId || ''),
+        String(overUnitId || ''),
+      )
       if (!result.changed) return
       applyDeskDraftPlacements(result.draftPlacements)
       if (!result.desksChanged) return
-      const ok = await commit(result.desks, undefined, { optimistic: true })
+      const next = updateDeskItems(desks, activeId, () => result.desks)
+      const ok = await commit(next, undefined, { optimistic: true })
       if (!ok) applyDeskDraftPlacements(previousPlacements)
     },
 
@@ -140,17 +306,20 @@ export function createDeskOperations(deps: {
     moveDeskUnitToGroupEnd: async (activeUnitId: any, groupId: any) => {
       const desks = currentDesks()
       if (!desks) return
-      const previousPlacements = snapshotDraftPlacements()
+      const activeId = currentActiveDeskId(desks)
+      const board = activeDeskSpace(desks, activeId)
+      const previousPlacements = snapshotDraftPlacementsForDesk(activeId)
       const result = moveUnifiedDeskUnitToGroupEnd(
-        desks,
-        getDeskDrafts(),
+        board,
+        getDeskDraftsForDesk(activeId),
         String(activeUnitId || ''),
         String(groupId || ''),
       )
       if (!result.changed) return
       applyDeskDraftPlacements(result.draftPlacements)
       if (!result.desksChanged) return
-      const ok = await commit(result.desks, undefined, { optimistic: true })
+      const next = updateDeskItems(desks, activeId, () => result.desks)
+      const ok = await commit(next, undefined, { optimistic: true })
       if (!ok) applyDeskDraftPlacements(previousPlacements)
     },
 
@@ -158,28 +327,34 @@ export function createDeskOperations(deps: {
     createDeskGroup: async () => {
       const desks = currentDesks()
       if (!desks) return false
-      return commit(addDeskGroup(desks))
+      return commit(updateActiveBoard(desks, (board) => addDeskGroup(board)))
     },
     renameDeskGroup: async (groupId: any, name: any) => {
       const desks = currentDesks()
       if (!desks) return false
-      return commit(patchDeskGroup(desks, groupId, { name: String(name ?? '') }))
+      const next = updateActiveBoard(desks, (board) => patchDeskGroup(board, groupId, { name: String(name ?? '') }))
+      if (next === desks) return true
+      return commit(next)
     },
     setDeskGroupColor: async (groupId: any, color: any) => {
       const desks = currentDesks()
       if (!desks) return false
-      return commit(patchDeskGroup(desks, groupId, { color: String(color ?? '') }))
+      const next = updateActiveBoard(desks, (board) => patchDeskGroup(board, groupId, { color: String(color ?? '') }))
+      if (next === desks) return true
+      return commit(next)
     },
     toggleDeskGroupCollapsed: async (groupId: any) => {
       const desks = currentDesks()
       if (!desks) return false
-      return commit(toggleGroupCollapsed(desks, groupId))
+      const next = updateActiveBoard(desks, (board) => toggleGroupCollapsed(board, groupId))
+      if (next === desks) return true
+      return commit(next)
     },
     // 一键收起：只写折叠标记；已经全部收起时不碰存储。
     collapseAllDeskGroups: async () => {
       const desks = currentDesks()
       if (!desks) return false
-      const next = collapseAllGroups(desks)
+      const next = updateActiveBoard(desks, (board) => collapseAllGroups(board))
       if (next === desks) return true
       return commit(next)
     },
@@ -187,9 +362,12 @@ export function createDeskOperations(deps: {
     dissolveDeskGroup: async (groupId: any) => {
       const desks = currentDesks()
       if (!desks) return false
-      const result = dissolveUnifiedDeskGroup(desks, getDeskDrafts(), groupId)
+      const activeId = currentActiveDeskId(desks)
+      const board = activeDeskSpace(desks, activeId)
+      const result = dissolveUnifiedDeskGroup(board, getDeskDraftsForDesk(activeId), groupId)
       if (!result.changed) return false
-      const ok = await commit(result.desks)
+      const next = updateDeskItems(desks, activeId, () => result.desks)
+      const ok = await commit(next)
       if (!ok) return false
       applyDeskDraftPlacements(result.draftPlacements)
       return true
@@ -198,9 +376,12 @@ export function createDeskOperations(deps: {
     removeDeskGroupWithChats: async (groupId: any) => {
       const desks = currentDesks()
       if (!desks) return false
-      const result = removeUnifiedDeskGroupWithChats(desks, getDeskDrafts(), groupId)
+      const activeId = currentActiveDeskId(desks)
+      const board = activeDeskSpace(desks, activeId)
+      const result = removeUnifiedDeskGroupWithChats(board, getDeskDraftsForDesk(activeId), groupId)
       if (!result.changed) return false
-      const ok = await commit(result.desks)
+      const next = updateDeskItems(desks, activeId, () => result.desks)
+      const ok = await commit(next)
       if (!ok) return false
       if (result.removedDraftIds.length) {
         removeDeskDraftsByIds(result.removedDraftIds)
@@ -210,8 +391,7 @@ export function createDeskOperations(deps: {
       return true
     },
 
-    // 临时条目转正：草稿会话真实建立、拿到 chatId 后调用。
-    // 按草稿此刻占的位置（顶层或分组内）原位替换成正式引用；写入成功后摘掉内存草稿。
+    // 临时条目转正：按草稿出生时归属的桌面与位置原位替换成正式引用，切去别的桌面也不串台。
     promoteDeskDraft: async (pendingChatId: any, chatId: any) => {
       const draft = findDeskDraftByPending(pendingChatId)
       if (!draft) return false
@@ -219,30 +399,38 @@ export function createDeskOperations(deps: {
       if (!cid) return false
       const desks = currentDesks()
       if (!desks) return false
-      const result = promoteUnifiedDeskDraft(desks, getDeskDrafts(), pendingChatId, {
+      const targetDeskId = findDeskSpace(desks, draft.deskId)?.id ?? currentActiveDeskId(desks)
+      const targetBoard = activeDeskSpace(desks, targetDeskId)
+      const result = promoteUnifiedDeskDraft(targetBoard, getDeskDraftsForDesk(targetDeskId), pendingChatId, {
         targetKind: draft.targetKind,
         targetId: draft.targetId,
         roleId: draft.roleId,
         chatId: cid,
         addedAt: draft.addedAt,
       })
-      const ok = result.added ? await commit(result.desks) : true
+      const next = updateDeskItems(desks, targetDeskId, () => result.desks)
+      const ok = result.added ? await commit(next) : true
       if (!ok) return false
       removeDeskDraft(pendingChatId)
       applyDeskDraftPlacements(result.draftPlacements)
       emitDesks()
       return true
     },
-    // 删除事实只带会话标识时走这里。
+
+    // 删除原会话 / 角色 / 项目工作区时横扫全部桌面清净悬空引用。
     cleanupDeskRefsByChatId: async (chatId: any) => {
       const desks = currentDesks()
       if (!desks) return
-      await commit(removeDeskRefsByChatId(desks, chatId))
+      const next = removeChatByIdAcrossDesks(desks, chatId)
+      if (next === desks) return
+      await commit(next)
     },
     cleanupDeskRefsForTarget: async (targetKind: any, targetId: any) => {
       const desks = currentDesks()
       if (!desks) return
-      await commit(removeDeskRefsForTarget(desks, targetKind, targetId))
+      const next = removeTargetAcrossDesks(desks, targetKind, targetId)
+      if (next === desks) return
+      await commit(next)
     },
   }
 }

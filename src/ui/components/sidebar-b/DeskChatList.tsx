@@ -33,7 +33,7 @@ import {
   type DeskEntry,
   type DeskGroup,
   type DeskTargetKind,
-  type SessionDesks,
+  type DeskBoard,
 } from '../../../domain/desks'
 import type { DeskDraft, DeskDraftEntry } from '../../../domain/deskDrafts'
 import {
@@ -702,7 +702,7 @@ function SortableGroupRow(props: GroupRowProps) {
 export function DeskChatList(props: {
   /** 统一顶层单元序列，含正式会话、未发送临时会话、以及分组及其成员。 */
   rows: UnifiedDeskRowView[]
-  desks?: SessionDesks | undefined
+  desks?: DeskBoard | undefined
   activeChatId: string
   runningChatIds: ReadonlySet<string>
   noticeDotByKey: Readonly<Record<string, DeskNoticeDotKind>>

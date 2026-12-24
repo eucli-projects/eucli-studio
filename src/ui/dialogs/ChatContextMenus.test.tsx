@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@mui/material'
 import { getColorThemeColors, resolveColorThemePreview } from '../../domain/colorTheme'
+import { createDeskSpace, defaultSessionDesks, DEFAULT_DESK_ID } from '../../domain/deskSpaces'
 import { createStudioMuiTheme } from '../colorThemeStyles'
 import { ChatContextMenus } from './ChatContextMenus'
 
@@ -192,5 +193,40 @@ describe('会话右键菜单进工作桌面', () => {
       item!.click()
     })
     expect(cleared).toEqual([{ open: true, folderId: 'f1' }])
+  })
+
+  it('工作桌面条目右键：仅 1 张桌面时零噪音，有多张桌面时涌现「移到其他桌面」并执行搬运', async () => {
+    const step = createDeskSpace(defaultSessionDesks(), { name: '调研桌面', color: '#2563eb' })
+    const moveCalls: any[][] = []
+    const controller = {
+      ...createController([]),
+      getState: () => ({ data: { desks: defaultSessionDesks(), ui: { activeDeskId: DEFAULT_DESK_ID } } }),
+      actions: {
+        ...createController([]).actions,
+        moveChatToDesk: (...args: any[]) => moveCalls.push(args),
+      },
+    }
+
+    // 只有 1 张桌面时：不显示「添加到工作桌面」，也不显示「移到其他桌面」
+    await renderMenus([], {
+      controller,
+      chatMenu: { targetKind: 'role', targetId: 'role-a', chatId: 'chat-1', title: '甲会话', x: 10, y: 10, fromDesk: true },
+    })
+    expect(menuItem('添加到工作桌面')).toBeUndefined()
+    expect(document.body.textContent).not.toContain('移到其他桌面')
+
+    // 存在第二张桌面时：涌现目标桌面并点击搬运
+    controller.getState = () => ({ data: { desks: step.desks, ui: { activeDeskId: DEFAULT_DESK_ID } } })
+    await renderMenus([], {
+      controller,
+      chatMenu: { targetKind: 'workspace', targetId: 'ws-1::role-b', chatId: 'chat-2', title: '乙会话', x: 10, y: 10, fromDesk: true },
+    })
+    expect(menuItem('添加到工作桌面')).toBeUndefined()
+    const targetItem = menuItem('调研桌面')
+    expect(targetItem).toBeTruthy()
+    await act(async () => {
+      targetItem!.click()
+    })
+    expect(moveCalls).toEqual([['workspace', 'ws-1', 'role-b', 'chat-2', step.created.id]])
   })
 })

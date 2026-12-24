@@ -7,7 +7,7 @@ import {
 } from '../domain/constants'
 import { normalizeData } from '../domain/dataNormalizers'
 import { normalizeFavorites } from '../domain/favorites'
-import { normalizeDesks } from '../domain/desks'
+import { normalizeSessionDesks } from '../domain/deskSpaces'
 import {
   projectionOwnedSettings,
   PROJECTION_ASSIST_SETTING_KEYS,
@@ -572,7 +572,7 @@ export function createSplitStorage(deps: {
   async function saveDesksOnly(nextDesks?: any) {
     const state = getState?.()
     if (!state?.data) return
-    const desks = normalizeDesks(nextDesks === undefined ? (state.data as any).desks : nextDesks)
+    const desks = normalizeSessionDesks(nextDesks === undefined ? (state.data as any).desks : nextDesks)
     const run = () => storage.set(SESSION_DESKS_KEY, desks)
     const next = sessionDesksWriteChain.then(run, run)
     sessionDesksWriteChain = next.then(

@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@mui/material'
 import { getColorThemeColors, resolveColorThemePreview } from '../../domain/colorTheme'
-import { normalizeDesks } from '../../domain/desks'
+import { normalizeSessionDesks, DEFAULT_DESK_ID, createDeskSpace, updateDeskItems } from '../../domain/deskSpaces'
 import { addDeskDraft, resetDeskDrafts } from '../../domain/deskDrafts'
 import { SESSION_REF_PENDING_TITLE } from '../../domain/sessionRefPlaceholder'
 import { createStudioMuiTheme } from '../colorThemeStyles'
@@ -17,7 +17,14 @@ const noop = () => {}
 const workspaceIcon = { kind: 'image', svg: '', dataUrl: 'data:image/png;base64,WSICON' }
 
 function deskRef(overrides: Record<string, any> = {}) {
-  return { targetKind: 'role', targetId: 'role-a', roleId: '', chatId: 'chat-1', addedAt: 1, ...overrides }
+  return {
+    targetKind: 'role' as 'role' | 'workspace',
+    targetId: 'role-a',
+    roleId: '',
+    chatId: 'chat-1',
+    addedAt: 1,
+    ...overrides,
+  }
 }
 
 const wsRef = deskRef({ targetKind: 'workspace', targetId: 'ws-1', roleId: 'role-b', chatId: 'chat-2' })
@@ -25,7 +32,19 @@ const wsRef = deskRef({ targetKind: 'workspace', targetId: 'ws-1', roleId: 'role
 // 面板自己从后端那份 desks 数据装配条目，测试给的是数据本身。
 function deskData(refs: any[] = [deskRef(), wsRef]) {
   return {
-    desks: normalizeDesks({ items: refs.map((chat) => ({ type: 'chat', chat })) }),
+    desks: normalizeSessionDesks({
+      desks: [
+        {
+          id: DEFAULT_DESK_ID,
+          name: '默认桌面',
+          color: '',
+          items: refs.map((chat) => ({ type: 'chat', chat })),
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    }),
+    ui: { activeDeskId: DEFAULT_DESK_ID },
     roles: [
       { id: 'role-a', name: '甲角色' },
       { id: 'role-b', name: '乙角色', avatarImage: 'role-avatar-src' },
@@ -40,18 +59,27 @@ function deskGroupData(collapsed: boolean) {
   const data = deskData([deskRef()])
   return {
     ...data,
-    desks: normalizeDesks({
-      items: [
+    desks: normalizeSessionDesks({
+      desks: [
         {
-          type: 'group',
-          group: {
-            id: 'g1',
-            name: '分组一',
-            chats: [deskRef()],
-            collapsed,
-            createdAt: 1,
-            updatedAt: 1,
-          },
+          id: DEFAULT_DESK_ID,
+          name: '默认桌面',
+          color: '',
+          items: [
+            {
+              type: 'group',
+              group: {
+                id: 'g1',
+                name: '分组一',
+                chats: [deskRef()],
+                collapsed,
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            },
+          ],
+          createdAt: 1,
+          updatedAt: 1,
         },
       ],
     }),
@@ -385,5 +413,29 @@ describe('侧边栏 B 的工作桌面', () => {
     expect(host!.textContent).toContain(SESSION_REF_PENDING_TITLE)
     // 同一组合的两条引用只算一个 scope：一次请求把所有 target 拉齐。
     expect(calls).toEqual([[{ kind: 'workspace', targetId: 'ws-9::role-z' }]])
+  })
+
+  it('多桌面隔离：只渲染当前激活桌面的会话与草稿，并把后台桌面的状态点聚合到顶部按钮', () => {
+    const base = deskData([deskRef()])
+    const step = createDeskSpace(base.desks, { name: '第二桌面' })
+    const secondId = step.created.id
+    const multiDesks = updateDeskItems(step.desks, secondId, () => ({
+      items: [{ type: 'chat', chat: wsRef }],
+    }))
+
+    addDeskDraft({ pendingChatId: 'draft-first', deskId: DEFAULT_DESK_ID, targetKind: 'role', targetId: 'role-a', title: '一桌草稿' })
+    addDeskDraft({ pendingChatId: 'draft-second', deskId: secondId, targetKind: 'role', targetId: 'role-a', title: '二桌草稿' })
+
+    renderPanel({
+      data: { ...base, desks: multiDesks, ui: { activeDeskId: DEFAULT_DESK_ID } },
+      chatSessionRunNotices: { 'workspace:ws-1::role-b:chat-2': { kind: 'interrupted', changedAt: 10 } },
+    })
+
+    expect(host!.textContent).toContain('甲会话')
+    expect(host!.textContent).toContain('一桌草稿')
+    expect(host!.textContent).not.toContain('乙会话')
+    expect(host!.textContent).not.toContain('二桌草稿')
+    // 第二桌面的红点聚合到顶部切换按钮
+    expect(host!.querySelector('[data-desk-bg-dot="error"]')).toBeTruthy()
   })
 })
