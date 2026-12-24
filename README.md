@@ -4,7 +4,12 @@
 
 **职责边界**
 - 负责：承载面向用户的交互展示、多供应商与会话工作台编排，以及视窗自身的外观与偏好数据；以单向方式消费 `eucli-box` 暴露的能力。
-- 明确边界：`eucli-studio` 是 `eucli-box` 的**视窗**而非“前端”，`eucli-box` 是唯一事实源且不感知本视窗的存在；本应用不得绕开内核自行裁决真实业务状态，也不负责发版事务与远程凭据管理（由外部发布协议工具负责）。
+- 明确边界：`eucli-studio` 是 `eucli-box` 的**视窗**而非“前端”，`eucli-box` 是唯一事实源且不感知本视窗的存在；本应用不得绕开内核自行裁决真实业务状态，也不负责人工维护远程发布凭据（商店化封装、校验、GitHub Release 发布与商店目录更新由本仓 GitHub Actions 云端发布流程 `.github/workflows/release.yml` 依托 `eucli-projects/release-workflows` 完成，零外部私有 CLI 依赖）。
+
+## 发布（Release）
+
+- **默认方式（云端发布）**：手动触发 `.github/workflows/release.yml`（依托 `eucli-projects/release-workflows`，零外部私有 CLI 依赖）。预演执行 `gh workflow run release.yml -f dry_run=true`，正式发布执行 `gh workflow run release.yml`；成品会发布到本仓 GitHub Releases，并自动更新 `eucli-projects/fast-window-plugins-download` 的 `catalog.json`（组织公开仓自动继承 `INDEX_REPO_TOKEN`）。
+- **可选方式（本地发布）**：仅在明确要求本地执行时，先运行 `pnpm run build:app:package` 产出原始成品包，再使用同一套零依赖 `eucli-projects/release-workflows` 引擎执行 `node <release-workflows>/bin/release.mjs fw-app --repo . --app-dir . --raw-zip <zip> --dry-run`（移除 `--dry-run` 为正式执行），不使用已退役的旧版外部发布 CLI。
 
 ## 导航
 
