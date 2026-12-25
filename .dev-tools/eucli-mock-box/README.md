@@ -12,14 +12,38 @@
 - `cli.mjs`：独立命令行启动入口，方便本地联调或独立运行。
 - `index.mjs`：供验证原子导入的统一编程入口。
 
+## CLI 参数与就绪输出
+
+| 参数 | 说明 | 默认值 |
+| --- | --- | --- |
+| `--port <port>` | 监听端口（`0` 表示由系统自动分配空闲回环端口） | `0` |
+| `--key <apiKey>` | HTTP `Authorization: Bearer <key>` 与 WS `?token=<key>` 访问 Key | `mock-box-local-key` |
+| `--migrating` | 以数据迁移中状态启动（默认 `2/5, 40%`） | `false` |
+| `--migrate-ms <ms>` | 迁移态自动转为 `ready` 的毫秒数（`0` 表示保持迁移态，需手动调用控制端点完成） | `0` |
+| `--chunk-delay-ms <ms>` | 流式回复分片推送延迟毫秒数 | `25` |
+
+CLI 就绪后会向 `stdout` 输出单行 JSON 握手载荷，便于外部驱动读取实际端口与凭据：
+
+```json
+{"type":"ready","baseUrl":"http://127.0.0.1:54321","wsUrl":"ws://127.0.0.1:54321/ws/events","port":54321,"apiKey":"mock-box-local-key","migrating":true}
+```
+
+## 迁移控制端点
+
+除标准 `eucli-box` 协议路由外，服务端额外提供两个测试控制端点（当 `--key` 非空时同样要求携带 `Authorization: Bearer <key>`）：
+
+- `POST /__mock/migration/progress`：合并更新当前启动/迁移状态字段（如 `stage`、`stepIndex`、`stepTotal`、`filesCompleted`、`filesTotal`、`percent`、`message`、`ready`），返回最新状态。
+- `POST /__mock/migration/complete`：立即将服务切换为 `ready` 态，放行后续所有业务路由。
+
 ## 快速用法
 
 ```powershell
 # 独立运行（以迁移态启动，1.5 秒后自动进入就绪态）
-node .dev-tools/eucli-mock-box/cli.mjs --migrating --migrate-ms 1500
+node .dev-tools/eucli-mock-box/cli.mjs --port 0 --key mock-box-local-key --migrating --migrate-ms 1500 --chunk-delay-ms 25
 
 # 运行单元测试
 node --test ".dev-tools/eucli-mock-box/tests/**/*.test.mjs"
 ```
 
 <!-- edm-dep: .dev-tools/eucli-mock-box/index.mjs @ 97f45709195e -->
+<!-- edm-dep: .dev-tools/eucli-mock-box/cli.mjs @ 97f45709195e -->

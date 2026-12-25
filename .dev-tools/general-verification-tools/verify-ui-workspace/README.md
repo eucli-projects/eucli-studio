@@ -4,14 +4,23 @@
 
 `verify-ui-workspace` 在仓内隔离底座 `.dev-tools/common/localinst/` 中拉起确定性模拟业务端 [eucli-mock-box](../../eucli-mock-box/README.md)、真实 `backend-go` 本地侧车与 `scripts/dev-web-harness.mjs`，使用无头 Chromium/Edge 经原生 CDP 驱动 `eucli-studio` 真正进入主工作区完成完整业务交互闭环。
 
+## 运行前提
+
+- **Node.js 22+**（原生 ESM、内置 `node --test` 与 `fetch`）。
+- **Go 工具链**（用于在隔离临时目录现场编译 `backend-go` 侧车；若传入 `--backend-exe <path>` 复用既有侧车二进制，则可跳过编译）。
+- **Chromium / Microsoft Edge**（用于无头原生 CDP 驱动；默认自动探测本机浏览器，也可通过环境变量 `FAST_WINDOW_CDP_BROWSER` 显式指定可执行文件路径）。
+
 ## 运行
 
 ```powershell
-# 直调主工作区无头浏览器验收
-node .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs
+# 通过仓根动作执行器运行
+node scripts/run-eucli-actions.mjs atom-ui-workspace
 
-# 复用已编译的侧车二进制
-node .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs --backend-exe <path>
+# 通过 -- 参数透传复用已编译的侧车二进制
+node scripts/run-eucli-actions.mjs atom-ui-workspace -- --backend-exe <path>
+
+# 或直调原子脚本
+node .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs
 
 # 运行 eucli-mock-box 与本原子的离线单元测试
 node scripts/run-eucli-actions.mjs atom-test-ui-workspace

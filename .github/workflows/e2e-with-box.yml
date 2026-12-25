@@ -2,6 +2,12 @@ name: E2E with Box
 
 on:
   workflow_dispatch:
+    inputs:
+      box_ref:
+        description: 'Target eucli-box git ref (branch, tag, or SHA) to test against'
+        required: false
+        default: 'main'
+        type: string
   push:
     branches:
       - main
@@ -36,11 +42,11 @@ jobs:
           path: eucli-studio
           fetch-depth: 0
 
-      - name: Checkout eucli-box (main)
+      - name: Checkout eucli-box (${{ inputs.box_ref || 'main' }})
         uses: actions/checkout@v7
         with:
           repository: eucli-projects/eucli-box
-          ref: main
+          ref: ${{ inputs.box_ref || 'main' }}
           path: eucli-box
 
       - name: Setup pnpm
@@ -89,4 +95,4 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $boxExe = Join-Path $env:RUNNER_TEMP "eucli-box.exe"
-          node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin $boxExe
+          node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin $boxExe

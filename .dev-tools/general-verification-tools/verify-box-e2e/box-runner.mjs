@@ -1,4 +1,4 @@
-// Isolated real eucli-box resolver, launcher, readiness waiter, and HTTP API seeder.
+// Isolated real eucli-box resolver, launcher, readiness waiter, provider-plugin importer, and HTTP API seeder.
 // ZERO hardcoded host paths: resolves strictly via --box-bin > EUCLI_BOX_BIN > --box-repo (or EUCLI_BOX_REPO).
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -6,9 +6,16 @@ import path from 'node:path'
 import process from 'node:process'
 import { reserveLoopbackPort, waitForCondition } from '../../common/localinst/index.mjs'
 import { isUsableFile } from '../../common/studio-cdp.mjs'
+import {
+  E2E_PLUGIN_MODEL_ID,
+  E2E_PLUGIN_PROVIDER_ID,
+  E2E_PLUGIN_PROVIDER_NAME,
+} from './mock-provider-plugin.mjs'
 
 const IS_WINDOWS = process.platform === 'win32'
 export const BOX_EXE_NAME = IS_WINDOWS ? 'eucli-box.exe' : 'eucli-box'
+
+const TERMINAL_INSTALL_FAILURE_STATUSES = new Set(['failed', 'blocked', 'cancelled', 'unavailable'])
 
 export function resolveBoxBinarySource({ boxBin = '', boxRepo = '', env = process.env, cwd = process.cwd() } = {}) {
   const cliBin = String(boxBin || '').trim()
@@ -189,7 +196,7 @@ async function boxApiRequest({ baseUrl, apiKey, studioRelease, method, apiPath, 
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(20_000),
   })
   const text = await response.text()
   if (!response.ok) {
@@ -200,7 +207,73 @@ async function boxApiRequest({ baseUrl, apiKey, studioRelease, method, apiPath, 
   return parsed && typeof parsed === 'object' && 'data' in parsed ? parsed.data : parsed
 }
 
-export async function seedRealBoxEntities({ baseUrl, apiKey, studioRelease, mockLlmBaseUrl }) {
+export async function importProviderPluginArchive({
+  baseUrl,
+  apiKey,
+  studioRelease,
+  archivePath,
+  pluginId,
+  expectedVersion,
+  log = () => {},
+}) {
+  const archiveBytes = fs.readFileSync(archivePath)
+  log(`向真实 eucli-box 导入模拟供应商插件 ${pluginId}（${archiveBytes.length}B）…`)
+  const response = await fetch(`${baseUrl}/api/provider-plugins/import`, {
+    method: 'POST',
+    headers: {
+      ...buildBoxApiHeaders(apiKey, studioRelease),
+      'Content-Type': 'application/zip',
+    },
+    body: archiveBytes,
+    signal: AbortSignal.timeout(30_000),
+  })
+  const text = await response.text()
+  if (!response.ok) {
+    throw new Error(`导入供应商插件 POST /api/provider-plugins/import 返回 HTTP ${response.status}：${text}`)
+  }
+  const initialState = JSON.parse(text)?.data
+  const importedId = String(initialState?.artifact?.id || '').trim()
+  if (importedId !== pluginId) {
+    throw new Error(`导入响应插件 ID = ${JSON.stringify(importedId)}，期望 ${JSON.stringify(pluginId)}`)
+  }
+  if (TERMINAL_INSTALL_FAILURE_STATUSES.has(String(initialState?.status || ''))) {
+    throw new Error(
+      `供应商插件 ${pluginId} 导入被拒绝（status=${initialState.status} phase=${initialState.phase || ''} error=${initialState?.error?.message || ''}）`,
+    )
+  }
+
+  const finalState = await waitForCondition(
+    `真实 eucli-box 供应商插件 ${pluginId} 安装并激活`,
+    async () => {
+      const state = await boxApiRequest({
+        baseUrl,
+        apiKey,
+        studioRelease,
+        method: 'GET',
+        apiPath: `/api/provider-plugins/${encodeURIComponent(pluginId)}/install-state`,
+      })
+      const status = String(state?.status || '')
+      if (status === 'active') {
+        if (!state.installed || String(state.currentVersion || '') !== expectedVersion) {
+          throw new Error(`供应商插件 ${pluginId} 激活终态异常：${JSON.stringify(state)}`)
+        }
+        return state
+      }
+      if (TERMINAL_INSTALL_FAILURE_STATUSES.has(status)) {
+        throw new Error(
+          `供应商插件 ${pluginId} 导入失败（status=${status} phase=${state?.phase || ''} error=${state?.error?.message || ''}）`,
+        )
+      }
+      return null
+    },
+    { timeoutMs: 30_000, intervalMs: 100 },
+  )
+
+  log(`真实 eucli-box 已激活模拟供应商插件：${pluginId}@v${finalState.currentVersion}`)
+  return finalState
+}
+
+export async function seedRealBoxEntities({ baseUrl, apiKey, studioRelease, mockLlmBaseUrl, plugin = null }) {
   const now = new Date().toISOString()
   const providerId = 'e2e-openai-provider'
   const providerName = 'E2E Local OpenAI'
@@ -209,6 +282,7 @@ export async function seedRealBoxEntities({ baseUrl, apiKey, studioRelease, mock
   const roleName = 'E2E 双端助手'
   const sessionTitle = '双端联调会话'
 
+  // 1. Create real API-mode OpenAI provider
   await boxApiRequest({
     baseUrl,
     apiKey,
@@ -248,6 +322,85 @@ export async function seedRealBoxEntities({ baseUrl, apiKey, studioRelease, mock
     },
   })
 
+  // 2. Optionally create real provider_plugin-mode provider + run live model discovery against the real plugin binary
+  let pluginProvider = null
+  if (plugin) {
+    const pluginProviderId = E2E_PLUGIN_PROVIDER_ID
+    const pluginProviderName = E2E_PLUGIN_PROVIDER_NAME
+    const pluginModelId = E2E_PLUGIN_MODEL_ID
+
+    await boxApiRequest({
+      baseUrl,
+      apiKey,
+      studioRelease,
+      method: 'POST',
+      apiPath: '/api/providers',
+      body: {
+        id: pluginProviderId,
+        name: pluginProviderName,
+        connectionMode: 'provider_plugin',
+        pluginId: plugin.pluginId,
+        pluginConfig: { region: 'cn' },
+        createdAt: now,
+        updatedAt: now,
+      },
+    })
+
+    const discoveredModels = await boxApiRequest({
+      baseUrl,
+      apiKey,
+      studioRelease,
+      method: 'POST',
+      apiPath: `/api/providers/${encodeURIComponent(pluginProviderId)}/models/refresh`,
+    })
+    if (!Array.isArray(discoveredModels) || !discoveredModels.some((item) => item?.id === pluginModelId)) {
+      throw new Error(
+        `真实供应商插件模型发现缺少 ${pluginModelId}：${JSON.stringify(discoveredModels)}`,
+      )
+    }
+
+    const loadedPluginProvider = await boxApiRequest({
+      baseUrl,
+      apiKey,
+      studioRelease,
+      method: 'GET',
+      apiPath: `/api/providers/${encodeURIComponent(pluginProviderId)}`,
+    })
+    await boxApiRequest({
+      baseUrl,
+      apiKey,
+      studioRelease,
+      method: 'POST',
+      apiPath: '/api/providers',
+      body: {
+        ...loadedPluginProvider,
+        registeredModels: [
+          {
+            id: pluginModelId,
+            sourceModelId: pluginModelId,
+            protocol: 'openai',
+            supportsReasoning: true,
+            defaultReasoningEffort: 'medium',
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      },
+    })
+
+    pluginProvider = {
+      pluginId: plugin.pluginId,
+      pluginName: plugin.pluginName,
+      pluginVersion: plugin.pluginVersion,
+      providerId: pluginProviderId,
+      providerName: pluginProviderName,
+      modelId: pluginModelId,
+      discoveredModelCount: discoveredModels.length,
+    }
+  }
+
+  // 3. Create role and initial session bound to the API-mode OpenAI provider for streaming chat verification
   const candidateId = `provider:${providerId}:${modelId}`
   await boxApiRequest({
     baseUrl,
@@ -307,6 +460,7 @@ export async function seedRealBoxEntities({ baseUrl, apiKey, studioRelease, mock
     providerId,
     providerName,
     modelId,
+    pluginProvider,
     roleId,
     roleName,
     sessionId: String(createdSession?.id || ''),

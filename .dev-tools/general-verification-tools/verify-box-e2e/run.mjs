@@ -3,10 +3,10 @@
 //
 // 零硬编码宿主路径：真实 eucli-box 二进制严格按 `--box-bin` > `EUCLI_BOX_BIN` > `--box-repo` 现场编译解析。
 // 在单一 localinst 隔离会话内同时拉起：
-//   1. 轻量本地 OpenAI 兼容 SSE 模拟大模型（mock-openai.mjs）；
-//   2. 真实隔离 eucli-box 进程（冷启动初始化、通过真实 HTTP API 配置供应商/角色/会话）；
+//   1. 轻量本地 OpenAI 兼容 SSE 模拟大模型（mock-openai.mjs）与自包含 Go 模拟供应商插件（mock-provider-plugin/）；
+//   2. 真实隔离 eucli-box 进程（冷启动初始化、通过真实 HTTP API 导入供应商插件、配置 API + 插件双模式供应商、角色与会话）；
 //   3. 真实 eucli-studio backend-go 侧车 + Vite 开发桥接 + 无头 Chromium/Edge 原生 CDP；
-// 完成「连接真实 eucli-box -> 进入主工作区 -> 核验真实供应商与角色 -> 发起真实流式对话（Browser -> Studio -> Box -> Mock LLM -> Box -> Studio -> Browser）-> 刷新验证持久化 -> 零异常与彻底零泄漏回收」。
+// 完成「连接真实 eucli-box -> 进入主工作区 -> 核验 API/插件双模式供应商与已装供应商插件面板 -> 核验角色 -> 发起真实流式对话（Browser -> Studio -> Box -> Mock LLM -> Box -> Studio -> Browser）-> 刷新验证持久化 -> 零异常与彻底零泄漏回收」。
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -29,6 +29,7 @@ import {
   READ_UNCAUGHT_ERRORS_EXPR,
   SIDECAR_EXE_NAME,
   assertZeroBrowserErrors,
+  clickSettingsPanelButtonContaining,
   closeSettingsPage,
   dismissToolWorkDirectoryPromptIfOpen,
   drillIntoHomeRole,
@@ -46,6 +47,7 @@ import {
   waitForWorkspaceReady,
 } from '../../common/studio-cdp.mjs'
 import {
+  importProviderPluginArchive,
   launchIsolatedRealBox,
   prepareIsolatedBoxBinary,
   readStudioReleaseMetadata,
@@ -53,6 +55,7 @@ import {
   seedRealBoxEntities,
 } from './box-runner.mjs'
 import { defaultMockOpenAiReply, startMockOpenAiServer } from './mock-openai.mjs'
+import { buildMockProviderPluginArchive } from './mock-provider-plugin.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..')
@@ -69,6 +72,7 @@ const HELP_TEXT = `真实 eucli-box + eucli-studio 双端自动 E2E 验收（ver
 
 用法：
   node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs [选项]
+  node scripts/run-eucli-actions.mjs atom-e2e-with-box -- [选项]
 
 选项：
   --box-bin <path>      真实 eucli-box 可执行文件路径（最高优先级；其次读取 EUCLI_BOX_BIN）
@@ -142,7 +146,7 @@ export async function runVerification(options) {
   }
 
   try {
-    // 1. 启动本地 OpenAI 兼容模拟大模型
+    // 1. 启动本地 OpenAI 兼容模拟大模型，并现场编译模拟供应商插件安装包
     const llmPort = session.trackPort(await reserveLoopbackPort())
     report.mockLlmPort = llmPort
     mockLlm = await startMockOpenAiServer({
@@ -152,7 +156,13 @@ export async function runVerification(options) {
     })
     log(`OpenAI 兼容模拟大模型已启动：${mockLlm.baseUrl}`)
 
-    // 2. 准备并启动真实隔离 eucli-box，核验冷启动就绪并通过真实 API 灌入供应商与角色
+    const mockPlugin = buildMockProviderPluginArchive({
+      tempDir: session.tempDir,
+      compatibility: studioRelease,
+      log,
+    })
+
+    // 2. 准备并启动真实隔离 eucli-box，核验冷启动就绪，导入真实供应商插件并配置双模式供应商与角色
     const boxExe = prepareIsolatedBoxBinary(boxSource, session.tempDir, log)
     const realBox = await launchIsolatedRealBox({
       session,
@@ -161,17 +171,33 @@ export async function runVerification(options) {
       log,
     })
     report.boxPort = realBox.port
+
+    await importProviderPluginArchive({
+      baseUrl: realBox.baseUrl,
+      apiKey: realBox.apiKey,
+      studioRelease,
+      archivePath: mockPlugin.archivePath,
+      pluginId: mockPlugin.pluginId,
+      expectedVersion: mockPlugin.pluginVersion,
+      log,
+    })
+
     const seeded = await seedRealBoxEntities({
       baseUrl: realBox.baseUrl,
       apiKey: realBox.apiKey,
       studioRelease,
       mockLlmBaseUrl: mockLlm.baseUrl,
+      plugin: mockPlugin,
     })
-    log(`真实 eucli-box 已配置测试供应商（${seeded.providerName}）与角色（${seeded.roleName}）`)
+    log(
+      `真实 eucli-box 已配置 API 供应商（${seeded.providerName}）、插件供应商（${seeded.pluginProvider.providerName}）与角色（${seeded.roleName}）`,
+    )
     recordCheck('real-box-startup-and-seed', {
       boxVersion: realBox.releaseInfo.version,
       dataVersion: realBox.releaseInfo.dataVersion || '',
       providerId: seeded.providerId,
+      pluginId: seeded.pluginProvider.pluginId,
+      pluginProviderId: seeded.pluginProvider.providerId,
       roleId: seeded.roleId,
       sessionId: seeded.sessionId,
     })
@@ -234,13 +260,31 @@ export async function runVerification(options) {
     log(`已连接真实 eucli-box 并进入主工作区（首次工作目录引导关闭=${dismissedPrompt}）`)
     recordCheck('connect-real-box', { connected: true, dismissedPrompt })
 
-    // 6. 核验真实 eucli-box 提供的供应商与角色数据
+    // 6. 核验真实 eucli-box 提供的 API/插件双模式供应商、已装供应商插件与角色数据
     await openSettingsPage(connection)
     await selectSettingsTab(connection, '供应商管理')
+    const providersPanelText = await waitForActiveSettingsPanelText(
+      connection,
+      [
+        seeded.providerName,
+        mockLlm.baseUrl,
+        seeded.pluginProvider.providerName,
+        `供应商插件 · ${seeded.pluginProvider.pluginName}`,
+      ],
+      { description: '真实 eucli-box API 与插件双模式供应商渲染' },
+    )
+    await clickSettingsPanelButtonContaining(connection, seeded.pluginProvider.providerName)
     await waitForActiveSettingsPanelText(
       connection,
-      [seeded.providerName, mockLlm.baseUrl],
-      { description: '真实 eucli-box 供应商渲染' },
+      [seeded.pluginProvider.pluginName, seeded.pluginProvider.modelId],
+      { description: '真实 eucli-box 插件模式供应商详情面板渲染' },
+    )
+
+    await selectSettingsTab(connection, '供应商插件管理')
+    const pluginsPanelText = await waitForActiveSettingsPanelText(
+      connection,
+      [seeded.pluginProvider.pluginName, `v${seeded.pluginProvider.pluginVersion}`],
+      { description: '真实 eucli-box 已装供应商插件渲染' },
     )
     await closeSettingsPage(connection)
 
@@ -252,9 +296,14 @@ export async function runVerification(options) {
     )
     await drillIntoHomeRole(connection, seeded.roleId, seeded.roleName)
     const openedSession = await openFirstSessionOrCreate(connection)
-    log(`真实供应商与角色核验通过，已进入会话（mode=${openedSession.mode}）`)
+    log(`真实双模式供应商、供应商插件与角色核验通过，已进入会话（mode=${openedSession.mode}）`)
     recordCheck('real-box-provider-and-role', {
-      providerName: seeded.providerName,
+      apiProviderName: seeded.providerName,
+      apiProviderVisible: providersPanelText.includes(seeded.providerName),
+      pluginProviderName: seeded.pluginProvider.providerName,
+      pluginProviderVisible: providersPanelText.includes(seeded.pluginProvider.providerName),
+      installedPluginName: seeded.pluginProvider.pluginName,
+      installedPluginVisible: pluginsPanelText.includes(seeded.pluginProvider.pluginName),
       roleName: seeded.roleName,
       openedSession,
     })
