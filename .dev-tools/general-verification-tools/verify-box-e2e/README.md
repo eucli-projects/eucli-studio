@@ -49,6 +49,6 @@ node scripts/run-eucli-actions.mjs atom-test-box-e2e
 
 独立跨仓工作流 [`.github/workflows/e2e-with-box.yml`](../../../.github/workflows/e2e-with-box.yml) 在 PR/push 时与 `ci.yml` 并列运行，于 `windows-latest` 上联合检出 `eucli-studio` 与 `eucli-projects/eucli-box`，现场编译真实 `eucli-box.exe` 并经 `node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin ...` 执行本原子；同时支持手动 `workflow_dispatch` 传入可选输入 `box_ref`（默认 `main`，可指定 `eucli-box` 分支、标签或提交 SHA）。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ 97f45709195e -->
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ 97f45709195e -->
-<!-- edm-dep: .github/workflows/e2e-with-box.yml @ 73e6bec22c34 -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ 52231b545824 -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ 52231b545824 -->
+<!-- edm-dep: .github/workflows/e2e-with-box.yml @ 52231b545824 -->
