@@ -13,8 +13,10 @@ node .dev-tools/dev-preview/run.mjs
 # 携带已运行的 eucli-box 连接信息启动（默认切换为 connected-ready 预设）
 node .dev-tools/dev-preview/run.mjs --box-url http://127.0.0.1:8765 --box-key <key>
 
-# 或通过仓根动作清单直接触发
+# 通过仓根动作执行器触发（支持使用 -- 向单个动作安全透传附加参数）
 node scripts/run-eucli-actions.mjs dev-preview
+node scripts/run-eucli-actions.mjs dev-preview -- --box-url http://127.0.0.1:8765 --box-key <key>
+node scripts/run-eucli-actions.mjs dev-preview -- --no-build --preset stress-layout
 ```
 
 ## 常用参数

@@ -45,7 +45,7 @@
 | [verify-ui-light](.dev-tools/general-verification-tools/verify-ui-light/README.md) | 轻量档界面自动化验收（真机） | 隔离 Vite + 真实侧车 + 无头浏览器原生 CDP 交互与持久化回环 |
 | [verify-ui-workspace](.dev-tools/general-verification-tools/verify-ui-workspace/README.md) | 主工作区全流程界面验收（真机） | `eucli-mock-box` 迁移进度遮罩自动进入工作区、双模式供应商/插件、角色导航与流式对话持久化 |
 | [verify-ui-property](.dev-tools/general-verification-tools/verify-ui-property/README.md) | 代码层与界面层属性测试（真机） | `fast-check` 领域不变量 + 固定种子无头浏览器随机交互探索 |
-| [verify-box-e2e](.dev-tools/general-verification-tools/verify-box-e2e/README.md) | 真实双端自动 E2E 验收（真机） | 真实 `eucli-box` + 模拟 OpenAI 上游 + 真实 `eucli-studio` 侧车与无头浏览器流式对话和持久化 |
+| [verify-box-e2e](.dev-tools/general-verification-tools/verify-box-e2e/README.md) | 真实双端自动 E2E 验收（真机） | 真实 `eucli-box` + 模拟 OpenAI 上游 + 模拟供应商插件 + 真实 `eucli-studio` 侧车与无头浏览器（双模式供应商/插件、流式对话与持久化） |
 | [verify-desktop-silent](.dev-tools/general-verification-tools/verify-desktop-silent/README.md) | 完整静默实机档桌面验收（真机） | 真实 Tauri 桌面程序 + WebView2 CDP + 静默窗口与进程树清零 |
 
 ## 发布（Release）
