@@ -31,7 +31,7 @@ describe('角色信息：角色 ID', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

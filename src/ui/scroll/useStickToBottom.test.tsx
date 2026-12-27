@@ -135,7 +135,7 @@ describe('useStickToBottom', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()
@@ -145,7 +145,7 @@ describe('useStickToBottom', () => {
   })
 
   const mount = (enabled = true) => {
-    act(() => root.render(<Harness box={box} api={api} enabled={enabled} />))
+    void act(() => root.render(<Harness box={box} api={api} enabled={enabled} />))
     if (!box.current) throw new Error('滚动容器没挂上')
     return box.current
   }
@@ -228,7 +228,7 @@ describe('useStickToBottom', () => {
       latestObserver().emit()
     })
     expect(frames.size).toBe(1)
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     expect(frames.size).toBe(0)
   })

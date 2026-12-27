@@ -86,7 +86,9 @@ export const ImageDialog = React.memo(function ImageDialog(props: { open: boolea
         const py = parseFloat(cs.paddingTop || '0') + parseFloat(cs.paddingBottom || '0')
         w = w - (isFinite(px) ? px : 0)
         h = h - (isFinite(py) ? py : 0)
-      } catch (_) {}
+      } catch (_) {
+        // 样式读取失败时直接使用原始容器尺寸
+      }
 
       w = Math.max(0, w)
       h = Math.max(0, h)
@@ -244,7 +246,9 @@ export const ImageDialog = React.memo(function ImageDialog(props: { open: boolea
         const pt = parseFloat(cs.paddingTop || '0')
         localX -= isFinite(pl) ? pl : 0
         localY -= isFinite(pt) ? pt : 0
-      } catch (_) {}
+      } catch (_) {
+        // 样式读取失败时直接使用原始指针坐标
+      }
 
       const factor = dy < 0 ? 1.12 : 1 / 1.12
       zoomAt(localX, localY, zoomRef.current * factor)
@@ -269,7 +273,9 @@ export const ImageDialog = React.memo(function ImageDialog(props: { open: boolea
       const r = el.getBoundingClientRect()
       localX = Number(e.clientX || 0) - r.left
       localY = Number(e.clientY || 0) - r.top
-    } catch (_) {}
+    } catch (_) {
+      // 布局盒测量失败时回退到中心缩放
+    }
 
     const iw = Number(imgSize.w || 0) * effectiveScale
     const ih = Number(imgSize.h || 0) * effectiveScale

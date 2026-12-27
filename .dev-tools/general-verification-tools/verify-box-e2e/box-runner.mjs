@@ -4,7 +4,11 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { reserveLoopbackPort, waitForCondition } from '../../common/localinst/index.mjs'
+import { reserveLoopbackPort, waitForCondition } from '../../common/node-cdp/index.mjs'
+
+const BOX_RELEASE_PROBE_TIMEOUT_MS = 5_000
+const BOX_API_REQUEST_TIMEOUT_MS = 20_000
+const BOX_PLUGIN_IMPORT_TIMEOUT_MS = 30_000
 import { isUsableFile } from '../../common/studio-cdp.mjs'
 import {
   E2E_PLUGIN_MODEL_ID,
@@ -157,7 +161,7 @@ export async function launchIsolatedRealBox({ session, binaryPath, studioRelease
         response = await fetch(`${baseUrl}/api/release`, {
           cache: 'no-store',
           headers,
-          signal: AbortSignal.timeout(5_000),
+          signal: AbortSignal.timeout(BOX_RELEASE_PROBE_TIMEOUT_MS),
         })
       } catch {
         return null
@@ -188,7 +192,7 @@ export async function launchIsolatedRealBox({ session, binaryPath, studioRelease
   }
 }
 
-async function boxApiRequest({ baseUrl, apiKey, studioRelease, method, apiPath, body }) {
+async function boxApiRequest({ baseUrl, apiKey, studioRelease, method, apiPath, body, timeoutMs = BOX_API_REQUEST_TIMEOUT_MS }) {
   const response = await fetch(`${baseUrl}${apiPath}`, {
     method,
     headers: {
@@ -196,7 +200,7 @@ async function boxApiRequest({ baseUrl, apiKey, studioRelease, method, apiPath, 
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   const text = await response.text()
   if (!response.ok) {
@@ -225,7 +229,7 @@ export async function importProviderPluginArchive({
       'Content-Type': 'application/zip',
     },
     body: archiveBytes,
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(BOX_PLUGIN_IMPORT_TIMEOUT_MS),
   })
   const text = await response.text()
   if (!response.ok) {

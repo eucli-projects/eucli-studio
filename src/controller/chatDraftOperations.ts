@@ -75,7 +75,9 @@ export function createChatDraftOperations(shared: ReturnType<typeof createChatOp
       try {
         const dataUrl = await readImageFileAsDataUrl(f)
         if (addDraftImage(String(f?.name || '图片'), dataUrl, draftKey)) added++
-      } catch (_) {}
+      } catch (_) {
+        // 跳过无法读取的单张图片，循环结束后由 added 计数统一提示
+      }
     }
 
     if (!added) showToast?.('未识别到图片', { kind: 'error' })

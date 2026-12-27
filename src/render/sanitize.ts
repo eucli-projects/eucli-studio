@@ -83,7 +83,9 @@ export function createHtmlSanitizer(domPurifyHooked: BoolRef) {
                 if (!v) data.keepAttr = false
                 else data.attrValue = v
               }
-            } catch (_) {}
+            } catch (_) {
+              // 属性钩子解析异常时不中断 DOMPurify 默认清洗流程
+            }
           })
         }
 
@@ -102,7 +104,9 @@ export function createHtmlSanitizer(domPurifyHooked: BoolRef) {
           ADD_TAGS: ['button', 'details', 'summary', 'input', 'label', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
           ADD_ATTR: ['id', 'style', 'class', 'role', 'tabindex', 'colspan', 'rowspan'],
         })
-      } catch (_) {}
+      } catch (_) {
+        // DOMPurify 异常时回落到下方内置白名单模板清洗器
+      }
     }
 
     const tpl = document.createElement('template')
@@ -248,7 +252,9 @@ export function sanitizeSvg(svg: unknown, policy?: RenderSafetyPolicy) {
   if (w.DOMPurify && w.DOMPurify.sanitize) {
     try {
       return w.DOMPurify.sanitize(raw, { USE_PROFILES: { svg: true, svgFilters: true } })
-    } catch (_) {}
+    } catch (_) {
+      // DOMPurify SVG 清洗不可用时回退原始 SVG
+    }
   }
   return raw
 }

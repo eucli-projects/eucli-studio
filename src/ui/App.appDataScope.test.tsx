@@ -31,7 +31,7 @@ describe('App appData 订阅', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

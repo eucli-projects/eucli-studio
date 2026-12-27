@@ -29,12 +29,16 @@ export function createEventHandlers(deps: {
     mermaidDrag = null
     try {
       d.stage?.removeAttribute?.('data-mm-drag')
-    } catch (_) {}
+    } catch (_) {
+      // 舞台节点可能已卸载，忽略拖拽标记清理
+    }
     try {
       window.removeEventListener('mousemove', onMouseMoveMermaid)
       window.removeEventListener('mouseup', onMouseUpMermaid)
       window.removeEventListener('blur', onMouseUpMermaid)
-    } catch (_) {}
+    } catch (_) {
+      // 窗口监听解绑异常时安全忽略
+    }
   }
 
   function onMouseMoveMermaid(e: MouseEvent) {

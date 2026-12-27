@@ -84,7 +84,7 @@ describe('收藏夹模态：显式刷新地址', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

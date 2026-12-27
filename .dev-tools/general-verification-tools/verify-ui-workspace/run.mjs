@@ -24,7 +24,7 @@ import {
   resolveBrowserExecutable,
   setViewport,
   waitForPageTarget,
-} from '../../common/localinst/index.mjs'
+} from '../../common/node-cdp/index.mjs'
 import {
   INIT_ERROR_CAPTURE_SCRIPT,
   READ_UNCAUGHT_ERRORS_EXPR,

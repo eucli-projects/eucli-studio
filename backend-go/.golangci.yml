@@ -1,4 +1,4 @@
-# eucli-studio 本地侧车（backend-go）的 golangci-lint 配置：对齐《通用 Lint 规则基线》。
+# eucli-studio 本地侧车（backend-go）的 golangci-lint 配置：对齐 eucli-test-base@0.8.0 通用 Lint 规则基线。
 version: "2"
 
 linters:
@@ -16,6 +16,7 @@ linters:
     - misspell
     - nestif
     - gocognit
+    - depguard
     - forbidigo
 
   settings:
@@ -33,10 +34,21 @@ linters:
       min-complexity: 6
     gocognit:
       min-complexity: 35
+    depguard:
+      rules:
+        isolate-product-from-devtools:
+          list-mode: lax
+          files:
+            - "$all"
+          deny:
+            - pkg: "eucli-studio-devtools"
+              desc: "产品侧车源码禁止导入 .dev-tools 开发治理包"
+            - pkg: "eucli-studio-backend/.dev-tools"
+              desc: "产品侧车源码禁止导入 .dev-tools 路径"
     forbidigo:
       forbid:
         - pattern: '^time\.Sleep$'
-          msg: "禁止在生产代码直接调用 time.Sleep 掩盖时序问题（见《禁止用延迟与定时掩盖时序问题》）；请改用事件通知、状态流转或可取消的 context + time.NewTimer"
+          msg: "禁止在生产代码直接调用 time.Sleep 掩盖时序问题；请改用事件通知、状态流转或可取消的 context + time.NewTimer"
 
   exclusions:
     rules:
@@ -46,3 +58,7 @@ linters:
           - nestif
           - forbidigo
           - errcheck
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

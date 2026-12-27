@@ -61,7 +61,9 @@ export function RoleAvatarCropper(props: { controller: any; src: string }) {
     const cur = e.currentTarget
     try {
       cur.setPointerCapture(e.pointerId)
-    } catch {}
+    } catch {
+      // 合成事件或无指针捕获能力时安全忽略
+    }
     dragRef.current.active = true
     dragRef.current.sx = e.clientX
     dragRef.current.sy = e.clientY

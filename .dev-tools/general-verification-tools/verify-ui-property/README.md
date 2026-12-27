@@ -2,7 +2,7 @@
 
 # verify-ui-property：代码层与界面层属性测试
 
-本目录提供 `eucli-studio` 的两层属性测试原子：代码层用 `fast-check` 检验领域纯函数的不变量；界面层基于 `.dev-tools/common/localinst/` 轻量隔离会话与无头 Chromium/Edge 原生 CDP 做确定性随机交互探索。两层都以固定种子保证可复现，失败时输出最小反例或完整动作轨迹。
+本目录提供 `eucli-studio` 的两层属性测试原子：代码层用 `fast-check` 检验领域纯函数的不变量；界面层基于 `.dev-tools/common/node-cdp/` 轻量隔离会话与无头 Chromium/Edge 原生 CDP 做确定性随机交互探索。两层都以固定种子保证可复现，失败时输出最小反例或完整动作轨迹。
 
 ## 一、代码层：`fast-check`
 
@@ -27,7 +27,7 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs [--seed <i
 ```
 
 - 默认 `--seed 20261210`、`--steps 24`。
-- 在 `localinst` 隔离临时目录内编译或复用真实 `backend-go` 侧车，通过 `scripts/dev-web-harness.mjs` 拉起隔离 Vite 开发服务器，并启动独立 profile 的无头 Chromium/Edge 经原生 CDP 驱动页面。
+- 在 `node-cdp` 隔离临时目录内编译或复用真实 `backend-go` 侧车，通过 `scripts/dev-web-harness.mjs` 拉起隔离 Vite 开发服务器，并启动独立 profile 的无头 Chromium/Edge 经原生 CDP 驱动页面。
 - 随机动作：`fill_url`、`fill_key`、`toggle_key_visibility`、`focus_and_key`、`resize_viewport`、低概率 `reload_page`；由 Mulberry32 伪随机序列驱动，动作轨迹只取决于 `--seed`。
 - 每一步结束校验 4 条硬不变量：
   1. 页面零未捕获异常与未处理 Promise 拒绝（`window.__eucliPropErrors` 与 CDP `Runtime.exceptionThrown` 均为空）；

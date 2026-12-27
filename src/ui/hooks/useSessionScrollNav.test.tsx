@@ -63,7 +63,7 @@ describe('会话消息区的键盘翻页接线', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null as any
     }
     host.remove()

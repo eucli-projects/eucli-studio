@@ -243,7 +243,7 @@ export function App() {
       }
     }
 
-    boot()
+    void boot()
     return () => {
       disposed = true
       mountedRef.current = false

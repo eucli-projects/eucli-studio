@@ -12,7 +12,7 @@ import {
   samePath,
   sleep,
   waitForCondition,
-} from './localinst/index.mjs'
+} from './node-cdp/index.mjs'
 
 const IS_WINDOWS = process.platform === 'win32'
 export const SIDECAR_EXE_NAME = IS_WINDOWS ? 'eucli-studio-backend.exe' : 'eucli-studio-backend'
@@ -71,7 +71,9 @@ export function prepareStudioBackendExe({ repoRoot, requestedExe = '', tempDir, 
   return exePath
 }
 
-export async function waitForStudioDevEndpoint(webPort, expectedDataDir, harness) {
+const DEV_ENDPOINT_PROBE_TIMEOUT_MS = 5_000
+
+export async function waitForStudioDevEndpoint(webPort, expectedDataDir, harness, { probeTimeoutMs = DEV_ENDPOINT_PROBE_TIMEOUT_MS } = {}) {
   const endpointUrl = `http://127.0.0.1:${webPort}/__studio_dev_endpoint`
   return waitForCondition(
     'dev-web 开发桥接端点',
@@ -83,7 +85,7 @@ export async function waitForStudioDevEndpoint(webPort, expectedDataDir, harness
       try {
         response = await fetch(endpointUrl, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(5_000),
+          signal: AbortSignal.timeout(probeTimeoutMs),
         })
       } catch {
         return null

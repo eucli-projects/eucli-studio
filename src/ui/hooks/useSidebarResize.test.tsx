@@ -5,7 +5,6 @@
 // - 指针事件挂在整窗，指针到哪竖线到哪，快速拖动不丢跟；
 // - 松手才按竖线位置换算成宽度、提交一次，且夹在上下限内；
 // - 松手后竖线消失；拖动中光标保持左右缩放样式并禁止选中文字。
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,7 +53,7 @@ describe('useSidebarResize：拖动只移竖线、松手才落宽度', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

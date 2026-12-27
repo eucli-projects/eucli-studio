@@ -93,7 +93,9 @@ export function beginSwitchSpan(key: unknown): SwitchSpan {
         ...(detail?.loadId ? { loadId: detail.loadId } : {}),
         ...(detail?.reason ? { reason: detail.reason } : {}),
       })
-    } catch (_) {}
+    } catch (_) {
+      // 诊断埋点异常不得影响主切换流程
+    }
   }
   const beginLoad = () => {
     loadSeq += 1

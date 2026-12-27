@@ -2,7 +2,6 @@
 //
 // 临时模型弹层里的「角色候选模型」区块：候选再多也不把弹层一路撑高，
 // 区块自己成为限高滚动视口，滚动条走客户端自制滑块（原生条保持隐藏）。
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -117,7 +116,7 @@ describe('临时模型弹层的角色候选模型区块', () => {
   }
 
   const mount = () => {
-    act(() => root.render(<ComposerControlsPopovers {...popoverProps(anchor!)} />))
+    void act(() => root.render(<ComposerControlsPopovers {...popoverProps(anchor!)} />))
     const area = document.querySelector('[data-area="temp-model"]')
     if (!area) throw new Error('临时模型弹层没渲染出来')
     const viewport = area.querySelector('[data-eucli-scroll-viewport]')
@@ -156,7 +155,7 @@ describe('临时模型弹层的角色候选模型区块', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Button, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import { DependableDialog } from '../components/DependableOverlay'

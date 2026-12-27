@@ -38,6 +38,6 @@
 
 - `scripts/dev-web-harness.mjs`（轻量快检档）：通过 `--web-port` / `--data-dir` / `--temp-dir` / `--backend-exe` / `--vite-cache-dir` / `--backend-port` 拉起隔离的 Go 侧车与 Vite 开发服务器；仅在开发期注册只读 `/__studio_dev_endpoint`，正式构建与 Tauri 运行路径不经过该通道。
 - `scripts/launch-desktop-silent.mjs`（完整静默实机档）：把已装配应用复制到临时目录，通过 `--instance` / `--data-dir` / `--cdp-port` / `--fw-launched --fw-action hide` 静默拉起桌面程序，不改写源应用目录。
-- 上述启动器均由仓内零依赖底座 `.dev-tools/common/localinst/` 与各验证原子（[verify-isolation](../.dev-tools/general-verification-tools/verify-isolation/README.md)、[verify-desktop-silent](../.dev-tools/general-verification-tools/verify-desktop-silent/README.md) 等）统一驱动。
+- 上述启动器均由仓内零依赖底座 `.dev-tools/common/node-cdp/` 与各验证原子（[verify-app-isolation](../.dev-tools/general-verification-tools/verify-app-isolation/README.md)、[verify-desktop-silent](../.dev-tools/general-verification-tools/verify-desktop-silent/README.md) 等）统一驱动。
 
 <!-- edm-dep: launch/launch.example.json @ 3ed4383d6b18 -->

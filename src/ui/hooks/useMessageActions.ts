@@ -138,7 +138,9 @@ export function useMessageActions(deps: {
     try {
       e.preventDefault?.()
       e.stopPropagation?.()
-    } catch (_) {}
+    } catch (_) {
+      // 非标准或已释放事件对象不支持阻止冒泡时忽略
+    }
     treeSuppressClickRef.current = true
     setTimeout(() => {
       treeSuppressClickRef.current = false

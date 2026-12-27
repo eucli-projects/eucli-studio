@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, CircularProgress, Typography } from '@mui/material'
 import { useLiveNowMs } from '../hooks/useLiveNowMs'
 import { formatFirstTokenWaitMs } from '../utils/time'

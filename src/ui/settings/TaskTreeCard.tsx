@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, IconButton, Typography } from '@mui/material'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { MoreActionsMenu, type MoreActionsMenuItem } from '../components/MoreActionsMenu'

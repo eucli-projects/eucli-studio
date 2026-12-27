@@ -198,9 +198,7 @@ export function createFavoritesOperations(deps: {
         return true
       })
     }
-    try {
-      delete nextRefs[fid]
-    } catch (_) {}
+    delete nextRefs[fid]
     fav.chatRefsByFolderId = nextRefs
     await commitFavorites(fav)
   }
@@ -213,9 +211,7 @@ export function createFavoritesOperations(deps: {
     fav.folders = fav.folders.filter((f: any) => !ids.has(String(f?.id || '').trim()))
     const nextRefs = { ...(fav.chatRefsByFolderId || {}) }
     for (const id of ids) {
-      try {
-        delete nextRefs[id]
-      } catch (_) {}
+      delete nextRefs[id]
     }
     fav.chatRefsByFolderId = nextRefs
     await commitFavorites(fav)

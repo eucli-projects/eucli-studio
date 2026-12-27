@@ -52,7 +52,7 @@ describe('主页浏览器（HomeBrowserSurface）', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

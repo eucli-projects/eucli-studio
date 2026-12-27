@@ -129,7 +129,7 @@ describe('Surface 渲染预算', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

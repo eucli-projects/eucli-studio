@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Button, Stack, TextField, Typography } from '@mui/material'
 import { workspaceIconFromDraft, workspaceIconImageSrc } from '../../../domain/workspaceIcon'
 import { EntityAvatar } from '../../components/avatar/EntityAvatar'
