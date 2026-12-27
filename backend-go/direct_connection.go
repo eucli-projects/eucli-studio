@@ -141,11 +141,11 @@ func (c *directConnection) writeFrame(payload []byte) error {
 // enqueueResponse 把响应帧交给唯一的 writer。
 // 队列满意味着客户端已经读不动：直接关连接，绝不让响应悬挂。
 func (c *directConnection) enqueueResponse(frame []byte) error {
-	c.startWriter()
 	select {
 	case <-c.done:
 		return errors.New("direct connection closed")
 	case c.responses <- frame:
+		c.startWriter()
 		return nil
 	default:
 		_ = c.close()

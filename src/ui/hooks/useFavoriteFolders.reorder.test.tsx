@@ -29,7 +29,7 @@ describe('收藏夹排序动作到层投影', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

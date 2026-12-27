@@ -56,7 +56,7 @@ export function useWallpaperImage(controller: any, relPath: string): string {
     }
     let alive = true
     setSrc('')
-    readWallpaperImage(controller, path).then((value) => {
+    void readWallpaperImage(controller, path).then((value) => {
       if (alive) setSrc(value)
     })
     return () => {

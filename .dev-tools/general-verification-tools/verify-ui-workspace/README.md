@@ -2,7 +2,7 @@
 
 # verify-ui-workspace：主工作区全流程界面自动化验收原子
 
-`verify-ui-workspace` 在仓内隔离底座 `.dev-tools/common/localinst/` 中拉起确定性模拟业务端 [eucli-mock-box](../../eucli-mock-box/README.md)、真实 `backend-go` 本地侧车与 `scripts/dev-web-harness.mjs`，使用无头 Chromium/Edge 经原生 CDP 驱动 `eucli-studio` 真正进入主工作区完成完整业务交互闭环。
+`verify-ui-workspace` 在仓内隔离底座 `.dev-tools/common/node-cdp/` 中拉起确定性模拟业务端 [eucli-mock-box](../../eucli-mock-box/README.md)、真实 `backend-go` 本地侧车与 `scripts/dev-web-harness.mjs`，使用无头 Chromium/Edge 经原生 CDP 驱动 `eucli-studio` 真正进入主工作区完成完整业务交互闭环。
 
 ## 运行前提
 
@@ -14,16 +14,14 @@
 
 ```powershell
 # 通过仓根动作执行器运行
-node scripts/run-eucli-actions.mjs atom-ui-workspace
+go -C .dev-tools run ./cmd/run-actions --root .. atom-ui-workspace
 
-# 通过 -- 参数透传复用已编译的侧车二进制
-node scripts/run-eucli-actions.mjs atom-ui-workspace -- --backend-exe <path>
-
-# 或直调原子脚本
+# 直调原子脚本（可复用已编译侧车二进制）
 node .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs
+node .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs --backend-exe <path>
 
-# 运行 eucli-mock-box 与本原子的离线单元测试
-node scripts/run-eucli-actions.mjs atom-test-ui-workspace
+# 运行应用验证插件离线单元测试
+go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 ```
 
 ## 覆盖的核心验收流
@@ -35,5 +33,5 @@ node scripts/run-eucli-actions.mjs atom-test-ui-workspace
 5. **运行中插话全链路交互**：在流式回复进行中连续排入多条插话，核验排队插话条实时展示与单条撤销；回合完成后核验剩余插话按序消费并触发新一轮回复；取消运行后核验未消费插话自动回填回输入框草稿且队列清空。
 6. **零异常与零污染回收**：断言 0 未预期 `console.error`、0 未捕获异常；退出后硬核验所有监听端口关闭、哨兵主目录全空、源码工作区零污染。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 6e79663909c0 -->
-<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 97f45709195e -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 2f492f2ab37c -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 2f492f2ab37c -->

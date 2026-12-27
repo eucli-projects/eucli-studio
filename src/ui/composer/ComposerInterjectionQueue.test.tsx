@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import * as React from 'react'
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComposerInterjectionQueue } from './ComposerInterjectionQueue'
 
@@ -9,7 +8,7 @@ import { ComposerInterjectionQueue } from './ComposerInterjectionQueue'
 
 describe('ComposerInterjectionQueue 排队插话条交互', () => {
   let host: HTMLDivElement | null = null
-  let root: any = null
+  let root: Root | null = null
 
   beforeEach(() => {
     host = document.createElement('div')
@@ -19,7 +18,10 @@ describe('ComposerInterjectionQueue 排队插话条交互', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      const mounted = root
+      act(() => {
+        mounted.unmount()
+      })
       root = null
     }
     host?.remove()
@@ -28,7 +30,7 @@ describe('ComposerInterjectionQueue 排队插话条交互', () => {
 
   it('空队列时不渲染任何 DOM', () => {
     act(() => {
-      root.render(
+      root!.render(
         <ComposerInterjectionQueue items={[]} onRemove={() => {}} onClear={() => {}} />,
       )
     })
@@ -39,7 +41,7 @@ describe('ComposerInterjectionQueue 排队插话条交互', () => {
     const onRemove = vi.fn()
     const onClear = vi.fn()
     act(() => {
-      root.render(
+      root!.render(
         <ComposerInterjectionQueue
           items={[
             { id: 'inj-1', message: '先补充这条要求', attachments: [], createdAt: 1 },

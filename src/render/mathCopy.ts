@@ -37,10 +37,14 @@ function ensureMathCopyHandlerOnce(root: unknown, capabilities: AiChatCapabiliti
         .then(() => {
           try {
             capabilities.ui.showToast?.('已复制公式', { kind: 'success' })
-          } catch (_) {}
+          } catch (_) {
+            // 提示展示失败不影响已完成复制
+          }
         })
         .catch(() => capabilities.ui.showToast?.('复制公式失败', { kind: 'error' }))
-    } catch (_) {}
+    } catch (_) {
+      // 点击事件中复制触发异常时静默兜底，避免中断页面交互
+    }
   })
 }
 

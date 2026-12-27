@@ -120,7 +120,9 @@ export function useChatTree(deps: {
     const s = clampNum(Number(v?.scale || 1), 0.35, 2.6)
     try {
       g.setAttribute('transform', `translate(${x},${y}) scale(${s})`)
-    } catch (_) {}
+    } catch (_) {
+      // SVG 容器已卸载或不支持变换属性时忽略
+    }
   })
 
   const scheduleTreeViewTransform = useEvent(() => {
@@ -263,7 +265,9 @@ export function useChatTree(deps: {
     e.stopPropagation()
     try {
       ;(e.currentTarget as any)?.setPointerCapture?.(e.pointerId)
-    } catch (_) {}
+    } catch (_) {
+      // 合成事件或无指针捕获能力时安全忽略
+    }
   })
 
   const onTreeSplitterPointerMove = useEvent((e: React.PointerEvent) => {
@@ -321,7 +325,9 @@ export function useChatTree(deps: {
           el.focus?.()
           const v = typeof (el as any).value === 'string' ? String((el as any).value || '') : ''
           if (typeof (el as any).setSelectionRange === 'function') (el as any).setSelectionRange(v.length, v.length)
-        } catch (_) {}
+        } catch (_) {
+          // 节点编辑输入框未就绪时忽略聚焦与光标定位
+        }
       }, 0)
     })
   })
@@ -355,7 +361,9 @@ export function useChatTree(deps: {
     try {
       const t = e.target as any
       if (t && typeof t.closest === 'function' && t.closest('[data-tree-node="1"]')) return
-    } catch (_) {}
+    } catch (_) {
+      // 事件目标不支持 closest 查询时按画布空白点击处理
+    }
     stopTreeFollow()
     treeSuppressClickRef.current = false
     const v = treeViewRef.current
@@ -364,7 +372,9 @@ export function useChatTree(deps: {
     e.preventDefault()
     try {
       ;(e.currentTarget as any)?.setPointerCapture?.(e.pointerId)
-    } catch (_) {}
+    } catch (_) {
+      // 合成事件或无指针捕获能力时安全忽略
+    }
   })
 
   const onTreePointerMove = useEvent((e: React.PointerEvent) => {

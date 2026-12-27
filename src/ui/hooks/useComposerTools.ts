@@ -107,7 +107,7 @@ export function useComposerTools(deps: {
     if (!activeRole || !activeChatId) return
     setAsyncToolTasksEl(anchor)
     setAsyncToolTasks(activeAsyncToolTasks)
-    refreshAsyncToolTasks()
+    void refreshAsyncToolTasks()
   })
 
   const onTempModelSourceChanged = useEvent((kind: ModelSourceKind) => {

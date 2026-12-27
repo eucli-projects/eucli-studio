@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import type { ErrorPayload } from '../../domain/errorPayload'
 import { prettyJsonText } from '../utils/text'

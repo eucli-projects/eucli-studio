@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, IconButton, Tooltip } from '@mui/material'
 import CreateNewFolderRoundedIcon from '@mui/icons-material/CreateNewFolderRounded'
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess'

@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
 import { CategoryEditorSection } from '../../components/categoryEditor/CategoryEditorSection'
 

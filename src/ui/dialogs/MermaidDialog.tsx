@@ -75,7 +75,9 @@ export const MermaidDialog = React.memo(function MermaidDialog(props: { open: bo
       const r = el.getBoundingClientRect()
       localX = Number(e.clientX || 0) - r.left
       localY = Number(e.clientY || 0) - r.top
-    } catch (_) {}
+    } catch (_) {
+      // 布局盒测量失败时回退到中心缩放
+    }
 
     const iw = Number(contentSize.w || 0) * effectiveScale
     const ih = Number(contentSize.h || 0) * effectiveScale

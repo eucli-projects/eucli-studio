@@ -82,7 +82,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
       for (const capability of capabilityList) {
         try {
           await capability.init?.()
-        } catch (_) {}
+        } catch (_) {
+          // 单个渲染能力初始化失败不阻断其它能力
+        }
       }
     })()
     return rendererPromise
@@ -120,7 +122,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
     for (const capability of capabilityList) {
       try {
         capability.bind?.(host, ctx)
-      } catch (_) {}
+      } catch (_) {
+        // 单个渲染能力事件绑定失败不阻断其它能力
+      }
     }
 
     const source = String(text || '')
@@ -147,7 +151,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
           for (const capability of capabilityList) {
             try {
               capability.decorate?.(fragment, ctx)
-            } catch (_) {}
+            } catch (_) {
+              // 单个渲染能力装饰失败不阻断正文输出
+            }
           }
         })
         markSwitchBoundary('frontend.enhanceEnd')
@@ -155,7 +161,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
         for (const capability of capabilityList) {
           try {
             Promise.resolve(capability.enhance?.(ctx)).catch(() => {})
-          } catch (_) {}
+          } catch (_) {
+            // 单个渲染能力同步增强抛错时隔离故障
+          }
         }
         return
       }
@@ -180,7 +188,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
       for (const capability of capabilityList) {
         try {
           capability.decorate?.(fragment, ctx)
-        } catch (_) {}
+        } catch (_) {
+          // 单个渲染能力装饰失败不阻断正文输出
+        }
       }
     })
     markSwitchBoundary('frontend.enhanceEnd')
@@ -192,7 +202,9 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
     for (const capability of capabilityList) {
       try {
         Promise.resolve(capability.enhance?.(ctx)).catch(() => {})
-      } catch (_) {}
+      } catch (_) {
+        // 单个渲染能力同步增强抛错时隔离故障
+      }
     }
   }
 

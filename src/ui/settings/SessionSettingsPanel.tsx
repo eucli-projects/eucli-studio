@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Stack } from '@mui/material'
 import { SessionConversationImageSection } from './SessionConversationImageSection'
 import { SessionRequestTimeoutSection } from './SessionRequestTimeoutSection'

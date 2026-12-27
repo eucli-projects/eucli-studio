@@ -2,7 +2,7 @@
 
 # verify-ui-light：轻量档界面自动化验收原子
 
-`verify-ui-light` 是 `eucli-studio` 的**轻量档界面自动化验收原子**：不启动桌面壳、不依赖发版构建，基于仓内零依赖底座 `.dev-tools/common/localinst/` 秒级拉起隔离的 Vite 开发服务器与真实 `backend-go` 本地侧车，由无头 Chromium/Edge 经原生 CDP 驱动真实页面完成连接窗口的交互回环。全程无弹窗、不污染源码工作区，退出即回收浏览器进程、端口与临时产物。
+`verify-ui-light` 是 `eucli-studio` 的**轻量档界面自动化验收原子**：不启动桌面壳、不依赖发版构建，基于仓内零依赖底座 `.dev-tools/common/node-cdp/` 秒级拉起隔离的 Vite 开发服务器与真实 `backend-go` 本地侧车，由无头 Chromium/Edge 经原生 CDP 驱动真实页面完成连接窗口的交互回环。全程无弹窗、不污染源码工作区，退出即回收浏览器进程、端口与临时产物。
 
 ## 运行
 

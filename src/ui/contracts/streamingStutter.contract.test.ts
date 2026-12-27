@@ -583,6 +583,8 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
     ).toEqual([])
   })
 
+  const ESLINT_TYPE_AWARE_TEST_TIMEOUT_MS = 60_000
+
   it('eslint.config.mjs 必须对问题写法实时报错（含历史白名单文件与新增文件）', async () => {
     const eslint = new ESLint({ cwd: APP_ROOT })
     const cases: Array<{ label: string; filePath: string; code: string; expectError: RegExp | null }> = [
@@ -593,8 +595,9 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
         expectError: /updatedAt/,
       },
       {
-        label: '新增 hook 中 useMemo 依赖 updatedAt',
-        filePath: 'src/ui/hooks/useSampleGuard.ts',
+        label: '非历史白名单 hook 中 useMemo 依赖 updatedAt',
+        // projectService 模式下 lintText 需落到 tsconfig 收录的真实路径，选用未入历史白名单的 hook。
+        filePath: 'src/ui/hooks/useEvent.ts',
         code: 'import { useMemo } from "react"\nexport function X(chat: any) { return useMemo(() => chat, [chat?.updatedAt]) }\n',
         expectError: /updatedAt/,
       },
@@ -630,5 +633,5 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
         ).toBe(true)
       }
     }
-  })
+  }, ESLINT_TYPE_AWARE_TEST_TIMEOUT_MS)
 })

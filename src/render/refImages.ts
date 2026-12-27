@@ -13,7 +13,9 @@ export function markPreviewImages(root: unknown) {
     img.setAttribute('data-fw-img', '1')
     try {
       img.style.cursor = 'zoom-in'
-    } catch (_) {}
+    } catch (_) {
+      // 兼容只读样式对象或轻量 DOM 实现
+    }
   }
 }
 

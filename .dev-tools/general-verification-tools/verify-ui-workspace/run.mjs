@@ -26,7 +26,7 @@ import {
   setViewport,
   waitForCondition,
   waitForPageTarget,
-} from '../../common/localinst/index.mjs'
+} from '../../common/node-cdp/index.mjs'
 import {
   COMPOSER_TEXTAREA_SELECTOR,
   INIT_ERROR_CAPTURE_SCRIPT,

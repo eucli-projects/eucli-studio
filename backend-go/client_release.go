@@ -13,7 +13,7 @@ import (
 const clientReleaseEnvironment = "EUCLI_STUDIO_RELEASE_JSON"
 
 type clientRelease struct {
-	Version               string                      `json:"version"`
+	Version               string                           `json:"version"`
 	EucliBoxCompatibility ebcontract.EucliBoxCompatibility `json:"eucliBoxCompatibility"`
 }
 

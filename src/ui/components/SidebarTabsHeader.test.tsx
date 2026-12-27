@@ -26,7 +26,7 @@ describe('侧边栏页签栏', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

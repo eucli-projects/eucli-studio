@@ -111,7 +111,7 @@ export function createControllerBootstrap(deps: {
       const runId = String(initialRun?.id || '').trim()
       if (!runId || restoringRunIds.has(runId)) return
       restoringRunIds.add(runId)
-      Promise.resolve()
+      void Promise.resolve()
         .then(async () => {
           let latest = await getRunState(netRequest, runId).catch(() => initialRun)
           if (syncRunCard(latest)) emitScope(refreshScopes.runCards())
@@ -157,6 +157,9 @@ export function createControllerBootstrap(deps: {
           }
           const sessionScope = runSessionScope(latest)
           if (sessionScope) emitScope(sessionScope)
+        })
+        .catch((err: any) => {
+          if (!isDisposed()) showToast?.(String(err?.message || err || '恢复运行状态失败'), { kind: 'error' })
         })
         .finally(() => {
           restoringRunIds.delete(runId)

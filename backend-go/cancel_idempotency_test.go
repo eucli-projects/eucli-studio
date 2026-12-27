@@ -71,10 +71,10 @@ func TestCancelIdempotencyDoesNotLeakToOtherRunCommands(t *testing.T) {
 
 func TestIsRunCancelPath(t *testing.T) {
 	cases := map[string]bool{
-		"/api/runs/run-1/cancel":          true,
-		"/api/runs/run-1/cancel/":         true,
-		"/api/runs/run-1":                 false,
-		"/api/runs/run-1/retry":           false,
+		"/api/runs/run-1/cancel":         true,
+		"/api/runs/run-1/cancel/":        true,
+		"/api/runs/run-1":                false,
+		"/api/runs/run-1/retry":          false,
 		"/api/roles/r/sessions/s/cancel": false,
 	}
 	for path, want := range cases {

@@ -105,7 +105,9 @@ export function ComposerTextArea(props: {
       try {
         el?.focus()
         el?.setSelectionRange?.(caret, caret)
-      } catch (_) {}
+      } catch (_) {
+        // 输入框未就绪或不支持光标设置时忽略
+      }
     }
     placeCaret()
     requestAnimationFrame(placeCaret)
@@ -204,7 +206,9 @@ export function ComposerTextArea(props: {
       try {
         localInputRef.current?.focus?.()
         ;(localInputRef.current as any)?.setSelectionRange?.(next.length, next.length)
-      } catch (_) {}
+      } catch (_) {
+        // 输入框未就绪或不支持光标设置时忽略
+      }
       onEnter?.()
     })
   })

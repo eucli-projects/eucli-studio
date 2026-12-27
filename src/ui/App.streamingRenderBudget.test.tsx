@@ -8,7 +8,6 @@
 //   3. 开启工作过程缩略显示与内部滚动（防止工具调用到来时卸载重建活消息 DOM）；
 //   4. 并发到达的 eucliBox.run.event + eucliBox.session.change 落盘广播
 //      （防止会话重载替换历史消息对象引用，引起整列 MessageRow 与 Composer 重渲染）。
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -324,7 +323,7 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

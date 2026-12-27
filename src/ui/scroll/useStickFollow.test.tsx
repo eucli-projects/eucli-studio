@@ -100,7 +100,7 @@ describe('useStickFollow', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()
@@ -110,7 +110,7 @@ describe('useStickFollow', () => {
   })
 
   const mount = (enabled = true, viewportKey: unknown = 'page-a') => {
-    act(() => root.render(<Harness box={box} api={api} enabled={enabled} viewportKey={viewportKey} />))
+    void act(() => root.render(<Harness box={box} api={api} enabled={enabled} viewportKey={viewportKey} />))
     if (!box.current) throw new Error('滚动容器没挂上')
     return box.current
   }
@@ -162,7 +162,7 @@ describe('useStickFollow', () => {
     // 新页面：内容更长、视口停在中间。
     view.setScrollHeight(900)
     view.setScrollTop(100)
-    act(() => root.render(<Harness box={box} api={api} enabled viewportKey="page-b" />))
+    void act(() => root.render(<Harness box={box} api={api} enabled viewportKey="page-b" />))
 
     act(() => {
       view.el.dispatchEvent(new Event('scroll'))
@@ -335,13 +335,13 @@ describe('useStickFollow', () => {
       )
     }
 
-    act(() => root.render(<RefOnlyHarness />))
+    void act(() => root.render(<RefOnlyHarness />))
     expect(renders).toBe(1)
 
     localBox.current!.setScrollTop(300)
-    act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
+    void act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
     localBox.current!.setScrollTop(40)
-    act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
+    void act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
 
     expect(localApi.current?.followingRef.current).toBe(false)
     expect(renders).toBe(1)

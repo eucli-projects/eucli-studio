@@ -57,7 +57,7 @@ describe('收藏夹打开会话', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()
@@ -71,7 +71,7 @@ describe('收藏夹打开会话', () => {
       root.render(<Harness deps={deps} apiRef={apiRef} />)
     })
 
-    act(() => apiRef.current.openFavoritedChat('workspace', 'ws-1', 'role-a', 'session-w1'))
+    void act(() => apiRef.current.openFavoritedChat('workspace', 'ws-1', 'role-a', 'session-w1'))
 
     expect(controller.actions.setActiveWorkspace).toHaveBeenCalledWith('ws-1')
     expect(controller.actions.setWorkspaceRole).toHaveBeenCalledWith('role-a')

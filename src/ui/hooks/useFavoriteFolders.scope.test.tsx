@@ -52,7 +52,7 @@ describe('收藏夹范围订阅', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

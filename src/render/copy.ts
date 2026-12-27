@@ -30,7 +30,9 @@ export async function copyTextToClipboard(text: string) {
       await navigator.clipboard.writeText(t)
       return true
     }
-  } catch (_) {}
+  } catch (_) {
+    // 剪贴板 API 不可用时回退到 execCommand 复制
+  }
 
   try {
     const ta = document.createElement('textarea')
@@ -45,7 +47,9 @@ export async function copyTextToClipboard(text: string) {
     const ok = document.execCommand('copy')
     ta.remove()
     return !!ok
-  } catch (_) {}
+  } catch (_) {
+    // 回退复制失败时返回 false 由调用方提示
+  }
 
   return false
 }

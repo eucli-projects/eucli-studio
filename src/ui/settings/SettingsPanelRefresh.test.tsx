@@ -4,7 +4,6 @@
 // - 注册表里声明的每个地址都必须真正驱动对应面板宿主重渲染；
 // - 无关地址不得让别的面板跟着重渲染；
 // - 供应商新建、工作区“当前”标记这类回归必须由真实面板验证。
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -71,7 +70,7 @@ describe('设置面板自订阅', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -36,7 +35,7 @@ describe('提示词库左栏的行内按钮', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

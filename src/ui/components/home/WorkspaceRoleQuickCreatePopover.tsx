@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Button, List, ListItemAvatar, ListItemButton, ListItemText, Typography } from '@mui/material'
 import { roleDefaultModelRef } from '../../../domain/roleModelCandidates'
 import { SOFT_POPOVER_ITEM_SX, SOFT_POPOVER_LIST_SX, SOFT_POPOVER_PAPER_SX } from '../../softPopoverStyles'

@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   addInitScript,
   attachPageTarget,
@@ -27,7 +27,7 @@ import {
   setViewport,
   waitForCondition,
   waitForPageTarget,
-} from '../../common/localinst/index.mjs'
+} from '../../common/node-cdp/index.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..')
@@ -57,7 +57,7 @@ const HELP_TEXT = `轻量快检档界面自动化验收（verify-ui-light）
 const EXPECTED_BOX_NOISE_PATTERN = /127\.0\.0\.1:1(?!\d)/
 const EMOTION_SSR_WARNING_PATTERN = /The pseudo class ":nth-child" is potentially unsafe when doing server-side rendering/
 
-function isKnownConsoleNoise(line) {
+export function isKnownConsoleNoise(line) {
   return EXPECTED_BOX_NOISE_PATTERN.test(line) || EMOTION_SSR_WARNING_PATTERN.test(line)
 }
 
@@ -122,7 +122,7 @@ function readJsonFile(filePath, label) {
   }
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = { backendExe: '', help: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -190,7 +190,9 @@ function readReleaseExpectations() {
   }
 }
 
-async function waitForDevEndpoint(webPort, expectedDataDir, harness) {
+const DEV_ENDPOINT_PROBE_TIMEOUT_MS = 5_000
+
+async function waitForDevEndpoint(webPort, expectedDataDir, harness, { probeTimeoutMs = DEV_ENDPOINT_PROBE_TIMEOUT_MS } = {}) {
   const endpointUrl = `http://127.0.0.1:${webPort}/__studio_dev_endpoint`
   return waitForCondition(
     'dev-web 开发桥接端点',
@@ -202,7 +204,7 @@ async function waitForDevEndpoint(webPort, expectedDataDir, harness) {
       try {
         response = await fetch(endpointUrl, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(5_000),
+          signal: AbortSignal.timeout(probeTimeoutMs),
         })
       } catch {
         return null
@@ -455,11 +457,17 @@ async function main(argv) {
   return await runVerification(options)
 }
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code
-  })
-  .catch((error) => {
-    process.stderr.write(`[verify-ui-light] ${String(error?.message || error)}\n`)
-    process.exitCode = 2
-  })
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code
+    })
+    .catch((error) => {
+      process.stderr.write(`[verify-ui-light] ${String(error?.message || error)}\n`)
+      process.exitCode = 2
+    })
+}

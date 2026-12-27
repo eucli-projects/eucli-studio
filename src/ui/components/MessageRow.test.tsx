@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -105,7 +104,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()
@@ -133,7 +132,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
     expect(host!.querySelector('button[aria-label="复制内容"]')).toBeNull()
     expect(host!.querySelector('button[aria-label="编辑消息"]')).toBeNull()
     expect(host!.querySelector('button[aria-label="重新回复"]')).toBeNull()
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     host!.remove()
 
@@ -156,7 +155,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
       }),
     })
     expect(withBoth.bar?.textContent).toContain('85.7% · 32k · 首字 0.8 秒 · t2000 · 输出 2.4 秒 · 总耗时 12.5 秒')
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     host!.remove()
 
@@ -171,7 +170,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
     })
     expect(totalOnly.bar?.textContent).toContain('99.6% · 451k · t2000 · 总耗时 14.2 秒')
     expect(totalOnly.bar?.textContent).not.toContain('输出')
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     host!.remove()
 
@@ -185,7 +184,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
       }),
     })
     expect(subDecisecond.bar?.textContent).toContain('首字 0 秒 · t2000 · 输出 0 秒 · 总耗时 0 秒')
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     host!.remove()
 
@@ -211,7 +210,7 @@ describe('MessageRow 操作按钮按需渲染', () => {
     expect(withDuration.row.textContent).toContain('异步工具返回')
     expect(withDuration.row.textContent).toContain('42.3 秒')
     expect(withDuration.row.textContent).toContain('t3000')
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = null
     host!.remove()
 

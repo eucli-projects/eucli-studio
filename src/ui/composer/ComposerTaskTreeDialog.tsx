@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, DialogContent } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import { TaskTreePanel, type TaskTreeBrowseState } from '../settings/TaskTreePanel'

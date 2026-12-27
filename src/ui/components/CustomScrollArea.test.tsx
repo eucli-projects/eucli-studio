@@ -91,7 +91,7 @@ describe('CustomScrollArea 的回底按钮', () => {
   }
 
   const mount = (props: { backToBottom?: boolean; stickToBottom?: boolean }) => {
-    act(() => root.render(<Harness view={view} {...props} />))
+    void act(() => root.render(<Harness view={view} {...props} />))
     const area = host!.firstElementChild as HTMLElement
     const scroll = area.firstElementChild as HTMLElement
     if (!view.current) throw new Error('假滚动盒没挂上')
@@ -121,7 +121,7 @@ describe('CustomScrollArea 的回底按钮', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

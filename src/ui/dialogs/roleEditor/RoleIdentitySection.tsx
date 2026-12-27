@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { NEW_ROLE_ID } from '../../../domain/constants'

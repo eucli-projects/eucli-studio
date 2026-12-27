@@ -417,7 +417,9 @@ export function normalizeData(raw: any) {
         const headMid = normalizedBranchHeadMid(out.branching?.branches, activeBranchId, out.messages, fallbackHeadMid, hasBranching)
         try {
           setChatBranchHeadMid(out, activeBranchId, headMid, { updatedAt })
-        } catch (_) {}
+        } catch (_) {
+          // 旧数据归一化阶段尽力修复分支头指针，失败时保持原值不中断加载
+        }
 
         return out
       })
@@ -504,7 +506,9 @@ export function normalizeData(raw: any) {
         const headMid = normalizedBranchHeadMid(out.branching?.branches, activeBranchId, out.messages, fallbackHeadMid, hasBranching)
         try {
           setChatBranchHeadMid(out, activeBranchId, headMid, { updatedAt })
-        } catch (_) {}
+        } catch (_) {
+          // 旧数据归一化阶段尽力修复分支头指针，失败时保持原值不中断加载
+        }
 
         return out
       })

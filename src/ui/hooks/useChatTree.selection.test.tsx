@@ -94,7 +94,7 @@ describe('分支树节点点击只改视窗偏好', () => {
     const before = JSON.stringify(chat.branching)
     active = renderTreeHook(chat)
 
-    act(() => active!.api().jumpToMessage('a2b'))
+    void act(() => active!.api().jumpToMessage('a2b'))
 
     expect(active.setViewIntentFromNodeClick).toHaveBeenCalledWith('a2b')
     expect(active.setBranchNav).toHaveBeenCalled()
@@ -106,7 +106,7 @@ describe('分支树节点点击只改视窗偏好', () => {
     const chat = makeChat()
     active = renderTreeHook(chat)
 
-    act(() => active!.api().jumpToMessage('missing'))
+    void act(() => active!.api().jumpToMessage('missing'))
 
     expect(active.setViewIntentFromNodeClick).not.toHaveBeenCalled()
     expect(active.setBranchNav).not.toHaveBeenCalled()

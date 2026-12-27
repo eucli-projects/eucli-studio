@@ -1,4 +1,5 @@
 // Streaming run execution loop for eucli-mock-box (supports turn safe-point batch interjection consumption).
+import { splitReplyIntoChunks } from './http-utils.mjs'
 import { cloneJson } from './state.mjs'
 
 export function createMockRunExecutor({
@@ -23,12 +24,7 @@ export function createMockRunExecutor({
       const assistantMsgId = state.nextId('msg-assistant')
       const createdAt = new Date().toISOString()
       const replyText = String(replyBuilder({ ...requestBody, message: turnMessage, roleId: role.id, sessionId: session.id }))
-      const chars = Array.from(replyText)
-      const size = chars.length <= 6 ? Math.max(1, chars.length) : Math.max(1, Math.ceil(chars.length / 3))
-      const chunks = []
-      for (let i = 0; i < chars.length; i += size) {
-        chunks.push(chars.slice(i, i + size).join(''))
-      }
+      const chunks = splitReplyIntoChunks(replyText)
       let accumulated = ''
 
       const emitChunk = (index) => {

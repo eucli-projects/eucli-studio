@@ -62,7 +62,9 @@ export function usePanZoomStage(options: { active: boolean; contentKey?: unknown
         const py = parseFloat(cs.paddingTop || '0') + parseFloat(cs.paddingBottom || '0')
         w = w - (isFinite(px) ? px : 0)
         h = h - (isFinite(py) ? py : 0)
-      } catch (_) {}
+      } catch (_) {
+        // 样式读取失败时直接使用原始容器尺寸
+      }
 
       w = Math.max(0, w)
       h = Math.max(0, h)
@@ -242,7 +244,9 @@ export function usePanZoomStage(options: { active: boolean; contentKey?: unknown
         const pt = parseFloat(cs.paddingTop || '0')
         localX -= isFinite(pl) ? pl : 0
         localY -= isFinite(pt) ? pt : 0
-      } catch (_) {}
+      } catch (_) {
+        // 样式读取失败时直接使用原始指针坐标
+      }
 
       const factor = dy < 0 ? 1.12 : 1 / 1.12
       zoomAt(localX, localY, zoomRef.current * factor)

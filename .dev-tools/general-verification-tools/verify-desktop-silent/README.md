@@ -2,7 +2,7 @@
 
 # verify-desktop-silent：完整静默实机档桌面验收原子
 
-面向 `eucli-studio` 完整桌面链路的一次性自动化验收：基于仓内零依赖底座 `.dev-tools/common/localinst/` 在临时隔离目录内复制独立运行副本，通过 `--instance` / `--data-dir` / `--cdp-port` / `--fw-launched --fw-action hide` 静默拉起真实 Tauri 客户端（同时毒化 `WEBVIEW2_USER_DATA_FOLDER` 验证窗口级隔离），由原生 CDP 直连真机 WebView2 完成运行时检查与证据采集；退出后核验残留进程清零、CDP 端口关闭、哨兵主目录全空且源码仓零污染。
+面向 `eucli-studio` 完整桌面链路的一次性自动化验收：基于仓内零依赖底座 `.dev-tools/common/node-cdp/` 在临时隔离目录内复制独立运行副本，通过 `--instance` / `--data-dir` / `--cdp-port` / `--fw-launched --fw-action hide` 静默拉起真实 Tauri 客户端（同时毒化 `WEBVIEW2_USER_DATA_FOLDER` 验证窗口级隔离），由原生 CDP 直连真机 WebView2 完成运行时检查与证据采集；退出后核验残留进程清零、CDP 端口关闭、哨兵主目录全空且源码仓零污染。
 
 ## 与轻量档的分工
 

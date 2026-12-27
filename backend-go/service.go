@@ -16,13 +16,13 @@ import (
 )
 
 type service struct {
-	config            *configStore
-	release           clientRelease
-	eb                *ebClient
-	projection        *projectionService
-	runtime           *runtimeStore
-	hub               *eventHub
-	capabilities      *boxCapabilityProbe
+	config       *configStore
+	release      clientRelease
+	eb           *ebClient
+	projection   *projectionService
+	runtime      *runtimeStore
+	hub          *eventHub
+	capabilities *boxCapabilityProbe
 	// perfLog 自持性能观测日志的目录与保留策略：
 	// 观测数据的存储边界与业务状态无关，不摊在 service 上。
 	perfLog           *perfLogStore
