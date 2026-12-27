@@ -32,5 +32,5 @@ go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 4. **流式对话与刷新持久化**：在输入框发送测试消息，核验经真实 `/ws/events` 通道流式推送的助手回复完整上屏并保存截图；刷新页面（`ignoreCache: true`）后核验用户消息与助手回复持续保留。
 5. **零异常与零污染回收**：断言 0 未预期 `console.error`、0 未捕获异常；退出后硬核验所有监听端口关闭、哨兵主目录全空、源码工作区零污染。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 97f45709195e -->
-<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 97f45709195e -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 2f492f2ab37c -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 2f492f2ab37c -->
