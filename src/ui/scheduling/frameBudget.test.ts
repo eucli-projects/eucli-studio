@@ -270,12 +270,13 @@ describe('yieldToMain', () => {
 
     let firstFinished = false
     const first = yieldToMain()
-    first.promise.then(() => {
+    const firstDone = first.promise.then(() => {
       firstFinished = true
     })
 
     expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(0)
+    await firstDone
     expect(firstFinished).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
 

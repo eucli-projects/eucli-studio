@@ -30,7 +30,7 @@ describe('提示词库面板的右侧附加栏', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

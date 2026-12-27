@@ -179,7 +179,9 @@ export function ChatComposer(props: {
     const caret = start + body.length
     try {
       el?.setSelectionRange?.(caret, caret)
-    } catch (_) {}
+    } catch (_) {
+      // 输入框未挂载或不支持光标定位时忽略
+    }
   })
 
   const sideInset = `${composerSideInsetPercent(composerWidthPercent)}%`

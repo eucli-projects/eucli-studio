@@ -1,0 +1,64 @@
+# verify-box-e2e 自包含模拟供应商插件的 golangci-lint 配置：对齐 eucli-test-base@0.8.0 通用 Lint 规则基线。
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - unused
+    - ineffassign
+    - bodyclose
+    - nilerr
+    - errorlint
+    - unconvert
+    - misspell
+    - nestif
+    - gocognit
+    - depguard
+    - forbidigo
+
+  settings:
+    staticcheck:
+      checks:
+        - "all"
+        - "-ST1000"
+        - "-ST1003"
+        - "-ST1005"
+        - "-ST1016"
+        - "-ST1020"
+        - "-ST1021"
+        - "-ST1022"
+    nestif:
+      min-complexity: 6
+    gocognit:
+      min-complexity: 35
+    depguard:
+      rules:
+        isolate-mock-plugin:
+          list-mode: lax
+          files:
+            - "$all"
+          deny:
+            - pkg: "eucli-studio-backend"
+              desc: "E2E 模拟供应商插件必须零耦合独立编译，禁止导入产品侧车包"
+            - pkg: "eucli-studio-devtools/cmd/"
+              desc: "禁止跨工具目录直接导入 .dev-tools/cmd/*"
+    forbidigo:
+      forbid:
+        - pattern: '^time\.Sleep$'
+          msg: "禁止用 time.Sleep 掩盖时序问题；请改用事件通知或 context + time.NewTimer"
+
+  exclusions:
+    rules:
+      - path: '(_test\.go|/testdata/|\\testdata\\)'
+        linters:
+          - gocognit
+          - nestif
+          - forbidigo
+          - errcheck
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

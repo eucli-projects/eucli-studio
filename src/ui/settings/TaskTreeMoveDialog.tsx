@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Button, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select, Typography } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import type { TaskParentOption } from '../../domain/taskTree'

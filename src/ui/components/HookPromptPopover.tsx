@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Chip, Divider, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
 import { DependablePopover } from './DependableOverlay'
 import {
@@ -29,7 +28,7 @@ export function HookPromptPopover(props: HookPromptPopoverProps) {
   const select = (nextMode: HookPromptSelectionMode, presetId: string) => {
     if (disabled) return
     onClose()
-    onSelect(nextMode, String(presetId || '').trim())
+    void onSelect(nextMode, String(presetId || '').trim())
   }
 
   return (

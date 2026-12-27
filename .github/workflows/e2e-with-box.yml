@@ -60,7 +60,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '^1.23.0'
+          go-version: '^1.24.0'
           cache-dependency-path: |
             eucli-studio/backend-go/go.sum
             eucli-box/go.sum
@@ -91,4 +91,4 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $boxExe = Join-Path $env:RUNNER_TEMP "eucli-box.exe"
-          node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin $boxExe
+          node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin $boxExe

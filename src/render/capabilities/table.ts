@@ -128,7 +128,9 @@ async function copyText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch (_) {}
+  } catch (_) {
+    // 浏览器剪贴板 API 不可用或受限时回退到 execCommand 复制
+  }
   try {
     const ta = document.createElement('textarea')
     ta.value = text
@@ -140,7 +142,9 @@ async function copyText(text: string): Promise<boolean> {
     const ok = document.execCommand('copy')
     ta.remove()
     return !!ok
-  } catch (_) {}
+  } catch (_) {
+    // 回退复制失败时返回 false 由调用方提示
+  }
   return false
 }
 

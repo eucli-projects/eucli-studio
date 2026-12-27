@@ -142,7 +142,9 @@ export const ChatTreeModal = React.memo(function ChatTreeModal(props: {
                       scheduleTreeViewTransform()
                       try {
                         ;(e.currentTarget as any)?.blur?.()
-                      } catch (_) {}
+                      } catch (_) {
+                        // 按钮失焦为视觉收口，节点卸载或不支持时忽略
+                      }
                     }}
                     disabled={!treeOpen}
                     sx={{
@@ -180,7 +182,9 @@ export const ChatTreeModal = React.memo(function ChatTreeModal(props: {
                       cycleTreeDir()
                       try {
                         ;(e.currentTarget as any)?.blur?.()
-                      } catch (_) {}
+                      } catch (_) {
+                        // 按钮失焦为视觉收口，节点卸载或不支持时忽略
+                      }
                     }}
                     disabled={!treeOpen}
                     sx={{
@@ -394,7 +398,9 @@ export const ChatTreeModal = React.memo(function ChatTreeModal(props: {
                     cycleTreeDir()
                     try {
                       ;(e.currentTarget as any)?.blur?.()
-                    } catch (_) {}
+                    } catch (_) {
+                      // 按钮失焦为视觉收口，节点卸载或不支持时忽略
+                    }
                   }}
                   sx={{
                     bgcolor: 'var(--studio-toolbar-bg)',
@@ -421,7 +427,9 @@ export const ChatTreeModal = React.memo(function ChatTreeModal(props: {
                   onMouseUp={(e) => {
                     try {
                       ;(e.currentTarget as any)?.blur?.()
-                    } catch (_) {}
+                    } catch (_) {
+                      // 按钮失焦为视觉收口，节点卸载或不支持时忽略
+                    }
                   }}
                   sx={{
                     bgcolor: 'var(--studio-toolbar-bg)',

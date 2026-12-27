@@ -61,7 +61,7 @@ describe('收藏夹右键菜单入口', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()
@@ -78,7 +78,7 @@ describe('收藏夹右键菜单入口', () => {
     renderHook()
     const event = contextMenuEvent()
 
-    act(() => apiRef.current.openFavoriteFolderMenu(event, 'f1', 'p1'))
+    void act(() => apiRef.current.openFavoriteFolderMenu(event, 'f1', 'p1'))
 
     expect(apiRef.current.favoriteFolderMenu).toEqual({ folderId: 'f1', parentId: 'p1', x: 42, y: 77 })
     expect(event.preventDefault).toHaveBeenCalled()
@@ -89,7 +89,7 @@ describe('收藏夹右键菜单入口', () => {
     renderHook()
     const event = contextMenuEvent()
 
-    act(() => apiRef.current.openFavoriteFolderMenu(event, '', ''))
+    void act(() => apiRef.current.openFavoriteFolderMenu(event, '', ''))
 
     expect(apiRef.current.favoriteFolderMenu).toEqual({ folderId: '', parentId: '', x: 0, y: 0 })
     expect(event.preventDefault).not.toHaveBeenCalled()

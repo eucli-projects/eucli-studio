@@ -154,7 +154,7 @@ describe('侧边栏 B 的工作桌面', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

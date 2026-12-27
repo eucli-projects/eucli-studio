@@ -427,7 +427,7 @@ function ToolBlockCard(props: {
           onChange={(event) => onSetEditing((current) => ({ ...current, text: event.target.value }))}
           onKeyDown={(event) => {
             if (event.key === 'Escape') onSetEditing({ id: '', text: '' })
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) onSaveEdit(block)
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void onSaveEdit(block)
           }}
           sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'var(--studio-paper)' } }}
         />

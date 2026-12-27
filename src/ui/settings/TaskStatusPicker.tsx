@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Button, Typography } from '@mui/material'
 import { TASK_STATUS_LABELS, VISIBLE_TASK_STATUSES, type TaskStatus } from '../../domain/taskTree'
 

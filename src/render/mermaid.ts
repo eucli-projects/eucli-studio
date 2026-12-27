@@ -244,7 +244,9 @@ export function createMermaidSupport(opts: { mermaidInited: BoolRef; mermaidSvgC
           try {
             const msgEl = box?.querySelector?.('.mermaid-error-msg')
             if (msgEl instanceof HTMLElement) msgEl.textContent = '已修复，正在刷新…'
-          } catch (_) {}
+          } catch (_) {
+            // 错误卡片可能已卸载，忽略状态文本更新
+          }
 
           setMermaidFixBtnState(btn, 'ok')
 
@@ -255,7 +257,9 @@ export function createMermaidSupport(opts: { mermaidInited: BoolRef; mermaidSvgC
               const m = msgs.find((x: any) => String(x?.id || '') === messageId) || null
               if (m) controller?.renderAssistantInto?.(midEl, String(m?.content || ''))
             }
-          } catch (_) {}
+          } catch (_) {
+            // 修复完成后消息 DOM 可能已切换，忽略即时重绘失败
+          }
         })
         .catch((err) => {
           setMermaidFixBtnState(btn, 'fail')
@@ -290,7 +294,9 @@ export function createMermaidSupport(opts: { mermaidInited: BoolRef; mermaidSvgC
         state: { htmlLabels: false },
         class: { htmlLabels: false },
       })
-    } catch (_) {}
+    } catch (_) {
+      // Mermaid 重复初始化在部分版本可能抛错，忽略并继续渲染
+    }
   }
 
   // roots 是本次提交新增的顶层节点。传入时只在这些节点内找图表占位，
@@ -365,7 +371,9 @@ export function createMermaidSupport(opts: { mermaidInited: BoolRef; mermaidSvgC
         if (r && typeof r.bindFunctions === 'function') {
           try {
             r.bindFunctions(holder)
-          } catch (_) {}
+          } catch (_) {
+            // Mermaid 事件绑定为可选增强，失败不影响已生成的 SVG 展示
+          }
         }
       } catch (e) {
         if (!holder.isConnected) continue

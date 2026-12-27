@@ -43,7 +43,7 @@ describe('输入件的「在光标处插入」', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

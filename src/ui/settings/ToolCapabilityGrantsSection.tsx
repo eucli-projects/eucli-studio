@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { FormControlLabel, Stack, Switch, Typography } from '@mui/material'
 import { capabilityAccessLabel, capabilityDeliveryLabel } from '../../domain/toolCapability'
 import { SettingsListItem, SettingsPill, SettingsSection } from './SettingsSurfaces'

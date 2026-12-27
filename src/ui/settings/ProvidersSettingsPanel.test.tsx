@@ -36,7 +36,7 @@ describe('供应商设置面板列表刷新', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

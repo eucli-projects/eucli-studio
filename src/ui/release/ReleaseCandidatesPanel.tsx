@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Button, Link, Stack, Typography } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import type { ArtifactReleaseCandidate, ReleaseArtifactIdentity, ReleaseCandidatesView } from '../../domain/release'

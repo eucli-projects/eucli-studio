@@ -75,7 +75,9 @@ export function beginSwitchTrace(key: string) {
       marked.add(boundary)
       try {
         sink({ switchId: active!.switchId, boundary, key: k, sinceStartMs: Math.max(0, now() - active!.startedAt) })
-      } catch (_) {}
+      } catch (_) {
+        // 诊断追踪 sink 异常不得影响主切换流程
+      }
     },
   }
 }

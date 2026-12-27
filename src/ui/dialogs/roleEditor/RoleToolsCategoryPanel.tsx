@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { CategoryEditorSection } from '../../components/categoryEditor/CategoryEditorSection'
 import { RoleToolsSection } from './RoleToolsSection'
 

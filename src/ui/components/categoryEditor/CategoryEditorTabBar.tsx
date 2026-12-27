@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Stack, Tab, Tabs, Typography } from '@mui/material'
 import type { CategoryEditorCategory } from './categoryEditorTypes'
 

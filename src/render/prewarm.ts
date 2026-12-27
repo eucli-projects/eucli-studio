@@ -351,13 +351,17 @@ export function startRenderPrewarm(options: RenderPrewarmOptions): RenderPrewarm
     for (const task of tasks) {
       try {
         task.cancel()
-      } catch (_) {}
+      } catch (_) {
+        // 清理阶段任务可能已结束，忽略重复取消异常
+      }
     }
     tasks.clear()
     for (const run of writeRuns) {
       try {
         run.cancel()
-      } catch (_) {}
+      } catch (_) {
+        // 清理阶段写入任务可能已结束，忽略重复取消异常
+      }
     }
     writeRuns.clear()
     inFlight = 0

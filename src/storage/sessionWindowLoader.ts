@@ -318,8 +318,7 @@ export function createSessionWindowLoader(deps: SessionWindowLoaderDeps): Sessio
       .finally(() => {
         inflight.release(key, promise)
       })
-    inflight.track(key, generation, promise)
-    const state = await promise
+    const state = await inflight.track(key, generation, promise)
     return state ? settled(state) : STALE
   }
 
@@ -361,8 +360,7 @@ export function createSessionWindowLoader(deps: SessionWindowLoaderDeps): Sessio
       .finally(() => {
         inflight.release(key, promise)
       })
-    inflight.track(key, generation, promise)
-    const state = await promise
+    const state = await inflight.track(key, generation, promise)
     return state ? settled(state) : STALE
   }
 

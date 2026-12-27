@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Stack } from '@mui/material'
 import { PlaceholderSearchSection } from '../PlaceholderSearchSection'
 import { CategoryEditorSection } from '../../components/categoryEditor/CategoryEditorSection'

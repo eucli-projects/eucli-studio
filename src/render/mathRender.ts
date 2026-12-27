@@ -36,7 +36,9 @@ export function createMathRenderer() {
       }
       htmlCache.set(key, html)
       host.innerHTML = html
-    } catch (_) {}
+    } catch (_) {
+      // 单个公式渲染失败时保留原文文本，不阻断整段消息渲染
+    }
   }
 
   return { renderMathInto }

@@ -351,10 +351,13 @@ export const MessageMenusDialogs = React.memo(function MessageMenusDialogs(props
               const mid = regen.mid
               const role = regen.role
               setRegen({ mid: '', role: 'assistant' })
-              Promise.resolve()
+              void Promise.resolve()
                 .then(() => {
                   if (role === 'assistant') return controller.actions.regenerateAssistant?.(mid)
                   return controller.actions.replyFromUserMessage?.(mid)
+                })
+                .catch((err: any) => {
+                  controller?.capabilities?.ui?.showToast?.(String(err?.message || err || '重新回复失败'), { kind: 'error' })
                 })
             }}
             disabled={!regen.mid || loading || uiBusy}

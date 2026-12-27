@@ -51,7 +51,7 @@ export function createGenerationGuard(): GenerationGuard {
 // version 是调用方额外的维度（投影缓存用它携带 epoch）。
 export type InflightRegistry<T> = {
   find: (key: string, generation: number, version?: number) => Promise<T> | null
-  track: (key: string, generation: number, promise: Promise<T>, version?: number) => Promise<T>
+  track: <U extends T>(key: string, generation: number, promise: Promise<U>, version?: number) => Promise<U>
   release: (key: string, promise: Promise<T>) => void
   drop: (key: string) => void
   dropMatching: (match: (key: string) => boolean) => void
@@ -71,7 +71,7 @@ export function createInflightRegistry<T>(): InflightRegistry<T> {
     return entry.promise
   }
 
-  function track(key: string, generation: number, promise: Promise<T>, version = 0): Promise<T> {
+  function track<U extends T>(key: string, generation: number, promise: Promise<U>, version = 0): Promise<U> {
     pending.set(key, { generation, version, promise })
     return promise
   }

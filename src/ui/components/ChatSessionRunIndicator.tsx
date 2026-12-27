@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, CircularProgress, Tooltip } from '@mui/material'
 import type { ChatSessionRunStatus } from '../../domain/chatSessionRunStatus'
 

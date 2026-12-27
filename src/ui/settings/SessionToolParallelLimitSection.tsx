@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'

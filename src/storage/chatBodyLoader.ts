@@ -147,8 +147,7 @@ export function createChatBodyLoader(deps: ChatBodyLoaderDeps): ChatBodyLoader {
       .finally(() => {
         inflight.release(key, promise)
       })
-    inflight.track(key, generation, promise)
-    return promise
+    return inflight.track(key, generation, promise)
   }
 
   function peek(scope: ProjectionScope, chatIdRaw: string) {

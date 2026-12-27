@@ -329,7 +329,7 @@ function MessageRowImpl(props: MessageRowProps) {
                 onChange={(e) => onEditTextChange(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') onCancelEditMessage()
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSaveEditMessage()
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void onSaveEditMessage()
                 }}
                 sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fff' } }}
               />
@@ -479,7 +479,7 @@ function MessageRowImpl(props: MessageRowProps) {
             onChange={(e) => onEditTextChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') onCancelEditMessage()
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSaveEditMessage()
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void onSaveEditMessage()
             }}
             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#fff' } }}
           />

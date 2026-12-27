@@ -68,7 +68,9 @@ export function WallpaperViewEditorDialog(props: { controller: any; open: boolea
     event.preventDefault()
     try {
       el.setPointerCapture(event.pointerId)
-    } catch (_) {}
+    } catch (_) {
+      // 合成事件或无指针捕获能力时安全忽略
+    }
     dragRef.current = { pointerId: event.pointerId, pointerX: event.clientX, pointerY: event.clientY, view: { ...view } }
     setDragging(true)
   }
@@ -93,7 +95,9 @@ export function WallpaperViewEditorDialog(props: { controller: any; open: boolea
     setDragging(false)
     try {
       previewRef.current?.releasePointerCapture(event.pointerId)
-    } catch (_) {}
+    } catch (_) {
+      // 指针已释放或节点已卸载时安全忽略
+    }
   }
 
   const zoomBy = useEvent((factor: number) => setView((current) => ({ ...current, scale: clampWallpaperScale(current.scale * factor, current.scale) })))

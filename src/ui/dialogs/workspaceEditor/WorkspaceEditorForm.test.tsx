@@ -23,7 +23,7 @@ describe('工作区编辑分类切换', () => {
 
   afterEach(() => {
     if (root) {
-      act(() => root.unmount())
+      void act(() => root.unmount())
       root = null
     }
     host?.remove()

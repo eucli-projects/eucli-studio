@@ -2,7 +2,7 @@
 
 # verify-box-e2e：真实 `eucli-box` + `eucli-studio` 双端自动 E2E 验收原子
 
-`verify-box-e2e` 在单一仓内隔离会话 `.dev-tools/common/localinst/` 内同时拉起 **真实 `eucli-box` 业务端**、**轻量本地 OpenAI 兼容模拟大模型**、**自包含 Go 模拟供应商插件（`mock-provider-plugin/`）**、**真实 `eucli-studio` `backend-go` 侧车 + Vite 桥接** 与 **无头 Chromium/Edge 原生 CDP**，端到端验证两端真实协议协作、API/插件双模式供应商与供应商插件管理、流式对话及落盘持久化。
+`verify-box-e2e` 在单一仓内隔离会话 `.dev-tools/common/node-cdp/` 内同时拉起 **真实 `eucli-box` 业务端**、**轻量本地 OpenAI 兼容模拟大模型**、**自包含 Go 模拟供应商插件（`mock-provider-plugin/`）**、**真实 `eucli-studio` `backend-go` 侧车 + Vite 桥接** 与 **无头 Chromium/Edge 原生 CDP**，端到端验证两端真实协议协作、API/插件双模式供应商与供应商插件管理、流式对话及落盘持久化。
 
 ## 运行前提与选项（零硬编码宿主路径）
 
@@ -20,18 +20,17 @@
 - **版本兼容性门禁**：启动真实 `eucli-box` 后会携带仓根 `release.json` 中的 `eucliBoxCompatibility`（`[minimumVersion, maximumVersionExclusive)`）请求 `/api/release`，若目标 `eucli-box` 版本落在适用范围之外会立即快速失败。
 
 ```powershell
-# 推荐：通过仓根动作执行器的 -- 参数透传直接运行
-node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin <path-to-eucli-box.exe>
-
-# 透传多个参数（如复用已编译侧车，或指定源码仓自动编译）
-node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin <path-to-eucli-box.exe> --backend-exe <path-to-backend.exe>
-node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-repo <path-to-eucli-box-repo>
-
-# 或直调原子脚本
+# 直调原子脚本（指定真实 eucli-box 二进制或源码仓）
 node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin <path-to-eucli-box.exe>
+node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin <path-to-eucli-box.exe> --backend-exe <path-to-backend.exe>
+node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-repo <path-to-eucli-box-repo>
 
-# 运行离线单元测试（二进制解析优先级、自包含 Go 模拟供应商插件协议与 OpenAI SSE 模拟上游）
-node scripts/run-eucli-actions.mjs atom-test-box-e2e
+# 或预设环境变量后经仓根动作执行器运行
+$env:EUCLI_BOX_BIN = "<path-to-eucli-box.exe>"
+go -C .dev-tools run ./cmd/run-actions --root .. atom-e2e-with-box
+
+# 运行离线单元测试
+go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 ```
 
 ## 覆盖的端到端链路
@@ -47,7 +46,7 @@ node scripts/run-eucli-actions.mjs atom-test-box-e2e
 
 ## 云端 CI 工作流
 
-独立跨仓工作流 [`.github/workflows/e2e-with-box.yml`](../../../.github/workflows/e2e-with-box.yml) 在 PR/push 时与 `ci.yml` 并列运行，于 `windows-latest` 上联合检出 `eucli-studio` 与 `eucli-projects/eucli-box`，现场编译真实 `eucli-box.exe` 并经 `node scripts/run-eucli-actions.mjs atom-e2e-with-box -- --box-bin ...` 执行本原子；同时支持手动 `workflow_dispatch` 传入可选输入 `box_ref`（默认 `main`，可指定 `eucli-box` 分支、标签或提交 SHA）。
+独立跨仓工作流 [`.github/workflows/e2e-with-box.yml`](../../../.github/workflows/e2e-with-box.yml) 在 PR/push 时与 `ci.yml` 并列运行，于 `windows-latest` 上联合检出 `eucli-studio` 与 `eucli-projects/eucli-box`，现场编译真实 `eucli-box.exe` 并执行 `node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin ...`；同时支持手动 `workflow_dispatch` 传入可选输入 `box_ref`（默认 `main`，可指定 `eucli-box` 分支、标签或提交 SHA）。
 
 <!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/run.mjs @ 52231b545824 -->
 <!-- edm-dep: .dev-tools/general-verification-tools/verify-box-e2e/box-runner.mjs @ 52231b545824 -->

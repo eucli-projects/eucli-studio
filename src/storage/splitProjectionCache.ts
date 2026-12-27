@@ -232,8 +232,7 @@ export function createSplitProjectionCache(deps: SplitProjectionCacheDeps) {
       .finally(() => {
         inflight.release(CATALOG_KEY, promise)
       })
-    inflight.track(CATALOG_KEY, generation, promise, epoch)
-    return promise
+    return inflight.track(CATALOG_KEY, generation, promise, epoch)
   }
 
   function peekChatIndex(scope: SessionIndexScope): ChatIndexSnapshot | null {
@@ -278,8 +277,7 @@ export function createSplitProjectionCache(deps: SplitProjectionCacheDeps) {
       .finally(() => {
         inflight.release(key, promise)
       })
-    inflight.track(key, generation, promise, epoch)
-    return promise
+    return inflight.track(key, generation, promise, epoch)
   }
 
   // captureChatIndexScope 记录「发起读取时」的代数与 epoch。
