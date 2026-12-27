@@ -1,9 +1,13 @@
 import { registerEbRoleRunCard } from '../domain/activeRunCards'
+import {
+  applyRunInterjectionQueueProjection,
+  clearRunInterjectionQueueProjection,
+} from '../domain/runInterjectionQueue'
 import { settleRunInState } from '../domain/runTerminal'
 import { activateComposerDraftForCurrentSession } from '../domain/sessionComposerDrafts'
-import { refreshScopes } from '../domain/uiRefreshScope'
+import { COMPOSER_REFRESH_SCOPE, refreshScopes } from '../domain/uiRefreshScope'
 import { workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
-import { getRunState, isTerminalRunStatus, listActiveRoleRuns, type EbRunState } from './ebRoleRun'
+import { getRunState, isTerminalRunStatus, listActiveRoleRuns, listRunInterjections, type EbRunState } from './ebRoleRun'
 import type { RunProbe } from './runProbe'
 import type { AiChatShowToast } from '../gateway/capabilities'
 
@@ -112,12 +116,27 @@ export function createControllerBootstrap(deps: {
           let latest = await getRunState(netRequest, runId).catch(() => initialRun)
           if (syncRunCard(latest)) emitScope(refreshScopes.runCards())
           if (!isTerminalRunStatus(latest.status)) {
+            const queueSnap = await listRunInterjections(netRequest, runId).catch(() => null)
+            if (queueSnap && !isDisposed()) {
+              if (applyRunInterjectionQueueProjection(state, {
+                ...queueSnap,
+                roleId: latest.roleId,
+                workspaceId: (latest as any)?.workspaceId,
+              })) {
+                emitScope(COMPOSER_REFRESH_SCOPE)
+              }
+            }
+          }
+          if (!isTerminalRunStatus(latest.status)) {
             latest = await runProbe.track(latest, (nextRun) => {
               latest = nextRun
               if (syncRunCard(nextRun)) emitScope(refreshScopes.runCards())
             })
           }
           if (isDisposed()) return
+          if (clearRunInterjectionQueueProjection(state, runId)) {
+            emitScope(COMPOSER_REFRESH_SCOPE)
+          }
           const roleId = String(latest?.roleId || '').trim()
           const workspaceId = String((latest as any)?.workspaceId || '').trim()
           const sessionId = String(latest?.sessionId || '').trim()

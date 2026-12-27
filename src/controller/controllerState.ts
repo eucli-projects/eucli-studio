@@ -15,6 +15,8 @@ export function createInitialControllerState() {
   return {
     loading: true,
     activeRunCards: [] as any[],
+    runInterjectionsByRunId: {} as Record<string, any>,
+    restoredInterjectionBatches: [] as string[],
     sessionComposerDrafts: {} as Record<string, any>,
     activeSessionComposerDraftKey: '',
     modal: '',

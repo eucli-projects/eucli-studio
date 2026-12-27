@@ -97,7 +97,7 @@ func eventPayloadIsTerminal(payload json.RawMessage) bool {
 
 func isTerminalRunEventType(kind string) bool {
 	switch strings.TrimSpace(kind) {
-	case "run_completed", "run_failed", "run_cancelled", "run_canceled":
+	case "run_completed", "run_failed", "run_cancelled", "run_canceled", "run_interjection_queue_updated":
 		return true
 	default:
 		return false

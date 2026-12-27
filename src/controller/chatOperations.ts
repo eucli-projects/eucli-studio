@@ -18,6 +18,8 @@ export function createChatOperations(deps: ChatOperationsDeps) {
     addDraftImagesFromFiles: draftOperations.addDraftImagesFromFiles,
     sendChat: runOperations.sendChat,
     stopSending: runOperations.stopSending,
+    removeRunInterjection: runOperations.removeRunInterjection,
+    clearRunInterjections: runOperations.clearRunInterjections,
     regenerateAssistantMessage: runOperations.regenerateAssistantMessage,
     replyFromUserMessage: runOperations.replyFromUserMessage,
     createParallelBranchFromAssistantMessage: branchOperations.createParallelBranchFromAssistantMessage,

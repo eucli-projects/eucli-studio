@@ -12,9 +12,15 @@ import { CHAT_DEFAULT_BRANCH_ID } from '../domain/constants'
 import { findEbRoleRunCard, isRunSettled, isTerminalEbRunStatus, registerEbRoleRunCard, updateEbRoleRunCard } from '../domain/activeRunCards'
 import { writeChatRunStatus } from '../domain/chatSessionRunStatus'
 import { assistantRunStatusFromRunStatus, settleRunInState } from '../domain/runTerminal'
+import {
+  applyRunInterjectionQueueProjection,
+  clearRunInterjectionQueueProjection,
+  normalizeRunInterjectionQueueUpdate,
+  restoreReturnedInterjectionsToSessionDraft,
+} from '../domain/runInterjectionQueue'
 import { isLifecycleRunEventType, readRunEventEnvelope, readRunLifecycleSnapshot } from '../protocol/runEventContract'
 import { workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
-import { messageRefreshScope, refreshScopes } from '../domain/uiRefreshScope'
+import { COMPOSER_REFRESH_SCOPE, messageRefreshScope, refreshScopes } from '../domain/uiRefreshScope'
 
 type DirectEventSubscription = (listener: (event: any) => void) => () => void
 type RunEventTargetKind = 'role' | 'workspace'
@@ -183,13 +189,14 @@ function normalizeRuntimeVisibleMessage(raw: any, fallback: { parentMessageId?: 
   if (!message) return null
   const id = String(message.id || '').trim()
   const type = String(message.type || message.role || '').trim()
-  if (!id || (type !== 'assistant' && type !== CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT)) return null
+  if (!id || (type !== 'assistant' && type !== 'user' && type !== CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT)) return null
 
   const out = normalizeChatMessage(message, { activeBranchId: fallback.branchId || CHAT_DEFAULT_BRANCH_ID, toolMessagesAsAssistant: true })
+  const role = type === 'user' ? 'user' : 'assistant'
   writeChatMessageFields(out, {
     id,
     type,
-    role: 'assistant',
+    role,
     parentMid: normalizeMessageParentMid(message) || String(fallback.parentMessageId || '').trim(),
     branchId: String(message.branchId || '').trim() ? normalizeBranchId(message.branchId) : '',
     createdAt: normalizeTimeMs(message.createdAt, fallback.eventTime),
@@ -270,6 +277,9 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           messageIds: [snapshot.lastMessageId, snapshot.inputMessageId],
         }, card)
       })
+      if (clearRunInterjectionQueueProjection(state, runId)) {
+        scheduleScope(COMPOSER_REFRESH_SCOPE)
+      }
       const target = runEventTarget(snapshot.roleId, snapshot.workspaceId)
       scheduleSession(target.targetKind, target.targetId, snapshot.sessionId)
       return true
@@ -327,13 +337,21 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     const parent = parentMid ? chat.messages.find((item: any) => String(item?.id || '').trim() === parentMid) || null : null
     const branchId = normalizeBranchId(incomingMessage.branchId || parent?.branchId || CHAT_DEFAULT_BRANCH_ID)
 
+    const rawMessageType = String(incomingMessage.type || '').trim()
+    const messageType = rawMessageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
+      ? CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
+      : rawMessageType === 'user'
+        ? 'user'
+        : 'assistant'
+    const messageRole = messageType === 'user' ? 'user' : 'assistant'
+
     let message = chat.messages.find((item: any) => String(item?.id || '').trim() === messageId) || null
     const isNewMessage = !message
     const metaFactsChanged = !isNewMessage && hasMessageMetaFactsChanged(message, incomingMessage)
     if (!message) {
       message = incomingMessage
-      // 运行期独占标记：消息已进入前台生成，后台快照尚未确认。
-      markRuntimeMessageInFlight(message)
+      // 用户插话与异步工具返回在广播前已由内核持久化，只有助手消息需要运行期在途标记。
+      if (messageType === 'assistant') markRuntimeMessageInFlight(message)
       appendChatMessage(chat, message)
     } else {
       const liveOutputs = collectPartLiveOutputs(message)
@@ -342,9 +360,8 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       writeChatMessageFields(message, nextFields)
     }
 
-    const messageType = String(incomingMessage.type || '').trim() === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT ? CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT : 'assistant'
     const structuralFields: ChatMessageFields = {
-      role: 'assistant',
+      role: messageRole,
       type: messageType,
       branchId,
       updatedAt: Math.max(Number(message.updatedAt || 0), eventTime),
@@ -380,15 +397,18 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
           messageIds: [messageId, parentMid],
         }, findEbRoleRunCard(state, runId))
       })
+      if (clearRunInterjectionQueueProjection(state, runId)) {
+        scheduleScope(COMPOSER_REFRESH_SCOPE)
+      }
     } else if (!isRunSettled(state, runId)) {
       const patch: any = {
         runId,
         roleId,
         workspaceId,
         sessionId,
-        inputMessageId: parentMid,
+        inputMessageId: messageType === 'user' ? messageId : parentMid,
         lastMessageId: messageId,
-        anchorMessageId: parentMid,
+        anchorMessageId: messageType === 'user' ? messageId : parentMid,
         dependencyMessageIds: Array.isArray(payload?.dependencyMessageIds) ? payload.dependencyMessageIds : [],
         status: String(payload.status || 'running').trim() || 'running',
         stream: !!payload.stream,
@@ -415,28 +435,29 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
       })
     }
 
-    // 列表结构事实：新消息落地、终态、运行状态变化、异步工具返回。
+    // 列表结构事实：新消息落地、终态、运行状态变化、异步工具返回、消费后的用户插话。
     // 其余（正文/思考/工具片段的常规推进）只写内存，不写投影、不广播。
     const listStructureChanged =
       isNewMessage ||
       !!terminalStatus ||
       runStatusChanged ||
+      messageType === 'user' ||
       messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
     if (listStructureChanged) {
       const fallbackTitle = targetKind === 'workspace' ? '工作区会话' : '新聊天'
       publishChatListFacts(box, chat, targetKind, targetId, fallbackTitle)
     }
 
-    scheduleRuntimeChatChanged(targetKind, targetId, chat, messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT)
+    scheduleRuntimeChatChanged(targetKind, targetId, chat, messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT || messageType === 'user')
 
-    // 范围分发：一次运行中，除了“新消息首次挂载”“终止态”“异步工具返回”这几个
+    // 范围分发：一次运行中，除了“新消息首次挂载”“终止态”“异步工具返回”“消费后的用户插话”这几个
     // 影响面更大的变化，其余（思考/正文推进、工具片段与实时输出）都只动这一条消息，
-    // 走消息范围，不惊动整页。工具卡就在该消息内容区里，由消息范围驱动更新；
-    // 异步工具返回消息不在该内容区渲染，必须让整个会话页重渲染。
+    // 走消息范围，不惊动整页。
     const needsSessionRescope =
       isNewMessage ||
       metaFactsChanged ||
       isTerminalEbRunStatus(payload.status) ||
+      messageType === 'user' ||
       messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT
     if (needsSessionRescope) {
       scheduleSession(targetKind, targetId, sessionId)
@@ -701,6 +722,24 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     return changed
   }
 
+  // applyRunInterjectionQueueUpdate 把内核广播的插话队列事实投影到输入区：
+  // 只刷新 composer 范围，不惊动消息列表与侧边栏；取消/失败退回时自动无损回填输入框草稿。
+  function applyRunInterjectionQueueUpdate(runIdRaw: unknown, raw: unknown) {
+    const state = deps.getState()
+    if (!state) return false
+    const update = normalizeRunInterjectionQueueUpdate(raw, runIdRaw)
+    if (!update) return false
+    let changed = applyRunInterjectionQueueProjection(state, update)
+    if (update.action === 'returned' && update.returnedItems.length > 0) {
+      const restored = restoreReturnedInterjectionsToSessionDraft(state, update)
+      if (restored) changed = true
+    }
+    if (changed) {
+      scheduleScope(COMPOSER_REFRESH_SCOPE)
+    }
+    return changed
+  }
+
   // applyRunEvent 是事件分发的唯一入口：先由协议契约解析信封，
   // 运行身份只取信封 runId；载荷内任何 id 都不参与身份判定。
   function applyRunEvent(raw: unknown) {
@@ -709,6 +748,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     const { runId, type, payload } = envelope
     if (type === 'assistant_message_delta') return applyAssistantMessageDelta(runId, payload)
     if (type === 'assistant_message_update' || type === 'run_message_update') return applyAssistantMessageUpdate(runId, payload)
+    if (type === 'run_interjection_queue_updated') return applyRunInterjectionQueueUpdate(runId, payload)
     if (type === 'async_tool_task_update') return applyAsyncToolTaskUpdate(payload)
     if (type === 'tool_output_update') return applyToolOutputUpdate(payload)
     if (isLifecycleRunEventType(type)) return applyRunStateEvent(runId, payload)

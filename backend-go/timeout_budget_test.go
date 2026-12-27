@@ -53,6 +53,16 @@ func TestEBTimeoutClassSeparatesReadsAndCommands(t *testing.T) {
 	if got := ebTimeoutClass(ebRequest{Method: "POST", Path: "/api/runs/run-1/cancel"}); got != timeoutClassInteraction {
 		t.Fatalf("cancel class = %v, want interaction", got)
 	}
+	// 撤销或清空排队插话也是交互命令：必须归交互预算。
+	if got := ebTimeoutClass(ebRequest{Method: "DELETE", Path: "/api/runs/run-1/interjections/inj-1"}); got != timeoutClassInteraction {
+		t.Fatalf("delete single interjection class = %v, want interaction", got)
+	}
+	if got := ebTimeoutClass(ebRequest{Method: "DELETE", Path: "/api/runs/run-1/interjections"}); got != timeoutClassInteraction {
+		t.Fatalf("clear interjections class = %v, want interaction", got)
+	}
+	if got := ebTimeoutClass(ebRequest{Method: "POST", Path: "/api/runs/run-1/interjections"}); got != timeoutClassBackground {
+		t.Fatalf("enqueue interjection class = %v, want background", got)
+	}
 }
 
 func TestMethodTimeoutClassTreatsWritesAsBackground(t *testing.T) {

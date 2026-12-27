@@ -317,7 +317,7 @@ async function handleRoleAndSessionRoutes({ req, res, method, pathname, state, b
   return false
 }
 
-async function handleRunRoutes({ req, res, method, pathname, state, broadcastEvent, broadcastSessionChange, executeMockRun }) {
+async function handleRunRoutes({ req, res, method, pathname, state, broadcastEvent, broadcastSessionChange, executeMockRun, interjections }) {
   if (method === 'GET' && pathname === '/api/runs') {
     const active = Array.from(state.runs.values())
       .filter((r) => r.status === 'running' || r.status === 'created' || r.status === 'waiting_confirmation')
@@ -399,6 +399,9 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
     executeMockRun(runState, role, session, userMsg, body)
     return true
   }
+  if (interjections && (await interjections.handleRequest(req, res, method, pathname))) {
+    return true
+  }
   const runCancelMatch = /^\/api\/runs\/([^/]+)\/cancel$/.exec(pathname)
   if (runCancelMatch && method === 'POST') {
     const runId = decodeURIComponent(runCancelMatch[1])
@@ -406,6 +409,7 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
     if (runState && runState.status === 'running') {
       runState.status = 'cancelled'
       runState.updatedAt = new Date().toISOString()
+      interjections?.returnAllOnTerminal(runState, 'cancelled')
       broadcastEvent({
         id: state.nextId('evt'),
         runId,

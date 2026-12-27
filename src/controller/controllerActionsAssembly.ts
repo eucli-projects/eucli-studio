@@ -373,6 +373,8 @@ export function assembleControllerActions(deps: {
     showToast: api.ui?.showToast,
     sendChat: chatOps.sendChat,
     stopSending: chatOps.stopSending,
+    removeRunInterjection: chatOps.removeRunInterjection,
+    clearRunInterjections: chatOps.clearRunInterjections,
     regenerateAssistantMessage: chatOps.regenerateAssistantMessage,
     replyFromUserMessage: chatOps.replyFromUserMessage,
     createParallelBranchFromAssistantMessage: chatOps.createParallelBranchFromAssistantMessage,

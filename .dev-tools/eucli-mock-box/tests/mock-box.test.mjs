@@ -190,3 +190,121 @@ test('streaming chat run broadcasts deltas over /ws/events and persists conversa
     true,
   )
 })
+
+test('mid-run interjection queue supports enqueue/remove/clear, safe-point batch consume, and cancel return', async (t) => {
+  const server = await startMockBoxServer({ migrating: false, chunkDelayMs: 60 })
+  t.after(() => server.close())
+
+  const ws = new WebSocket(`${server.wsUrl}?token=${encodeURIComponent(server.apiKey)}`)
+  t.after(() => {
+    try {
+      ws.close()
+    } catch {
+      // ignore
+    }
+  })
+
+  const events = []
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('WS open timeout')), 5_000)
+    ws.addEventListener('open', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+    ws.addEventListener('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+  })
+  ws.addEventListener('message', (event) => {
+    events.push(JSON.parse(String(event.data)))
+  })
+
+  // Start slow run and enqueue 2 interjections, remove 1, let remaining 1 be consumed at turn safe point
+  const runResp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      message: 'FIRST-TURN',
+      stream: true,
+    }),
+  })
+  assert.equal(runResp.status, 201)
+  const run = (await runResp.json()).data
+
+  const enq1 = await fetch(`${server.baseUrl}/api/runs/${run.id}/interjections`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'KEEP-INTERJECTION' }),
+  })
+  assert.equal(enq1.status, 201)
+  const enq2 = await fetch(`${server.baseUrl}/api/runs/${run.id}/interjections`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'REMOVE-INTERJECTION' }),
+  })
+  assert.equal(enq2.status, 201)
+  const enq2Data = (await enq2.json()).data
+
+  const delResp = await fetch(`${server.baseUrl}/api/runs/${run.id}/interjections/${enq2Data.item.id}`, {
+    method: 'DELETE',
+    headers: compatHeaders(),
+  })
+  assert.equal(delResp.status, 200)
+  const delData = (await delResp.json()).data
+  assert.equal(delData.items.length, 1)
+
+  const deadline = Date.now() + 8_000
+  while (Date.now() < deadline && !events.some((e) => e.runId === run.id && e.type === 'run_completed')) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  assert.equal(events.some((e) => e.runId === run.id && e.type === 'run_completed'), true)
+  assert.equal(
+    events.some((e) => e.runId === run.id && e.type === 'run_interjection_queue_updated' && e.payload?.action === 'consumed'),
+    true,
+  )
+
+  // Post-completion enqueue must fail with 409 runtime.run_not_active
+  const late = await fetch(`${server.baseUrl}/api/runs/${run.id}/interjections`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'TOO-LATE' }),
+  })
+  assert.equal(late.status, 409)
+  assert.equal((await late.json()).error.code, 'runtime.run_not_active')
+
+  // Start another run, enqueue, then cancel -> returned event carries original text
+  const run2Resp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      message: 'CANCEL-TURN',
+      stream: true,
+    }),
+  })
+  const run2 = (await run2Resp.json()).data
+  await fetch(`${server.baseUrl}/api/runs/${run2.id}/interjections`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'RETURN-ME-ON-CANCEL' }),
+  })
+  await fetch(`${server.baseUrl}/api/runs/${run2.id}/cancel`, {
+    method: 'POST',
+    headers: compatHeaders(),
+  })
+
+  const deadline2 = Date.now() + 5_000
+  while (Date.now() < deadline2 && !events.some((e) => e.runId === run2.id && e.type === 'run_cancelled')) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  const returnedEvt = events.find(
+    (e) => e.runId === run2.id && e.type === 'run_interjection_queue_updated' && e.payload?.action === 'returned',
+  )
+  assert.ok(returnedEvt, 'expected returned interjection event on cancel')
+  assert.equal(returnedEvt.payload.returnedItems[0].message, 'RETURN-ME-ON-CANCEL')
+})
+

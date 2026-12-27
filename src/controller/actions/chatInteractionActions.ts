@@ -12,6 +12,8 @@ export function createChatInteractionActions(deps: {
   showToast?: AiChatShowToast
   sendChat: (opts?: any) => any
   stopSending: (runId?: any) => any
+  removeRunInterjection: (runId: string, interjectionId: string) => any
+  clearRunInterjections: (runId: string) => any
   regenerateAssistantMessage: (assistantMid: string, opts?: any) => any
   replyFromUserMessage: (userMid: string, opts?: any) => any
   createParallelBranchFromAssistantMessage: (assistantMid: string) => any
@@ -37,7 +39,7 @@ export function createChatInteractionActions(deps: {
   ensureWorkspaceChatLoaded: (workspaceId: string, roleId: string, chatId: string) => Promise<any>
   loadStickersFromSource: () => Promise<any>
 }) {
-  const { state, emitScope, showToast, sendChat, stopSending, regenerateAssistantMessage, replyFromUserMessage, createParallelBranchFromAssistantMessage, switchBranchByAssistantSibling, setActiveBranch, submitToolConfirmationDecision, deleteMessage, deleteMessageSubtree, editMessage, editMessageBlock, deleteMessageBlock, cleanMessageReasoning, cleanSessionReasoning, captureChatSettingsTarget, currentChatForSettingsTarget, isActiveChatSettingsTarget, applyChatSettingsAction, isChatModelActionPending, aiGenerateChatTitle, aiGenerateStickerName, reloadRoleSession, reloadWorkspaceSession, ensureWorkspaceChatLoaded, loadStickersFromSource } = deps
+  const { state, emitScope, showToast, sendChat, stopSending, removeRunInterjection, clearRunInterjections, regenerateAssistantMessage, replyFromUserMessage, createParallelBranchFromAssistantMessage, switchBranchByAssistantSibling, setActiveBranch, submitToolConfirmationDecision, deleteMessage, deleteMessageSubtree, editMessage, editMessageBlock, deleteMessageBlock, cleanMessageReasoning, cleanSessionReasoning, captureChatSettingsTarget, currentChatForSettingsTarget, isActiveChatSettingsTarget, applyChatSettingsAction, isChatModelActionPending, aiGenerateChatTitle, aiGenerateStickerName, reloadRoleSession, reloadWorkspaceSession, ensureWorkspaceChatLoaded, loadStickersFromSource } = deps
 
   // 标题既在 target 的会话列表里，也在当前会话的顶栏里：两个地址一起通知。
   function emitChatTitle(kind: 'role' | 'workspace', targetId: string, chatId: string) {
@@ -54,6 +56,9 @@ export function createChatInteractionActions(deps: {
     stop: (runId?: any) => {
       stopSending(runId).catch(() => {})
     },
+    removeRunInterjection: (runId: any, interjectionId: any) =>
+      removeRunInterjection(String(runId || ''), String(interjectionId || '')),
+    clearRunInterjections: (runId: any) => clearRunInterjections(String(runId || '')),
     regenerateAssistant: (assistantMid: any, opts?: any) => regenerateAssistantMessage(String(assistantMid || ''), opts && typeof opts === 'object' ? opts : undefined),
     replyFromUserMessage: (userMid: any, opts?: any) => replyFromUserMessage(String(userMid || ''), opts && typeof opts === 'object' ? opts : undefined),
     createBranchFromAssistant: (assistantMid: any) => createParallelBranchFromAssistantMessage(String(assistantMid || '')),
