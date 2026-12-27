@@ -55,6 +55,10 @@ export function ComposerInputControls(props: {
 
   const [value, onChange] = useComposerDraftValue({ controller, draftKey, draftRevision, initialValue })
   const sendDisabled = disabled || (!String(value || '').trim() && !hasDraftNonText)
+  const isInterjectMode = !!activeStopRunId
+  const inputPlaceholder = isInterjectMode
+    ? '运行中可继续输入插话，当前回合完成后自动发送…（Enter 排队 / Shift+Enter 换行；支持粘贴图片）'
+    : undefined
 
   // 工具条的下限就是动作列的高度：停止是否在场都占同一块空间。
   const toolbarMinHeight = `${COMPOSER_ACTION_COLUMN_HEIGHT}px`
@@ -64,6 +68,7 @@ export function ComposerInputControls(props: {
     <>
       <ComposerTextArea
         {...areaProps}
+        placeholder={inputPlaceholder}
         value={value}
         onChange={onChange}
         onEnter={onSend}
@@ -102,7 +107,15 @@ export function ComposerInputControls(props: {
             </Button>
           ) : null}
 
-          <Button variant="contained" color="primary" onClick={onSend} disabled={sendDisabled} sx={composerActionButtonSx}>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={onSend}
+            disabled={sendDisabled}
+            data-send-mode={isInterjectMode ? 'interject' : 'send'}
+            title={isInterjectMode ? '排入插话队列（当前回合完成后自动发送）' : '发送消息'}
+            sx={composerActionButtonSx}
+          >
             发送
           </Button>
         </Box>

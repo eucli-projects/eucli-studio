@@ -18,6 +18,8 @@ export type AiChatController = {
   getMessageById: (mid: string) => any
   // 读取当前会话的实时输入草稿（输入区独立更新）。
   getComposerDraft: () => any
+  // 读取指定运行当前尚未消费的插话队列投影（唯一事实源来自内核事件与接口）。
+  getRunInterjections?: (runId: string) => any[]
   fmtTime: (ts: any) => string
   activeRole: () => any
   activeChat: () => any

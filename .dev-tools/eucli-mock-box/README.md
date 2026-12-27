@@ -8,7 +8,9 @@
 
 - `state.mjs`：确定性内存业务状态（版本与迁移阶段、API 模式与插件模式双供应商、已装供应商插件、双角色与初始会话、能力清单等）。
 - `ws.mjs`：基于 Node 原生 `http.Server` 升级事件的零依赖 RFC 6455 WebSocket 编解码实现，承载 `/ws/events` 实时运行事件与会话变更推送。
-- `server.mjs`：HTTP/WS 协议路由与流式对话运行引擎；支持迁移期启动闸门（仅放行 `/api/release` 返回实时进度，拦截其余业务路由返回 `503`）与程序化/HTTP 触发平滑切换至 `ready`。
+- `server.mjs`：HTTP/WS 协议路由与迁移期启动闸门（仅放行 `/api/release` 返回实时进度，拦截其余业务路由返回 `503`）及程序化/HTTP 触发平滑切换至 `ready`。
+- `run-engine.mjs`：流式对话运行引擎，支持回合安全点批量消费插话队列并开启下一轮流式回复。
+- `interjections.mjs`：运行中插话队列状态、HTTP CRUD 路由与取消退回事件实现。
 - `cli.mjs`：独立命令行启动入口，方便本地联调或独立运行。
 - `index.mjs`：供验证原子导入的统一编程入口。
 

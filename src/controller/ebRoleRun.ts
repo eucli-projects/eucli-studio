@@ -1,4 +1,8 @@
 import { assignErrorPayload, normalizeErrorPayload, type ErrorPayload } from '../domain/errorPayload'
+import {
+  normalizeRunInterjectionItem,
+  type RunInterjectionItem,
+} from '../domain/runInterjectionQueue'
 
 // 超时预算统一由 protocol/timeoutBudget 提供（healthCheck 签发 + 方法类推导）。
 // 本模块不持有任何数字常量：请求只描述「做什么」，预算由传输层决定。
@@ -112,6 +116,82 @@ export async function cancelRoleRun(netRequest: EbNetRequest, runId: string) {
   await netRequest({ method: 'POST', path: `/api/runs/${encodeURIComponent(id)}/cancel` })
 }
 
+export type EbRunInterjectionQueueResponse = {
+  runId: string
+  sessionId: string
+  item: RunInterjectionItem | null
+  revision: number
+  items: RunInterjectionItem[]
+  updatedAt: string
+}
+
+function normalizeInterjectionQueueResponse(raw: any, fallbackRunId: string): EbRunInterjectionQueueResponse {
+  const body = raw && typeof raw === 'object' ? raw : {}
+  const items = (Array.isArray(body.items) ? body.items : [])
+    .map(normalizeRunInterjectionItem)
+    .filter((item: RunInterjectionItem | null): item is RunInterjectionItem => item !== null)
+  const item = normalizeRunInterjectionItem(body.item)
+  const revision = Math.max(0, Math.floor(Number(body.revision || 0)))
+  return {
+    runId: String(body.runId || fallbackRunId || '').trim(),
+    sessionId: String(body.sessionId || '').trim(),
+    item,
+    revision: Number.isFinite(revision) ? revision : 0,
+    items,
+    updatedAt: String(body.updatedAt || '').trim(),
+  }
+}
+
+export async function listRunInterjections(netRequest: EbNetRequest, runId: string) {
+  const id = String(runId || '').trim()
+  if (!id) throw new Error('run id 无效')
+  const response = await netRequest({ method: 'GET', path: `/api/runs/${encodeURIComponent(id)}/interjections` })
+  return normalizeInterjectionQueueResponse(response?.body, id)
+}
+
+export async function enqueueRunInterjection(
+  netRequest: EbNetRequest,
+  runId: string,
+  input: { message?: string; attachments?: any[] },
+) {
+  const id = String(runId || '').trim()
+  if (!id) throw new Error('run id 无效')
+  const message = String(input?.message || '').trim()
+  const attachments = Array.isArray(input?.attachments) ? input.attachments : []
+  if (!message && !attachments.length) throw new Error('插话内容不能为空')
+  const body: Record<string, unknown> = {}
+  if (message) body.message = message
+  if (attachments.length) body.attachments = attachments
+  const response = await netRequest({
+    method: 'POST',
+    path: `/api/runs/${encodeURIComponent(id)}/interjections`,
+    body,
+  })
+  return normalizeInterjectionQueueResponse(response?.body, id)
+}
+
+export async function removeRunInterjection(netRequest: EbNetRequest, runId: string, interjectionId: string) {
+  const id = String(runId || '').trim()
+  const itemId = String(interjectionId || '').trim()
+  if (!id) throw new Error('run id 无效')
+  if (!itemId) throw new Error('插话条目无效')
+  const response = await netRequest({
+    method: 'DELETE',
+    path: `/api/runs/${encodeURIComponent(id)}/interjections/${encodeURIComponent(itemId)}`,
+  })
+  return normalizeInterjectionQueueResponse(response?.body, id)
+}
+
+export async function clearRunInterjections(netRequest: EbNetRequest, runId: string) {
+  const id = String(runId || '').trim()
+  if (!id) throw new Error('run id 无效')
+  const response = await netRequest({
+    method: 'DELETE',
+    path: `/api/runs/${encodeURIComponent(id)}/interjections`,
+  })
+  return normalizeInterjectionQueueResponse(response?.body, id)
+}
+
 export async function submitToolConfirmation(netRequest: EbNetRequest, input: { decisionId: string; approved: boolean; rememberForSession?: boolean; reason?: string }) {
   const decisionId = String(input.decisionId || '').trim()
   if (!decisionId) throw new Error('确认项无效')
@@ -166,6 +246,19 @@ export function isRunMissingError(error: unknown) {
   const code = String((error as any)?.code || '').trim()
   // 业务端错误码唯一的权威来源：agent-runtime-system 的 runtime.not_found。
   return code === 'runtime.not_found'
+}
+
+// isRunNotActiveError 判定目标运行已不在运行中（已结束或已被回收）：
+// 用于插话竞态时平滑回退为发起新一轮运行。
+export function isRunNotActiveError(error: unknown) {
+  const code = String((error as any)?.code || '').trim()
+  return code === 'runtime.run_not_active' || code === 'runtime.not_found'
+}
+
+// isInterjectionUnsupportedError 判定目标运行属于不可插话的非对话运行（如 /compact）。
+export function isInterjectionUnsupportedError(error: unknown) {
+  const code = String((error as any)?.code || '').trim()
+  return code === 'runtime.interjection_unsupported'
 }
 
 export function runStateFailureError(state: EbRunState) {

@@ -13,6 +13,8 @@ import {
   summarizeSession,
 } from './state.mjs'
 import { acceptWebSocket, rejectUpgrade } from './ws.mjs'
+import { createMockInterjectionController } from './interjections.mjs'
+import { createMockRunExecutor } from './run-engine.mjs'
 
 function parseSemver(raw) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(raw || '').trim())
@@ -114,17 +116,6 @@ function readJsonBody(req) {
   })
 }
 
-function splitReplyIntoChunks(replyText) {
-  const chars = Array.from(String(replyText || ''))
-  if (chars.length <= 6) return [chars.join('')]
-  const size = Math.max(1, Math.ceil(chars.length / 3))
-  const chunks = []
-  for (let i = 0; i < chars.length; i += size) {
-    chunks.push(chars.slice(i, i + size).join(''))
-  }
-  return chunks
-}
-
 function defaultReplyBuilder(runRequest) {
   return `MockBox 回复：已收到「${String(runRequest.message || '').trim()}」`
 }
@@ -133,7 +124,7 @@ export async function startMockBoxServer(options = {}) {
   const host = String(options.host || '127.0.0.1')
   const requestedPort = Number.isInteger(options.port) ? options.port : 0
   const apiKey = options.apiKey !== undefined ? String(options.apiKey) : DEFAULT_API_KEY
-  const chunkDelayMs = Number.isFinite(options.chunkDelayMs) ? Math.max(0, Number(options.chunkDelayMs)) : 25
+  let chunkDelayMs = Number.isFinite(options.chunkDelayMs) ? Math.max(0, Number(options.chunkDelayMs)) : 25
   const replyBuilder = typeof options.replyBuilder === 'function' ? options.replyBuilder : defaultReplyBuilder
 
   const state = createMockBoxState(options)
@@ -172,6 +163,14 @@ export async function startMockBoxServer(options = {}) {
     })
   }
 
+  const interjections = createMockInterjectionController({
+    state,
+    broadcastEvent,
+    sendData,
+    sendError,
+    readJsonBody,
+  })
+
   const resolveRequestModel = (role, modelOverride) => {
     if (modelOverride && modelOverride.providerId && modelOverride.modelId) {
       const provider = state.providers.get(modelOverride.providerId)
@@ -194,116 +193,16 @@ export async function startMockBoxServer(options = {}) {
     }
   }
 
-  const executeMockRun = (runState, role, session, userMsg, requestBody) => {
-    const assistantMsgId = state.nextId('msg-assistant')
-    const createdAt = new Date().toISOString()
-    const replyText = String(replyBuilder({ ...requestBody, roleId: role.id, sessionId: session.id }))
-    const chunks = splitReplyIntoChunks(replyText)
-    const requestModel = resolveRequestModel(role, requestBody.modelOverride)
-
-    const isCancelled = () => {
-      const live = state.runs.get(runState.id)
-      return !live || live.status === 'cancelled'
-    }
-
-    scheduleTimer(() => {
-      if (isCancelled()) return
-      broadcastEvent({
-        id: state.nextId('evt'),
-        runId: runState.id,
-        type: 'run_started',
-        payload: cloneJson(runState),
-        createdAt: new Date().toISOString(),
-      })
-
-      let accumulated = ''
-      const emitChunk = (index) => {
-        if (isCancelled()) return
-        if (index < chunks.length) {
-          const delta = chunks[index]
-          accumulated += delta
-          broadcastEvent({
-            id: state.nextId('evt'),
-            runId: runState.id,
-            type: 'assistant_message_delta',
-            payload: {
-              runId: runState.id,
-              roleId: role.id,
-              sessionId: session.id,
-              messageId: assistantMsgId,
-              parentMessageId: userMsg.id,
-              messageType: 'assistant',
-              messageCreatedAt: createdAt,
-              stream: true,
-              status: 'running',
-              contentDelta: delta,
-              createdAt: new Date().toISOString(),
-            },
-            createdAt: new Date().toISOString(),
-          })
-          scheduleTimer(() => emitChunk(index + 1), chunkDelayMs)
-          return
-        }
-
-        const finishedAt = new Date().toISOString()
-        const assistantMsg = {
-          id: assistantMsgId,
-          type: 'assistant',
-          content: accumulated,
-          parentMessageId: userMsg.id,
-          parts: [
-            {
-              id: state.nextId('part'),
-              type: 'text',
-              text: accumulated,
-              createdAt,
-              updatedAt: finishedAt,
-            },
-          ],
-          requestModel,
-          modelDurationMs: Math.max(15, chunks.length * Math.max(1, chunkDelayMs)),
-          firstTokenMs: Math.max(5, chunkDelayMs),
-          createdAt,
-          updatedAt: finishedAt,
-        }
-        session.messages.push(assistantMsg)
-        session.status = 'idle'
-        session.version = Number(session.version || 1) + 1
-        session.updatedAt = finishedAt
-        session.lastActive = finishedAt
-
-        runState.status = 'completed'
-        runState.lastMessageId = assistantMsgId
-        runState.updatedAt = finishedAt
-
-        broadcastEvent({
-          id: state.nextId('evt'),
-          runId: runState.id,
-          type: 'assistant_message_update',
-          payload: {
-            runId: runState.id,
-            roleId: role.id,
-            sessionId: session.id,
-            stream: runState.stream,
-            status: 'completed',
-            message: cloneJson(assistantMsg),
-            createdAt: finishedAt,
-          },
-          createdAt: finishedAt,
-        })
-        broadcastSessionChange(role.id, session.id, 'session_persisted', session.version)
-        broadcastEvent({
-          id: state.nextId('evt'),
-          runId: runState.id,
-          type: 'run_completed',
-          payload: cloneJson(runState),
-          createdAt: finishedAt,
-        })
-      }
-
-      scheduleTimer(() => emitChunk(0), chunkDelayMs)
-    }, Math.min(20, chunkDelayMs))
-  }
+  const executeMockRun = createMockRunExecutor({
+    state,
+    resolveRequestModel,
+    replyBuilder,
+    getChunkDelayMs: () => chunkDelayMs,
+    scheduleTimer,
+    broadcastEvent,
+    broadcastSessionChange,
+    interjections,
+  })
 
   const handleHttpRequest = async (req, res) => {
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
@@ -772,6 +671,9 @@ export async function startMockBoxServer(options = {}) {
       executeMockRun(runState, role, session, userMsg, body)
       return
     }
+    if (await interjections.handleRequest(req, res, method, pathname)) {
+      return
+    }
     const runCancelMatch = /^\/api\/runs\/([^/]+)\/cancel$/.exec(pathname)
     if (runCancelMatch && method === 'POST') {
       const runId = decodeURIComponent(runCancelMatch[1])
@@ -779,6 +681,7 @@ export async function startMockBoxServer(options = {}) {
       if (runState && runState.status === 'running') {
         runState.status = 'cancelled'
         runState.updatedAt = new Date().toISOString()
+        interjections.returnAllOnTerminal(runState, 'cancelled')
         broadcastEvent({
           id: state.nextId('evt'),
           runId,
@@ -1011,6 +914,12 @@ export async function startMockBoxServer(options = {}) {
     completeMigration() {
       state.startup = createReadyStartupStatus()
       return cloneJson(state.startup)
+    },
+    setChunkDelayMs(nextMs) {
+      if (Number.isFinite(nextMs) && Number(nextMs) >= 0) {
+        chunkDelayMs = Number(nextMs)
+      }
+      return chunkDelayMs
     },
     connectedWsCount() {
       return wsClients.size

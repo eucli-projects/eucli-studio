@@ -98,7 +98,12 @@ func ebTimeoutClass(req ebRequest) timeoutClass {
 		return timeoutClassInteraction
 	}
 	// 停止运行是用户点击的交互命令，必须快速返回，不能被后台预算拖长。
-	if strings.HasSuffix(strings.TrimRight(strings.TrimSpace(req.Path), "/"), "/cancel") {
+	trimmedPath := strings.TrimRight(strings.TrimSpace(req.Path), "/")
+	if strings.HasSuffix(trimmedPath, "/cancel") {
+		return timeoutClassInteraction
+	}
+	// 撤销或清空排队插话也是用户点击的轻量交互动作，归交互预算。
+	if method == http.MethodDelete && strings.Contains(trimmedPath, "/interjections") {
 		return timeoutClassInteraction
 	}
 	return timeoutClassBackground

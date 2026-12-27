@@ -11,6 +11,7 @@ import type { BranchTreeView } from '../../domain/branchTree'
 import { COMPOSER_REFRESH_SCOPE } from '../../domain/uiRefreshScope'
 import { useScopedUiVersion } from '../hooks/useScopedUiVersion'
 import { ComposerInputControls } from './ComposerInputControls'
+import { ComposerInterjectionQueue } from './ComposerInterjectionQueue'
 import { ComposerPromptLibraryDialog } from './ComposerPromptLibraryDialog'
 import { ComposerTaskTreeDialog } from './ComposerTaskTreeDialog'
 import type { TaskTreeBrowseState } from '../settings/TaskTreePanel'
@@ -159,10 +160,21 @@ export function ChatComposer(props: {
     onPaste,
   } = props
 
-  // 输入区独立更新：草稿图片变化走 composer 范围，只有本组件重渲染。
+  // 输入区独立更新：草稿图片与排队插话队列变化均走 composer 范围，只有本组件重渲染。
   const composerRevision = useScopedUiVersion(controller, COMPOSER_REFRESH_SCOPE)
   const liveDraft = controller.getComposerDraft()
   const draftImages = Array.isArray(liveDraft?.images) ? liveDraft.images : []
+  const queuedInterjections = activeStopRunId && typeof controller.getRunInterjections === 'function'
+    ? controller.getRunInterjections(activeStopRunId)
+    : []
+  const handleRemoveInterjection = useEvent((interjectionId: string) => {
+    if (!activeStopRunId) return
+    void controller.actions?.removeRunInterjection?.(activeStopRunId, interjectionId)
+  })
+  const handleClearInterjections = useEvent(() => {
+    if (!activeStopRunId) return
+    void controller.actions?.clearRunInterjections?.(activeStopRunId)
+  })
 
   // 提示词「填入」的回落路径（右栏不在时）：光标在框里就插光标处，否则补到末尾。
   // 用外部写入的入口，广播一次让输入区与提示词库右栏一起对账到新草稿。
@@ -345,6 +357,15 @@ export function ChatComposer(props: {
       }}
     >
       <Stack spacing={1}>
+        {activeStopRunId && queuedInterjections.length ? (
+          <ComposerInterjectionQueue
+            items={queuedInterjections}
+            disabled={!!loading}
+            onRemove={handleRemoveInterjection}
+            onClear={handleClearInterjections}
+          />
+        ) : null}
+
         {draftImages.length ? (
           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
             {draftImages.map((img: any) => (

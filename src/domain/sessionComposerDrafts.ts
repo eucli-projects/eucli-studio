@@ -166,6 +166,20 @@ export function setComposerDraftImagesByKey(state: any, keyRaw: unknown, images:
   return draft
 }
 
+export function setComposerDraftByKey(state: any, keyRaw: unknown, nextRaw: Partial<SessionComposerDraft>) {
+  const key = text(keyRaw)
+  if (!key) return emptyComposerDraft()
+  const store = ensureComposerDraftStore(state)
+  const current = normalizeComposerDraft(store[key])
+  const draft = normalizeComposerDraft({
+    input: typeof nextRaw?.input === 'string' ? nextRaw.input : current.input,
+    images: Array.isArray(nextRaw?.images) ? nextRaw.images : current.images,
+  })
+  store[key] = draft
+  if (text(state?.activeSessionComposerDraftKey) === key) assignMirrorDraft(state, draft)
+  return draft
+}
+
 export function setActiveComposerInput(state: any, input: unknown) {
   const draft = activateComposerDraftForCurrentSession(state)
   draft.input = String(input ?? '')

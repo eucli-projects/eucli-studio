@@ -16,6 +16,7 @@ import {
   activateComposerDraftForCurrentSession,
   readActiveComposerDraft,
 } from '../domain/sessionComposerDrafts'
+import { readRunInterjectionQueue } from '../domain/runInterjectionQueue'
 import { pendingChatForTarget } from '../domain/pendingChat'
 import { writeActiveChatSelection } from '../domain/activeChatSelection'
 import { writeChatListProjection } from '../domain/chatListProjection'
@@ -971,6 +972,11 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     return readActiveComposerDraft(state)
   }
 
+  // getRunInterjections 读取指定运行当前尚未消费的插话队列投影（只读）。
+  function getRunInterjections(runId: string) {
+    return readRunInterjectionQueue(state, runId)
+  }
+
   // ============================================================
   // 13. MERMAID UI
   // ============================================================
@@ -1151,6 +1157,8 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     addDraftImagesFromFiles,
     sendChat,
     stopSending,
+    removeRunInterjection,
+    clearRunInterjections,
     regenerateAssistantMessage,
     replyFromUserMessage,
     createParallelBranchFromAssistantMessage,
@@ -1478,6 +1486,8 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     showToast: api.ui?.showToast,
     sendChat,
     stopSending,
+    removeRunInterjection,
+    clearRunInterjections,
     regenerateAssistantMessage,
     replyFromUserMessage,
     createParallelBranchFromAssistantMessage,
@@ -1638,6 +1648,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     emitScope,
     getMessageById,
     getComposerDraft,
+    getRunInterjections,
     fmtTime,
     activeRole,
     activeChat,

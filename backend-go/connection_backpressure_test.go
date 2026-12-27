@@ -125,3 +125,10 @@ func TestConnectionCloseCancelsInFlightRequests(t *testing.T) {
 		t.Fatal("关闭连接必须取消所有在途请求的等待")
 	}
 }
+
+func TestInterjectionQueueUpdatedProtectedFromBackpressureDrop(t *testing.T) {
+	payload := json.RawMessage(`{"id":"evt-1","runId":"run-1","type":"run_interjection_queue_updated","payload":{"action":"returned"}}`)
+	if !eventPayloadIsTerminal(payload) {
+		t.Fatal("run_interjection_queue_updated 必须受背压保护，防止取消退回的文本与附件在洪峰下丢失")
+	}
+}

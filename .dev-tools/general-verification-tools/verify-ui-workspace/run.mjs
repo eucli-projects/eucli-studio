@@ -18,14 +18,17 @@ import {
   collectDiagnostics,
   createSession,
   evaluate,
+  fillSelector,
   launchHeadlessBrowser,
   navigate,
   reserveLoopbackPort,
   resolveBrowserExecutable,
   setViewport,
+  waitForCondition,
   waitForPageTarget,
 } from '../../common/localinst/index.mjs'
 import {
+  COMPOSER_TEXTAREA_SELECTOR,
   INIT_ERROR_CAPTURE_SCRIPT,
   READ_UNCAUGHT_ERRORS_EXPR,
   SIDECAR_EXE_NAME,
@@ -45,6 +48,7 @@ import {
   sendChatMessageAndWaitReply,
   submitBoxConnection,
   waitForActiveSettingsPanelText,
+  waitForComposerReady,
   waitForMigrationOverlay,
   waitForStudioDevEndpoint,
   waitForWorkspaceReady,
@@ -312,6 +316,187 @@ export async function runVerification(options) {
       streamed: streamResult,
       persisted,
       screenshotBytes: workspaceShotBytes,
+    })
+
+    // 4.5 运行中插话真机交互验收：排队展示 -> 单条撤销 -> 回合安全点消费 -> 停止自动回填草稿
+    const clickComposerButton = async (label) => {
+      const ok = await evaluate(
+        connection,
+        `(() => {
+          const area = document.querySelector('[data-area="composer-actions"]')
+          if (!area) return false
+          const btn = Array.from(area.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === ${JSON.stringify(label)})
+          if (!btn || btn.disabled) return false
+          btn.click()
+          return true
+        })()`,
+      )
+      assert(ok === true, `点击输入区「${label}」按钮失败`)
+    }
+    const typeAndSend = async (text) => {
+      await waitForComposerReady(connection)
+      await fillSelector(connection, COMPOSER_TEXTAREA_SELECTOR, text)
+      await waitForCondition(
+        `发送按钮就绪（${text}）`,
+        async () => {
+          const ready = await evaluate(
+            connection,
+            `(() => {
+              const area = document.querySelector('[data-area="composer-actions"]')
+              const btn = area ? Array.from(area.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '发送') : null
+              return Boolean(btn && !btn.disabled)
+            })()`,
+          )
+          return ready === true ? true : null
+        },
+        { timeoutMs: 10_000, intervalMs: 80 },
+      )
+      await clickComposerButton('发送')
+    }
+
+    mockBox.setChunkDelayMs(900)
+    const interjectBasePrompt = 'INTERJECT-BASE-01'
+    const interjectKeep = 'INTERJECT-KEEP-01'
+    const interjectDrop = 'INTERJECT-DROP-01'
+    await typeAndSend(interjectBasePrompt)
+    await waitForCondition(
+      '停止按钮出现（运行中状态）',
+      async () => {
+        const running = await evaluate(
+          connection,
+          `(() => {
+            const area = document.querySelector('[data-area="composer-actions"]')
+            return area ? Array.from(area.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '停止') : false
+          })()`,
+        )
+        return running === true ? true : null
+      },
+      { timeoutMs: 15_000, intervalMs: 80 },
+    )
+
+    // 连续排入 2 条插话，核验排队条渲染 2 项，随后撤销第 2 项
+    await typeAndSend(interjectKeep)
+    await typeAndSend(interjectDrop)
+    await waitForCondition(
+      '插话排队条显示 2 项',
+      async () => {
+        const items = await evaluate(
+          connection,
+          `Array.from(document.querySelectorAll('[data-testid="interjection-item"]')).map((el) => String(el.textContent || ''))`,
+        )
+        return Array.isArray(items) && items.length === 2 && items[0].includes(interjectKeep) && items[1].includes(interjectDrop)
+          ? items
+          : null
+      },
+      { timeoutMs: 15_000, intervalMs: 80 },
+    )
+
+    const removedSecond = await evaluate(
+      connection,
+      `(() => {
+        const btns = document.querySelectorAll('[data-testid="interjection-remove-btn"]')
+        if (btns.length < 2) return false
+        btns[1].click()
+        return true
+      })()`,
+    )
+    assert(removedSecond === true, '点击撤销第 2 条插话按钮失败')
+    await waitForCondition(
+      '撤销后排队条剩余 1 项',
+      async () => {
+        const items = await evaluate(
+          connection,
+          `Array.from(document.querySelectorAll('[data-testid="interjection-item"]')).map((el) => String(el.textContent || ''))`,
+        )
+        return Array.isArray(items) && items.length === 1 && items[0].includes(interjectKeep) ? items : null
+      },
+      { timeoutMs: 15_000, intervalMs: 80 },
+    )
+
+    // 恢复快速流式让第 1 轮完成并消费剩余插话，核验消费后第 2 轮回复渲染且队列清空
+    mockBox.setChunkDelayMs(25)
+    await waitForCondition(
+      '插话被消费并完成第二轮回复',
+      async () => {
+        const state = await evaluate(
+          connection,
+          `(() => {
+            const root = document.querySelector('#eucli-studio-chat-root')
+            const text = root ? String(root.innerText || '') : ''
+            const queueCount = document.querySelectorAll('[data-testid="interjection-item"]').length
+            const actions = document.querySelector('[data-area="composer-actions"]')
+            const hasStop = actions
+              ? Array.from(actions.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '停止')
+              : false
+            return {
+              hasInterjectUser: text.includes(${JSON.stringify(interjectKeep)}),
+              hasInterjectReply: text.includes(${JSON.stringify(`MockBox 回复：已收到「${interjectKeep}」`)}),
+              hasDropped: text.includes(${JSON.stringify(interjectDrop)}),
+              queueCount,
+              hasStop,
+            }
+          })()`,
+        )
+        return state?.hasInterjectUser && state.hasInterjectReply && !state.hasDropped && state.queueCount === 0 && !state.hasStop
+          ? state
+          : null
+      },
+      { timeoutMs: 25_000, intervalMs: 120 },
+    )
+
+    // 验证取消运行时未消费插话自动回填回输入框
+    mockBox.setChunkDelayMs(900)
+    const cancelBasePrompt = 'INTERJECT-CANCEL-BASE-01'
+    const cancelReturnText = 'INTERJECT-RETURN-TO-DRAFT-01'
+    await typeAndSend(cancelBasePrompt)
+    await waitForCondition(
+      '第二次运行进入运行中',
+      async () => {
+        const running = await evaluate(
+          connection,
+          `(() => {
+            const area = document.querySelector('[data-area="composer-actions"]')
+            return area ? Array.from(area.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '停止') : false
+          })()`,
+        )
+        return running === true ? true : null
+      },
+      { timeoutMs: 15_000, intervalMs: 80 },
+    )
+    await typeAndSend(cancelReturnText)
+    await waitForCondition(
+      '取消前排队条显示待退回插话',
+      async () => {
+        const count = await evaluate(connection, `document.querySelectorAll('[data-testid="interjection-item"]').length`)
+        return count === 1 ? count : null
+      },
+      { timeoutMs: 15_000, intervalMs: 80 },
+    )
+    await clickComposerButton('停止')
+    await waitForCondition(
+      '停止运行后未消费插话自动回填回输入框且队列清空',
+      async () => {
+        const restored = await evaluate(
+          connection,
+          `(() => {
+            const area = document.querySelector(${JSON.stringify(COMPOSER_TEXTAREA_SELECTOR)})
+            const queueCount = document.querySelectorAll('[data-testid="interjection-item"]').length
+            return {
+              value: area ? String(area.value || '') : '',
+              queueCount,
+            }
+          })()`,
+        )
+        return restored && restored.value.includes(cancelReturnText) && restored.queueCount === 0 ? restored : null
+      },
+      { timeoutMs: 15_000, intervalMs: 100 },
+    )
+    mockBox.setChunkDelayMs(25)
+    log('运行中插话排队、单条撤销、安全点消费与取消自动回填草稿核验通过')
+    recordCheck('mid-run-interjection-e2e', {
+      consumedPrompt: interjectKeep,
+      removedPrompt: interjectDrop,
+      restoredDraftOnCancel: cancelReturnText,
     })
 
     // 5. 控制台/页面异常零容忍 + 彻底回收与泄漏核验
