@@ -35,5 +35,5 @@ node scripts/run-eucli-actions.mjs atom-test-ui-workspace
 5. **运行中插话全链路交互**：在流式回复进行中连续排入多条插话，核验排队插话条实时展示与单条撤销；回合完成后核验剩余插话按序消费并触发新一轮回复；取消运行后核验未消费插话自动回填回输入框草稿且队列清空。
 6. **零异常与零污染回收**：断言 0 未预期 `console.error`、0 未捕获异常；退出后硬核验所有监听端口关闭、哨兵主目录全空、源码工作区零污染。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 97f45709195e -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ fdb50788eb47 -->
 <!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 97f45709195e -->
