@@ -127,12 +127,12 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
   })
 
   it('连续快速插话：第一条入队请求在途期间输入第二条，第一条返回后绝不清空第二条草稿', async () => {
-    let resolveFirst: ((value: any) => void) | null = null
+    const firstGate: { resolve?: (value: any) => void } = {}
     const harness = createRunHarness((req) => {
       if (req.method === 'POST' && req.path === '/api/runs/run-1/interjections') {
         if (req.body?.message === '第一条') {
           return new Promise((resolve) => {
-            resolveFirst = resolve
+            firstGate.resolve = resolve
           })
         }
         return Promise.resolve({
@@ -167,7 +167,7 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
     // 发起第一条插话（此时请求仍在途）
     const firstSend = harness.ops.sendChat({ forkFromMid: 'a1' })
     await vi.waitFor(() => {
-      expect(resolveFirst).not.toBeNull()
+      expect(firstGate.resolve).toBeDefined()
     })
 
     // 第一条发出瞬间草稿应已清空，用户立刻输入第二条
@@ -176,7 +176,7 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
     harness.state.draft.input = '第二条'
 
     // 第一条请求此时才返回：绝不能把用户刚打的「第二条」抹掉
-    resolveFirst?.({
+    firstGate.resolve?.({
       body: {
         runId: 'run-1',
         sessionId: 'chat-1',
