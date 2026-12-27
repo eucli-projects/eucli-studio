@@ -4,6 +4,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const IS_WINDOWS = process.platform === 'win32'
+const DEFAULT_POWERSHELL_TIMEOUT_MS = 90_000
 
 export function terminateProcessTree(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false
@@ -195,7 +196,10 @@ function powerShellPath() {
  * Run a Windows PowerShell probe strictly using the verifier's own clean process.env
  * (NEVER an isolated sentinel HOME/USERPROFILE/APPDATA env).
  */
-export function runCleanPowerShell(script, { timeoutMs = 30_000, extraEnv = {} } = {}) {
+export function runCleanPowerShell(
+  script,
+  { timeoutMs = DEFAULT_POWERSHELL_TIMEOUT_MS, extraEnv = {}, label = 'powershell' } = {},
+) {
   const executable = powerShellPath()
   if (!executable) throw new Error('未找到可用的 PowerShell，无法执行 Windows 进程/窗口探针')
   const preamble = [
@@ -209,15 +213,16 @@ export function runCleanPowerShell(script, { timeoutMs = 30_000, extraEnv = {} }
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
     {
       encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       timeout: timeoutMs,
       maxBuffer: 32 * 1024 * 1024,
       env: { ...process.env, ...extraEnv },
     },
   )
-  if (result.error) throw new Error(`PowerShell 执行失败：${result.error.message}`)
+  if (result.error) throw new Error(`PowerShell(${label}) 执行失败：${result.error.message}`)
   if (result.status !== 0) {
-    throw new Error(`PowerShell 退出码 ${result.status}：${String(result.stderr || '').trim()}`)
+    throw new Error(`PowerShell(${label}) 退出码 ${result.status}：${String(result.stderr || '').trim()}`)
   }
   return String(result.stdout || '').trim()
 }
@@ -234,7 +239,7 @@ export function listProcesses() {
     '$items = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine',
     'ConvertTo-Json -InputObject @($items) -Compress -Depth 3',
   ].join('\n')
-  return parseJsonArray(runCleanPowerShell(script)).map((item) => ({
+  return parseJsonArray(runCleanPowerShell(script, { label: 'listProcesses' })).map((item) => ({
     pid: Number(item.ProcessId),
     parentPid: Number(item.ParentProcessId),
     name: String(item.Name || ''),
@@ -322,7 +327,7 @@ $callback = [FwLocalInstWindowProbe+EnumWindowsProc]{
 [void][FwLocalInstWindowProbe]::EnumWindows($callback, [IntPtr]::Zero)
 ConvertTo-Json -InputObject @($items) -Compress -Depth 3
 `
-  return parseJsonArray(runCleanPowerShell(script)).map((item) => ({
+  return parseJsonArray(runCleanPowerShell(script, { label: 'listVisibleTopLevelWindows' })).map((item) => ({
     handle: Number(item.handle),
     pid: Number(item.pid),
     title: String(item.title || ''),
