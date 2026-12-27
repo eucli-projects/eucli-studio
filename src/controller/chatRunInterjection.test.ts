@@ -126,6 +126,71 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
     expect(harness.emitScope).toHaveBeenCalledWith(COMPOSER_REFRESH_SCOPE)
   })
 
+  it('连续快速插话：第一条入队请求在途期间输入第二条，第一条返回后绝不清空第二条草稿', async () => {
+    let resolveFirst: ((value: any) => void) | null = null
+    const harness = createRunHarness((req) => {
+      if (req.method === 'POST' && req.path === '/api/runs/run-1/interjections') {
+        if (req.body?.message === '第一条') {
+          return new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+        }
+        return Promise.resolve({
+          body: {
+            runId: 'run-1',
+            sessionId: 'chat-1',
+            revision: 2,
+            item: { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
+            items: [
+              { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
+              { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
+            ],
+            updatedAt: '2026-12-27T00:00:01Z',
+          },
+        })
+      }
+      throw new Error(`unexpected request: ${req.method} ${req.path}`)
+    })
+
+    registerEbRoleRunCard(harness.state, {
+      runId: 'run-1',
+      roleId: 'role-a',
+      sessionId: 'chat-1',
+      inputMessageId: 'u1',
+      lastMessageId: 'a1',
+      anchorMessageId: 'u1',
+      status: 'running',
+    })
+    harness.state.sessionComposerDrafts['role:role-a:session:chat-1'] = { input: '第一条', images: [] }
+    harness.state.draft.input = '第一条'
+
+    // 发起第一条插话（此时请求仍在途）
+    const firstSend = harness.ops.sendChat({ forkFromMid: 'a1' })
+    await vi.waitFor(() => {
+      expect(resolveFirst).not.toBeNull()
+    })
+
+    // 第一条发出瞬间草稿应已清空，用户立刻输入第二条
+    expect(harness.state.draft.input).toBe('')
+    harness.state.sessionComposerDrafts['role:role-a:session:chat-1'] = { input: '第二条', images: [] }
+    harness.state.draft.input = '第二条'
+
+    // 第一条请求此时才返回：绝不能把用户刚打的「第二条」抹掉
+    resolveFirst?.({
+      body: {
+        runId: 'run-1',
+        sessionId: 'chat-1',
+        revision: 1,
+        item: { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
+        items: [{ id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' }],
+        updatedAt: '2026-12-27T00:00:00Z',
+      },
+    })
+    await firstSend
+
+    expect(harness.state.draft.input).toBe('第二条')
+  })
+
   it('插话瞬间目标运行已结束（runtime.run_not_active）自动平滑回退为发起新运行', async () => {
     const calls: Array<{ method: string; path: string }> = []
     const harness = createRunHarness(async (req) => {

@@ -352,9 +352,23 @@ export async function runVerification(options) {
         { timeoutMs: 10_000, intervalMs: 80 },
       )
       await clickComposerButton('发送')
+      await waitForCondition(
+        `发送后输入框草稿清空（${text}）`,
+        async () => {
+          const val = await evaluate(
+            connection,
+            `(() => {
+              const area = document.querySelector(${JSON.stringify(COMPOSER_TEXTAREA_SELECTOR)})
+              return area ? String(area.value || '') : null
+            })()`,
+          )
+          return val === '' ? true : null
+        },
+        { timeoutMs: 10_000, intervalMs: 50 },
+      )
     }
 
-    mockBox.setChunkDelayMs(900)
+    mockBox.setChunkDelayMs(1500)
     const interjectBasePrompt = 'INTERJECT-BASE-01'
     const interjectKeep = 'INTERJECT-KEEP-01'
     const interjectDrop = 'INTERJECT-DROP-01'
@@ -445,7 +459,7 @@ export async function runVerification(options) {
     )
 
     // 验证取消运行时未消费插话自动回填回输入框
-    mockBox.setChunkDelayMs(900)
+    mockBox.setChunkDelayMs(1500)
     const cancelBasePrompt = 'INTERJECT-CANCEL-BASE-01'
     const cancelReturnText = 'INTERJECT-RETURN-TO-DRAFT-01'
     await typeAndSend(cancelBasePrompt)

@@ -23,6 +23,7 @@ import {
   activateComposerDraftForCurrentSession,
   readActiveComposerDraft,
   readComposerDraftByKey,
+  setComposerDraftByKey,
 } from '../domain/sessionComposerDrafts'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import {
@@ -494,31 +495,55 @@ export function createChatRunOperations(
     const explicitParentMid = forkFromMid || branchDraftParentId
 
     // 运行中插话：当目标路线正在运行且未开启显式历史分叉草稿时，直接向该运行插话入队。
-    // 若内核权威答复目标运行已结束（竞态），则自动平滑回退为正常发起新一轮运行，绝不丢字。
+    // 发出瞬间先原子消费当前草稿快照，确保用户可立刻继续键入下一条插话而不被在途响应覆盖；
+    // 若入队被拒绝（如 /compact 不支持或网络失败），无损合并回填草稿；
+    // 若内核权威答复目标运行已结束（竞态），则平滑回退为正常发起新一轮运行。
     let fallbackEndedRunId = ''
+    let draftAlreadyConsumed = false
+    const rawDraftInput = String(composerDraft.input || '')
+    const draftImagesSnapshot = draftImages.slice()
+    const restoreDraftSnapshot = () => {
+      if (!draftAlreadyConsumed || !draftKey) return
+      const current = readComposerDraftByKey(state, draftKey)
+      const currentText = String(current.input || '')
+      const nextInput = rawDraftInput.trim()
+        ? currentText.trim()
+          ? `${rawDraftInput}\n\n${currentText}`
+          : rawDraftInput
+        : currentText
+      const nextImages = draftImagesSnapshot.concat(Array.isArray(current.images) ? current.images : [])
+      setComposerDraftByKey(state, draftKey, { input: nextInput, images: nextImages })
+      draftAlreadyConsumed = false
+      notifyComposer()
+    }
     const interjectionCard =
       sessionId && !pendingChat && !branchDraftParentId
         ? activeInterjectionRunCard(pendingKind, pendingTargetId, sessionId, chat, explicitParentMid)
         : null
     if (interjectionCard && typeof netRequest === 'function') {
+      consumeComposerDraft(draftKey)
+      draftAlreadyConsumed = true
       try {
         const result = await enqueueRunInterjection(netRequest, interjectionCard.runId, { message: input, attachments })
-        applyRunInterjectionQueueProjection(state, {
+        if (applyRunInterjectionQueueProjection(state, {
           ...result,
           roleId: rid,
           workspaceId,
           sessionId: result.sessionId || sessionId,
-        })
-        consumeComposerDraft(draftKey)
+        })) {
+          notifyComposer()
+        }
         return
       } catch (e) {
         if (isRunNotActiveError(e)) {
           fallbackEndedRunId = interjectionCard.runId
           if (clearRunInterjectionQueueProjection(state, interjectionCard.runId)) notifyComposer()
         } else if (isInterjectionUnsupportedError(e)) {
+          restoreDraftSnapshot()
           showToast?.('当前任务不支持运行中插话，请等待完成或停止后再发送', { kind: 'error' })
           return
         } else {
+          restoreDraftSnapshot()
           showToast?.(String((e as any)?.message || e || '排队插话失败'), { kind: 'error' })
           return
         }
@@ -527,7 +552,10 @@ export function createChatRunOperations(
 
     const effectiveParentMid = fallbackEndedRunId ? roleMessageParentForSend(chat) : (sessionId ? stableExplicitParentForSend(rid, sessionId, chat, explicitParentMid) || roleMessageParentForSend(chat) : '')
     const hasExplicitParent = !fallbackEndedRunId && (!!forkFromMid || !!branchDraftParentId)
-    if (sessionId && !ensureStableComposerParentForTarget(pendingKind, pendingTargetId, sessionId, chat, effectiveParentMid, hasExplicitParent, fallbackEndedRunId)) return
+    if (sessionId && !ensureStableComposerParentForTarget(pendingKind, pendingTargetId, sessionId, chat, effectiveParentMid, hasExplicitParent, fallbackEndedRunId)) {
+      restoreDraftSnapshot()
+      return
+    }
     const previousMessageIds = collectChatMessageIds(chat)
     let acceptedRunId = ''
     try {
@@ -535,10 +563,12 @@ export function createChatRunOperations(
       await runRoleMessageViaEb({ roleId: rid, workspaceId, sessionId, message: input, attachments, parentMessageId: effectiveParentMid, reasoningEffort, modelOverride, hookPromptMode: hookSelection.mode, hookPromptPresetId: hookSelection.presetId, stream, permissionMode }, (run) => {
         acceptedRunId = String(run?.id || '').trim()
         noteRunFollowIntent(run, { roleId: rid, workspaceId, sessionId })
-        consumeComposerDraft(draftKey)
+        if (!draftAlreadyConsumed) consumeComposerDraft(draftKey)
+        draftAlreadyConsumed = true
         state.branchDraft = null
       }, { previousMessageIds, ancestorMessageId: effectiveParentMid }, (run) => opts?.onRunState?.(run))
     } catch (e) {
+      if (!acceptedRunId) restoreDraftSnapshot()
       const msg = String((e as any)?.message || e || '请求失败')
       if (acceptedRunId && cancelledRunIds.has(acceptedRunId)) showToast?.('已停止', { kind: 'success' })
       else showToast?.(msg, { kind: 'error' })
