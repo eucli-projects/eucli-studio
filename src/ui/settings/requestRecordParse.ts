@@ -31,23 +31,44 @@ export type ResponseStreamView = {
   done: boolean
 }
 
-// parseRequestPayloadText 识别 OpenAI 协议请求体结构（含 messages 数组）；
-// 识别失败返回 null，由展示层降级为格式化文本。
+// parseRequestPayloadText 识别 OpenAI Chat Completions（messages 数组）与
+// OpenAI Responses（input 数组）请求体结构；识别失败返回 null，由展示层降级为格式化文本。
 export function parseRequestPayloadText(text: string): RequestPayloadView | null {
   const value = tryParseJson(text)
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const messagesRaw = (value as any).messages
-  if (!Array.isArray(messagesRaw)) return null
-  const params: Array<{ key: string; value: string }> = []
-  for (const [key, raw] of Object.entries(value as Record<string, any>)) {
-    if (key === 'messages' || key === 'tools') continue
-    params.push({ key, value: describeParamValue(raw) })
+  const record = value as Record<string, any>
+  if (Array.isArray(record.messages)) {
+    const params: Array<{ key: string; value: string }> = []
+    for (const [key, raw] of Object.entries(record)) {
+      if (key === 'messages' || key === 'tools') continue
+      params.push({ key, value: describeParamValue(raw) })
+    }
+    return {
+      params,
+      messages: record.messages.map(parsePayloadMessage),
+      tools: parsePayloadTools(record.tools),
+    }
   }
-  return {
-    params,
-    messages: messagesRaw.map(parsePayloadMessage),
-    tools: parsePayloadTools((value as any).tools),
+  if (Array.isArray(record.input)) {
+    const params: Array<{ key: string; value: string }> = []
+    for (const [key, raw] of Object.entries(record)) {
+      if (key === 'input' || key === 'tools' || key === 'instructions') continue
+      params.push({ key, value: describeParamValue(raw) })
+    }
+    const messages: RequestPayloadMessage[] = []
+    if (typeof record.instructions === 'string' && record.instructions.trim() !== '') {
+      messages.push({ role: 'instructions', content: record.instructions, reasoning: '', toolCalls: [], toolCallId: '', name: '' })
+    }
+    for (const item of record.input) {
+      messages.push(parseResponsesInputItem(item))
+    }
+    return {
+      params,
+      messages,
+      tools: parsePayloadTools(record.tools),
+    }
   }
+  return null
 }
 
 // parseResponseStreamText 识别 SSE 响应流并合并为回合时间线；
@@ -55,6 +76,7 @@ export function parseRequestPayloadText(text: string): RequestPayloadView | null
 export function parseResponseStreamText(text: string): ResponseStreamView | null {
   const segments: ResponseSegment[] = []
   const toolCallSegments = new Map<number, number>()
+  const responsesToolSegments = new Map<string, number>()
   let done = false
   let recognized = 0
 
@@ -66,6 +88,70 @@ export function parseResponseStreamText(text: string): ResponseStreamView | null
       return
     }
     segments.push({ kind, text: delta })
+  }
+
+  const applyResponsesStreamEvent = (event: Record<string, any>): boolean => {
+    const type = typeof event.type === 'string' ? event.type : ''
+    if (!type) return false
+    if (type === 'response.output_text.delta') {
+      if (typeof event.delta === 'string' && event.delta !== '') pushTextSegment('content', event.delta)
+      return true
+    }
+    if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_text.delta') {
+      if (typeof event.delta === 'string' && event.delta !== '') pushTextSegment('reasoning', event.delta)
+      return true
+    }
+    if (type === 'response.output_item.added') {
+      const item = event.item
+      if (item && typeof item === 'object' && item.type === 'function_call') {
+        const key = String(item.id || item.call_id || event.output_index || segments.length)
+        const name = typeof item.name === 'string' ? item.name : ''
+        const args = typeof item.arguments === 'string' ? item.arguments : ''
+        segments.push({ kind: 'toolCall', name, arguments: args })
+        responsesToolSegments.set(key, segments.length - 1)
+      }
+      return true
+    }
+    if (type === 'response.function_call_arguments.delta') {
+      const key = String(event.item_id || event.output_index || '')
+      const delta = typeof event.delta === 'string' ? event.delta : ''
+      const existing = responsesToolSegments.get(key)
+      if (existing !== undefined) {
+        const seg = segments[existing]
+        if (seg.kind === 'toolCall') seg.arguments += delta
+      } else if (delta) {
+        segments.push({ kind: 'toolCall', name: '', arguments: delta })
+        responsesToolSegments.set(key, segments.length - 1)
+      }
+      return true
+    }
+    if (type === 'response.completed' || type === 'response.incomplete') {
+      done = true
+      const usage = event.response?.usage
+      const status = typeof event.response?.status === 'string' ? event.response.status : (type === 'response.completed' ? 'completed' : 'incomplete')
+      segments.push({ kind: 'finish', text: usage ? `状态：${status}；用量：${JSON.stringify(usage)}` : `状态：${status}` })
+      return true
+    }
+    if (type === 'response.failed') {
+      const msg = event.response?.error?.message || JSON.stringify(event.response?.error || event)
+      segments.push({ kind: 'finish', text: `失败：${String(msg)}` })
+      return true
+    }
+    if (
+      type === 'response.created' ||
+      type === 'response.in_progress' ||
+      type === 'response.output_item.done' ||
+      type === 'response.content_part.added' ||
+      type === 'response.content_part.done' ||
+      type === 'response.output_text.done' ||
+      type === 'response.reasoning_summary_part.added' ||
+      type === 'response.reasoning_summary_part.done' ||
+      type === 'response.reasoning_summary_text.done' ||
+      type === 'response.function_call_arguments.done'
+    ) {
+      return true
+    }
+    return false
   }
 
   for (const rawLine of text.split(/\r?\n/)) {
@@ -85,6 +171,9 @@ export function parseResponseStreamText(text: string): ResponseStreamView | null
       continue
     }
     recognized += 1
+    if (applyResponsesStreamEvent(event as Record<string, any>)) {
+      continue
+    }
     const choice = Array.isArray((event as any).choices) ? (event as any).choices[0] : null
     const delta = choice && typeof choice === 'object' ? choice.delta : null
     let used = false
@@ -156,6 +245,50 @@ function isMeaninglessStreamEvent(event: any, choice: any, delta: any): boolean 
   return true
 }
 
+function parseResponsesInputItem(raw: any): RequestPayloadMessage {
+  const type = typeof raw?.type === 'string' ? raw.type : ''
+  if (type === 'reasoning') {
+    const summaryText = Array.isArray(raw?.summary) ? describeMessageContent(raw.summary) : ''
+    const hasEncrypted = typeof raw?.encrypted_content === 'string' && raw.encrypted_content !== ''
+    return {
+      role: 'reasoning',
+      content: hasEncrypted ? '[已附带加密思考状态]' : '',
+      reasoning: summaryText,
+      toolCalls: [],
+      toolCallId: '',
+      name: '',
+    }
+  }
+  if (type === 'function_call') {
+    return {
+      role: 'assistant',
+      content: '',
+      reasoning: '',
+      toolCalls: [{ name: typeof raw?.name === 'string' ? raw.name : '', arguments: typeof raw?.arguments === 'string' ? raw.arguments : '' }],
+      toolCallId: typeof raw?.call_id === 'string' ? raw.call_id : '',
+      name: typeof raw?.name === 'string' ? raw.name : '',
+    }
+  }
+  if (type === 'function_call_output') {
+    return {
+      role: 'tool',
+      content: describeMessageContent(raw?.output),
+      reasoning: '',
+      toolCalls: [],
+      toolCallId: typeof raw?.call_id === 'string' ? raw.call_id : '',
+      name: '',
+    }
+  }
+  return {
+    role: typeof raw?.role === 'string' ? raw.role : type,
+    content: describeMessageContent(raw?.content),
+    reasoning: '',
+    toolCalls: [],
+    toolCallId: '',
+    name: '',
+  }
+}
+
 function parsePayloadMessage(raw: any): RequestPayloadMessage {
   return {
     role: typeof raw?.role === 'string' ? raw.role : '',
@@ -200,7 +333,7 @@ function describeMessageContent(content: any): string {
         continue
       }
       const type = typeof item?.type === 'string' ? item.type : ''
-      if (type === 'text' && typeof item?.text === 'string') {
+      if ((type === 'text' || type === 'input_text' || type === 'output_text' || type === 'summary_text') && typeof item?.text === 'string') {
         parts.push(item.text)
         continue
       }
