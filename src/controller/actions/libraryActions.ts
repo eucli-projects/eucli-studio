@@ -38,10 +38,11 @@ export function createLibraryActions(deps: {
   startProviderPluginAuth: (providerId: any, methodId: any, input?: Record<string, any>) => Promise<any>
   pollProviderPluginAuth: (providerId: any, authSessionId?: any) => Promise<any>
   cancelProviderPluginAuth: (providerId: any) => void
-  logoutProviderPluginAuth: (providerId: any) => Promise<any>
+  selectProviderPluginAuthAccount: (providerId: any, accountId: any) => Promise<any>
+  logoutProviderPluginAuth: (providerId: any, accountId?: any) => Promise<any>
   selectHookPromptForActiveChat: (mode: any, presetId: any) => Promise<any>
 }) {
-  const { refreshHookPromptLibrary, persistHookPromptLibrary, reorderHookPromptPresetOrder, refreshPlaceholderLibrary, persistPlaceholderLibrary, reorderPlaceholders, refreshPlaceholderPreview, refreshPlaceholderDependencyTree, loadRolePlaceholderDependencyTree, refreshSystemPlugins, moveSystemPlugin, openSystemPlugin, saveSystemPluginConfig, refreshAvailableSystemPluginPlaceholderInterfaces, createPlaceholderFromSystemPlugin, setSystemPluginEnabled, installSystemPluginAction, updateSystemPluginAction, importSystemPluginPackage, importSystemPluginFolder, cancelSystemPluginInstall, syncSystemPluginInstallStates, setSystemPluginInstallTerminalListener, refreshProviderPlugins, moveProviderPlugin, openProviderPlugin, loadProviderPluginDetailCached, setProviderPluginEnabled, installProviderPluginAction, updateProviderPluginAction, importProviderPluginPackage, importProviderPluginFolder, cancelProviderPluginInstall, syncProviderPluginInstallStates, setProviderPluginInstallTerminalListener, refreshProviderPluginAuthStatus, startProviderPluginAuth, pollProviderPluginAuth, cancelProviderPluginAuth, logoutProviderPluginAuth, selectHookPromptForActiveChat } = deps
+  const { refreshHookPromptLibrary, persistHookPromptLibrary, reorderHookPromptPresetOrder, refreshPlaceholderLibrary, persistPlaceholderLibrary, reorderPlaceholders, refreshPlaceholderPreview, refreshPlaceholderDependencyTree, loadRolePlaceholderDependencyTree, refreshSystemPlugins, moveSystemPlugin, openSystemPlugin, saveSystemPluginConfig, refreshAvailableSystemPluginPlaceholderInterfaces, createPlaceholderFromSystemPlugin, setSystemPluginEnabled, installSystemPluginAction, updateSystemPluginAction, importSystemPluginPackage, importSystemPluginFolder, cancelSystemPluginInstall, syncSystemPluginInstallStates, setSystemPluginInstallTerminalListener, refreshProviderPlugins, moveProviderPlugin, openProviderPlugin, loadProviderPluginDetailCached, setProviderPluginEnabled, installProviderPluginAction, updateProviderPluginAction, importProviderPluginPackage, importProviderPluginFolder, cancelProviderPluginInstall, syncProviderPluginInstallStates, setProviderPluginInstallTerminalListener, refreshProviderPluginAuthStatus, startProviderPluginAuth, pollProviderPluginAuth, cancelProviderPluginAuth, selectProviderPluginAuthAccount, logoutProviderPluginAuth, selectHookPromptForActiveChat } = deps
 
   return {
     refreshHookPromptLibrary: (force: any) => refreshHookPromptLibrary(!!force),
@@ -83,7 +84,8 @@ export function createLibraryActions(deps: {
     startProviderPluginAuth: (providerId: any, methodId: any, input?: Record<string, any>) => startProviderPluginAuth(providerId, methodId, input),
     pollProviderPluginAuth: (providerId: any, authSessionId?: any) => pollProviderPluginAuth(providerId, authSessionId),
     cancelProviderPluginAuth: (providerId: any) => cancelProviderPluginAuth(providerId),
-    logoutProviderPluginAuth: (providerId: any) => logoutProviderPluginAuth(providerId),
+    selectProviderPluginAuthAccount: (providerId: any, accountId: any) => selectProviderPluginAuthAccount(providerId, accountId),
+    logoutProviderPluginAuth: (providerId: any, accountId?: any) => logoutProviderPluginAuth(providerId, accountId),
     selectHookPromptForActiveChat: (mode: any, presetId: any) => selectHookPromptForActiveChat(mode, presetId),
   }
 }

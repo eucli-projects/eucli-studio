@@ -87,10 +87,29 @@ export async function loadProviderPluginAuthStatus(
   return normalizeProviderPluginAuthStatus(response?.body)
 }
 
-export async function logoutProviderPluginAuth(netRequest: EbNetRequest, providerId: string): Promise<void> {
-  await netRequest({
+export async function selectProviderPluginAuthAccount(
+  netRequest: EbNetRequest,
+  providerId: string,
+  accountId: string,
+): Promise<ProviderPluginAuthStatus> {
+  const response = await netRequest({
+    method: 'POST',
+    path: `/api/providers/${encodeURIComponent(providerId)}/plugin-auth/select`,
+    body: { accountId: String(accountId || '').trim() },
+  })
+  return normalizeProviderPluginAuthStatus(response?.body)
+}
+
+export async function logoutProviderPluginAuth(
+  netRequest: EbNetRequest,
+  providerId: string,
+  accountId?: string,
+): Promise<ProviderPluginAuthStatus> {
+  const trimmedAccountId = String(accountId || '').trim()
+  const response = await netRequest({
     method: 'POST',
     path: `/api/providers/${encodeURIComponent(providerId)}/plugin-auth/logout`,
-    body: {},
+    body: trimmedAccountId ? { accountId: trimmedAccountId } : {},
   })
+  return normalizeProviderPluginAuthStatus(response?.body)
 }

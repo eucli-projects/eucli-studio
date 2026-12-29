@@ -1,21 +1,18 @@
 import * as React from 'react'
-import { Box, Button, CircularProgress, Divider, FormControl, FormControlLabel, IconButton, InputLabel, Link, MenuItem, Paper, Select, Stack, Switch, TextField, Typography } from '@mui/material'
+import { Box, Button, Divider, FormControl, FormControlLabel, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Switch, TextField, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
-import LoginIcon from '@mui/icons-material/Login'
-import LogoutIcon from '@mui/icons-material/Logout'
-import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { arrayMove } from '@dnd-kit/sortable'
 import { ApiKeyField } from './fields/ApiKeyField'
 import { MoreActionsMenu } from './MoreActionsMenu'
+import { ProviderPluginAuthSection } from './ProviderPluginAuthSection'
 import { SortableList } from './SortableList'
 import { ConfigFieldsForm } from '../settings/ConfigFieldsForm'
 import { providerProtocolLabel } from '../settings/modelItemSelectors'
 import { resolveCapabilitySelection } from '../../domain/providerCapabilities'
 import {
-  providerPluginAuthMethodLabel,
   providerPluginLocatorId,
   providerPluginStatusLabel,
   type ProviderPluginAuthMethod,
@@ -55,7 +52,6 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
       ? (provider.modelsCache.protocols as Record<string, string>)
       : {}
   const busy = !!loading || !!models?.loading
-  const [manualAuthDrafts, setManualAuthDrafts] = React.useState<Record<string, Record<string, any>>>({})
 
   const setDraft = (key: string, value: any) => controller.actions.setDraft(key, value)
 
@@ -172,13 +168,6 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
 
   const removeRegisteredModel = (index: number) => {
     setDraft('providerRegisteredModels', registeredModels.filter((_item: any, idx: number) => idx !== index))
-  }
-
-  const updateManualAuthInput = (methodId: string, updater: (current: Record<string, any>) => Record<string, any>) => {
-    setManualAuthDrafts((prev) => ({
-      ...prev,
-      [methodId]: updater(prev[methodId] || {}),
-    }))
   }
 
   const pluginSelectionMissing = !!selectedPluginId && !selectedPluginSummary
@@ -327,173 +316,16 @@ export function ProviderConfigEditor(props: ProviderConfigEditorProps) {
           ) : null}
 
           {selectedPluginId && authMethods.length > 0 ? (
-            <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, minWidth: 0, overflow: 'hidden' }}>
-              <Stack spacing={1.25} sx={{ minWidth: 0 }}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ minWidth: 0 }}>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 900 }}>账号认证</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      凭据保存在该供应商实例的隔离目录中，支持为同一插件创建多个不同账号的供应商。
-                    </Typography>
-                  </Box>
-                  {providerId ? (
-                    <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
-                      <Button
-                        size="small"
-                        startIcon={<RefreshIcon />}
-                        disabled={authBusy}
-                        onClick={() => void controller.actions.refreshProviderPluginAuthStatus?.(providerId)}
-                      >
-                        刷新状态
-                      </Button>
-                      {authStatus?.authenticated ? (
-                        <Button
-                          size="small"
-                          color="warning"
-                          startIcon={<LogoutIcon />}
-                          disabled={authBusy}
-                          onClick={() => void controller.actions.logoutProviderPluginAuth?.(providerId)}
-                        >
-                          退出登录
-                        </Button>
-                      ) : null}
-                    </Stack>
-                  ) : null}
-                </Stack>
-
-                {!providerId ? (
-                  <Typography variant="body2" color="text.secondary">
-                    请先点击右上角「保存」创建该供应商实例，再执行登录认证。
-                  </Typography>
-                ) : (
-                  <Stack spacing={1}>
-                    <Typography variant="body2" color={authStatus?.authenticated ? (authStatus.needsReauth ? 'warning.main' : 'success.main') : 'text.secondary'}>
-                      {authStatus?.authenticated
-                        ? `已认证${authStatus.accountLabel ? `：${authStatus.accountLabel}` : ''}${authStatus.needsReauth ? '（需要重新认证）' : ''}`
-                        : '当前未登录'}
-                    </Typography>
-                    {authStatus?.message ? (
-                      <Typography variant="caption" color="text.secondary">{authStatus.message}</Typography>
-                    ) : null}
-                    {authError ? (
-                      <Typography variant="caption" color="error">{authError}</Typography>
-                    ) : null}
-
-                    {authSession && authSession.status === 'pending' ? (
-                      <Paper variant="outlined" sx={{ p: 1.1, bgcolor: 'grey.50', minWidth: 0, overflow: 'hidden' }}>
-                        <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-                          <Stack direction="row" spacing={1} alignItems="center">
-                            <CircularProgress size={14} />
-                            <Typography variant="body2" sx={{ fontWeight: 800 }}>
-                              等待完成登录认证…
-                            </Typography>
-                          </Stack>
-                          {authSession.instructions ? (
-                            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{authSession.instructions}</Typography>
-                          ) : null}
-                          {authSession.userCode ? (
-                            <Typography variant="body2">
-                              验证码：<Box component="span" sx={{ fontWeight: 900, fontFamily: 'monospace' }}>{authSession.userCode}</Box>
-                            </Typography>
-                          ) : null}
-                          {authSession.verificationUrl ? (
-                            <Stack spacing={0.5} alignItems="flex-start" sx={{ minWidth: 0, width: '100%' }}>
-                              <Button
-                                component={Link}
-                                href={authSession.verificationUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                size="small"
-                                variant="contained"
-                                startIcon={<OpenInNewIcon />}
-                                underline="none"
-                                sx={{ maxWidth: '100%' }}
-                              >
-                                打开登录页面
-                              </Button>
-                              <Typography variant="caption" color="text.secondary" sx={{ width: '100%', overflowWrap: 'anywhere', wordBreak: 'break-all' }}>
-                                {authSession.verificationUrl}
-                              </Typography>
-                            </Stack>
-                          ) : null}
-                          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={() => void controller.actions.pollProviderPluginAuth?.(providerId, authSession.authSessionId)}
-                            >
-                              立即检查
-                            </Button>
-                            <Button
-                              size="small"
-                              color="inherit"
-                              onClick={() => controller.actions.cancelProviderPluginAuth?.(providerId)}
-                            >
-                              取消等待
-                            </Button>
-                          </Stack>
-                        </Stack>
-                      </Paper>
-                    ) : null}
-
-                    <Stack spacing={1}>
-                      {authMethods.map((method) => {
-                        if (method.type === 'manual') {
-                          const draftInput = manualAuthDrafts[method.id] || {}
-                          return (
-                            <Paper key={method.id} variant="outlined" sx={{ p: 1, bgcolor: 'grey.50' }}>
-                              <Stack spacing={1}>
-                                <Box>
-                                  <Typography variant="body2" sx={{ fontWeight: 800 }}>{providerPluginAuthMethodLabel(method)}</Typography>
-                                  {method.description ? <Typography variant="caption" color="text.secondary">{method.description}</Typography> : null}
-                                </Box>
-                                <ConfigFieldsForm
-                                  schema={method.inputSchema}
-                                  defaultConfig={{}}
-                                  userConfig={{}}
-                                  draftConfig={draftInput}
-                                  emptyText="该认证方式没有输入字段。"
-                                  onSetValue={(path, value) => updateManualAuthInput(method.id, (curr) => setConfigValueAtPath(curr, path, value))}
-                                  onRemoveValue={(path) => updateManualAuthInput(method.id, (curr) => removeConfigValueAtPath(curr, path))}
-                                />
-                                <Box>
-                                  <Button
-                                    size="small"
-                                    variant="outlined"
-                                    startIcon={<LoginIcon />}
-                                    disabled={authBusy}
-                                    onClick={() => void controller.actions.startProviderPluginAuth?.(providerId, method.id, draftInput)}
-                                  >
-                                    提交凭据
-                                  </Button>
-                                </Box>
-                              </Stack>
-                            </Paper>
-                          )
-                        }
-                        return (
-                          <Stack key={method.id} direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ minWidth: 0 }}>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              startIcon={<LoginIcon />}
-                              disabled={authBusy}
-                              sx={{ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left' }}
-                              onClick={() => void controller.actions.startProviderPluginAuth?.(providerId, method.id)}
-                            >
-                              {providerPluginAuthMethodLabel(method)}
-                            </Button>
-                            {method.description ? (
-                              <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{method.description}</Typography>
-                            ) : null}
-                          </Stack>
-                        )
-                      })}
-                    </Stack>
-                  </Stack>
-                )}
-              </Stack>
-            </Paper>
+            <ProviderPluginAuthSection
+              controller={controller}
+              providerId={providerId}
+              multiAccountAuth={activePluginMeta?.multiAccountAuth === true}
+              authMethods={authMethods}
+              authStatus={authStatus}
+              authSession={authSession}
+              authBusy={authBusy}
+              authError={authError}
+            />
           ) : null}
         </>
       )}

@@ -187,4 +187,64 @@ describe('供应商插件控制器', () => {
     expect(fresh?.authMethods).toHaveLength(1)
     ctrl.dispose()
   })
+
+  it('多账号插件支持保存多账号、手动切换生效账号以及按账号精准退出', async () => {
+    const state: any = { providerPlugins: undefined }
+    const netRequest = vi.fn(async (req: any) => {
+      if (req.method === 'POST' && req.path === '/api/providers/p-oai/plugin-auth/select') {
+        expect(req.body).toEqual({ accountId: 'acct-2' })
+        return {
+          status: 200,
+          body: {
+            authenticated: true,
+            accountLabel: 'Work Account',
+            activeAccountId: 'acct-2',
+            accounts: [
+              { id: 'acct-1', label: 'Personal', email: 'p@example.com', active: false },
+              { id: 'acct-2', label: 'Work Account', email: 'w@example.com', active: true },
+            ],
+          },
+        }
+      }
+      if (req.method === 'POST' && req.path === '/api/providers/p-oai/plugin-auth/logout') {
+        if (req.body?.accountId === 'acct-2') {
+          return {
+            status: 200,
+            body: {
+              authenticated: false,
+              accountLabel: '',
+              activeAccountId: '',
+              accounts: [
+                { id: 'acct-1', label: 'Personal', email: 'p@example.com', active: false },
+              ],
+            },
+          }
+        }
+        return {
+          status: 200,
+          body: { authenticated: false, accountLabel: '', activeAccountId: '', accounts: [] },
+        }
+      }
+      return { status: 404, body: null }
+    })
+
+    const ctrl = createProviderPluginController({
+      getState: () => state,
+      getNetRequest: () => netRequest,
+      emitScope: () => {},
+    })
+
+    await ctrl.selectProviderPluginAuthAccount('p-oai', 'acct-2')
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.activeAccountId).toBe('acct-2')
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.accounts).toHaveLength(2)
+
+    await ctrl.logoutProviderPluginAuth('p-oai', 'acct-2')
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.authenticated).toBe(false)
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.activeAccountId).toBe('')
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.accounts).toHaveLength(1)
+
+    await ctrl.logoutProviderPluginAuth('p-oai')
+    expect(state.providerPlugins.authStatusByProvider['p-oai']?.accounts).toHaveLength(0)
+    ctrl.dispose()
+  })
 })
