@@ -12,9 +12,11 @@ import type { TargetChatScope } from '../storage/targetChatSync'
 //   2. 会话已进入视窗正文时，按事件指向权威重取该会话；
 //   3. 同一会话的并发刷新共享一条链，更高版本只抬高目标，绝并发重取。
 
-// 一次会话版本对账最多重取几轮：事件在拉取期间继续到达时，
-// 只允许用最新版本再补一次，绝不在单次对账里无限追版本。
-const MAX_SESSION_VERSION_REFRESH_ROUNDS = 3
+// 拉取到的正文版本未能相对上次前推（读源短暂滞后或异常停滞）时，最多连续重试几轮。
+const MAX_STALE_VERSION_RETRY_ROUNDS = 3
+// 单次对账链持续前推版本的安全上限：确保工具回合 + 插话等高频连续落盘能追平尾版本，
+// 同时防止极端无限写入流长时间独占同一条刷新链。
+const MAX_VERSION_ADVANCE_ROUNDS = 32
 
 export type SessionChangeReconcilerDeps = {
   getState: () => any
@@ -118,10 +120,12 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
     const entry: { version: number; promise: Promise<boolean> } = { version, promise: Promise.resolve(false) }
     entry.promise = (async () => {
       let changed = false
-      for (let round = 0; round < MAX_SESSION_VERSION_REFRESH_ROUNDS; round++) {
+      let staleRounds = 0
+      for (let round = 0; round < MAX_VERSION_ADVANCE_ROUNDS; round++) {
         if (deps.isDisposed()) break
         const wanted = entry.version
-        if (wanted <= localSessionVersion(target)) break
+        const beforeObserved = localSessionVersion(target)
+        if (wanted <= beforeObserved) break
         let applied = false
         try {
           applied = await pullSession(target)
@@ -133,11 +137,18 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
         const observed = localSessionVersion(target)
         if (observed > 0 && observed < wanted) {
           // 拉到的正文仍落后于事件版本：绝不能把它冒充成最新事实。
-          // 只在有限轮次内重试；仍追不上就停下，等下一次事件 / 重连。
+          // 若版本没有任何前推则计入滞后重试上限；确实前推了则继续追赶最新事件版本。
+          if (observed <= beforeObserved) {
+            staleRounds += 1
+            if (staleRounds >= MAX_STALE_VERSION_RETRY_ROUNDS) break
+          } else {
+            staleRounds = 0
+          }
           continue
         }
+        staleRounds = 0
         markLocalSessionVersion(target, wanted)
-        if (entry.version <= wanted) break
+        if (entry.version <= Math.max(wanted, observed)) break
       }
       return changed
     })().finally(() => {

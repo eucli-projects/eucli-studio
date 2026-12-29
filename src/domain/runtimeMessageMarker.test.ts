@@ -85,4 +85,47 @@ describe('运行期独占标记生命周期', () => {
     expect(markRuntimeMessageInFlight(message)).toBe(true)
     expect(isRuntimeMessageInFlight(message)).toBe(true)
   })
+
+  it('运行期广播的用户插话与异步工具返回：旧快照未含该消息时保留，新快照一旦确认即清除在途标记', () => {
+    const interjection: any = {
+      id: 'u-interject',
+      role: 'user',
+      type: 'user',
+      content: '补充一条插话',
+      branchId: 'main',
+      parentMid: 'a1',
+      createdAt: 200,
+      updatedAt: 200,
+    }
+    const asyncResult: any = {
+      id: 'async-1',
+      role: 'assistant',
+      type: 'async_tool_result',
+      content: '后台结果',
+      branchId: 'main',
+      parentMid: 'a1',
+      createdAt: 180,
+      updatedAt: 180,
+    }
+    markRuntimeMessageInFlight(interjection)
+    markRuntimeMessageInFlight(asyncResult)
+
+    // 运行中拉到旧快照（不含这两条新消息）：必须保留且不消失。
+    const staleMerged = mergeChatFromStorage(
+      chat([assistant('a1', '上一轮', 100)], 'running'),
+      chat([assistant('a1', '上一轮', 100), asyncResult, interjection], 'running'),
+    )
+    expect(staleMerged.messages.map((m: any) => m.id)).toEqual(['a1', 'async-1', 'u-interject'])
+    expect(isRuntimeMessageInFlight(interjection)).toBe(true)
+    expect(isRuntimeMessageInFlight(asyncResult)).toBe(true)
+
+    // 紧接着运行中拉到已含这两条消息的新快照：立即确认清除在途标记（后续若被删不会复活）。
+    const confirmedMerged = mergeChatFromStorage(
+      chat([assistant('a1', '上一轮', 100), { ...asyncResult, runtimeOnly: undefined }, { ...interjection, runtimeOnly: undefined }], 'running'),
+      staleMerged,
+    )
+    expect(confirmedMerged.messages.map((m: any) => m.id)).toEqual(['a1', 'async-1', 'u-interject'])
+    expect(isRuntimeMessageInFlight(confirmedMerged.messages.find((m: any) => m.id === 'u-interject'))).toBe(false)
+    expect(isRuntimeMessageInFlight(confirmedMerged.messages.find((m: any) => m.id === 'async-1'))).toBe(false)
+  })
 })
