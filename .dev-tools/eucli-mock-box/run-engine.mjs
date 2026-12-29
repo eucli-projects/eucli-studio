@@ -81,6 +81,7 @@ export function createMockRunExecutor({
         session.version = Number(session.version || 1) + 1
         session.updatedAt = finishedAt
         session.lastActive = finishedAt
+        interjections.trackOwnedMessage?.(runState.id, assistantMsgId)
 
         const queuedBatch = interjections.consumeAll(runState)
         if (queuedBatch.length > 0) {
@@ -123,6 +124,7 @@ export function createMockRunExecutor({
             runState.inputMessageId = userMsg.id
             runState.lastMessageId = userMsg.id
             runState.updatedAt = msgTime
+            interjections.trackOwnedMessage?.(runState.id, userMsg.id)
             broadcastEvent({
               id: state.nextId('evt'),
               runId: runState.id,

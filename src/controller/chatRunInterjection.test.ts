@@ -74,18 +74,26 @@ function createRunHarness(netRequestImpl: (req: any) => Promise<any>) {
   return { state, ops, netRequest, emitScope, showToast, runProbe }
 }
 
-describe('运行中插话机制：发送编排、竞态回退与事件消费', () => {
-  it('运行中发送消息走插话入队 API，更新队列投影并清空输入框草稿', async () => {
+describe('运行中插话机制：统一入口原子裁决与事件消费', () => {
+  it('运行中发送消息统一走 POST /api/runs，内核返回 interjected 时更新队列投影、不重复起探针且保留原运行卡', async () => {
     const harness = createRunHarness(async (req) => {
-      if (req.method === 'POST' && req.path === '/api/runs/run-1/interjections') {
+      if (req.method === 'POST' && req.path === '/api/runs') {
         return {
           body: {
-            runId: 'run-1',
+            id: 'run-1',
+            roleId: 'role-a',
             sessionId: 'chat-1',
-            revision: 1,
-            item: { id: 'inj-1', message: '补充一下细节', attachments: [{ kind: 'image', name: 'pic.png', mime: 'image/png' }], createdAt: '2026-12-27T00:00:00Z' },
-            items: [{ id: 'inj-1', message: '补充一下细节', attachments: [{ kind: 'image', name: 'pic.png', mime: 'image/png' }], createdAt: '2026-12-27T00:00:00Z' }],
-            updatedAt: '2026-12-27T00:00:00Z',
+            status: 'running',
+            stream: true,
+            deliveryMode: 'interjected',
+            interjection: {
+              runId: 'run-1',
+              sessionId: 'chat-1',
+              revision: 1,
+              item: { id: 'inj-1', message: '补充一下细节', attachments: [{ kind: 'image', name: 'pic.png', mime: 'image/png' }], createdAt: '2026-12-27T00:00:00Z' },
+              items: [{ id: 'inj-1', message: '补充一下细节', attachments: [{ kind: 'image', name: 'pic.png', mime: 'image/png' }], createdAt: '2026-12-27T00:00:00Z' }],
+              updatedAt: '2026-12-27T00:00:00Z',
+            },
           },
         }
       }
@@ -110,26 +118,32 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
 
     await harness.ops.sendChat({ forkFromMid: 'a1' })
 
+    expect(harness.netRequest).toHaveBeenCalledTimes(1)
     expect(harness.netRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'POST',
-        path: '/api/runs/run-1/interjections',
+        path: '/api/runs',
         body: expect.objectContaining({
+          roleId: 'role-a',
+          sessionId: 'chat-1',
           message: '补充一下细节',
           attachments: [expect.objectContaining({ kind: 'image', name: 'pic.png', dataUrl: SAMPLE_PNG })],
         }),
       }),
     )
+    expect(harness.netRequest.mock.calls[0][0].body.parentMessageId).toBeUndefined()
+    expect(harness.runProbe.track).not.toHaveBeenCalled()
+    expect(harness.state.activeRunCards).toHaveLength(1)
     expect(readRunInterjectionQueue(harness.state, 'run-1')).toHaveLength(1)
     expect(harness.state.draft.input).toBe('')
     expect(harness.state.draft.images).toEqual([])
     expect(harness.emitScope).toHaveBeenCalledWith(COMPOSER_REFRESH_SCOPE)
   })
 
-  it('连续快速插话：第一条入队请求在途期间输入第二条，第一条返回后绝不清空第二条草稿', async () => {
+  it('连续快速插话：第一条请求在途期间输入第二条，第一条返回后绝不清空第二条草稿', async () => {
     const firstGate: { resolve?: (value: any) => void } = {}
     const harness = createRunHarness((req) => {
-      if (req.method === 'POST' && req.path === '/api/runs/run-1/interjections') {
+      if (req.method === 'POST' && req.path === '/api/runs') {
         if (req.body?.message === '第一条') {
           return new Promise((resolve) => {
             firstGate.resolve = resolve
@@ -137,15 +151,22 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
         }
         return Promise.resolve({
           body: {
-            runId: 'run-1',
+            id: 'run-1',
+            roleId: 'role-a',
             sessionId: 'chat-1',
-            revision: 2,
-            item: { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
-            items: [
-              { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
-              { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
-            ],
-            updatedAt: '2026-12-27T00:00:01Z',
+            status: 'running',
+            deliveryMode: 'interjected',
+            interjection: {
+              runId: 'run-1',
+              sessionId: 'chat-1',
+              revision: 2,
+              item: { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
+              items: [
+                { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
+                { id: 'inj-2', message: '第二条', attachments: [], createdAt: '2026-12-27T00:00:01Z' },
+              ],
+              updatedAt: '2026-12-27T00:00:01Z',
+            },
           },
         })
       }
@@ -178,12 +199,19 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
     // 第一条请求此时才返回：绝不能把用户刚打的「第二条」抹掉
     firstGate.resolve?.({
       body: {
-        runId: 'run-1',
+        id: 'run-1',
+        roleId: 'role-a',
         sessionId: 'chat-1',
-        revision: 1,
-        item: { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
-        items: [{ id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' }],
-        updatedAt: '2026-12-27T00:00:00Z',
+        status: 'running',
+        deliveryMode: 'interjected',
+        interjection: {
+          runId: 'run-1',
+          sessionId: 'chat-1',
+          revision: 1,
+          item: { id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' },
+          items: [{ id: 'inj-1', message: '第一条', attachments: [], createdAt: '2026-12-27T00:00:00Z' }],
+          updatedAt: '2026-12-27T00:00:00Z',
+        },
       },
     })
     await firstSend
@@ -191,15 +219,10 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
     expect(harness.state.draft.input).toBe('第二条')
   })
 
-  it('插话瞬间目标运行已结束（runtime.run_not_active）自动平滑回退为发起新运行', async () => {
+  it('发送瞬间旧运行刚好结束时，单一 POST /api/runs 由内核直接新起运行，无需二次回退请求', async () => {
     const calls: Array<{ method: string; path: string }> = []
     const harness = createRunHarness(async (req) => {
       calls.push({ method: req.method, path: req.path })
-      if (req.method === 'POST' && req.path === '/api/runs/run-1/interjections') {
-        const err: any = new Error('run is no longer active')
-        err.code = 'runtime.run_not_active'
-        throw err
-      }
       if (req.method === 'POST' && req.path === '/api/runs') {
         return {
           body: {
@@ -210,6 +233,7 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
             lastMessageId: 'u2',
             status: 'running',
             stream: true,
+            deliveryMode: 'started',
           },
         }
       }
@@ -230,19 +254,17 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
 
     await harness.ops.sendChat({ forkFromMid: 'a1' })
 
-    expect(calls).toEqual([
-      { method: 'POST', path: '/api/runs/run-1/interjections' },
-      { method: 'POST', path: '/api/runs' },
-    ])
+    expect(calls).toEqual([{ method: 'POST', path: '/api/runs' }])
+    expect(harness.runProbe.track).toHaveBeenCalledTimes(1)
     expect(harness.state.draft.input).toBe('')
     expect(harness.showToast).not.toHaveBeenCalledWith(expect.anything(), { kind: 'error' })
   })
 
-  it('不可插话的运行（runtime.interjection_unsupported）报错提示、不回退新运行、保留草稿', async () => {
+  it('不可插话的运行（runtime.interjection_unsupported）由内核拒绝后报错提示并无损恢复草稿', async () => {
     const calls: Array<{ method: string; path: string }> = []
     const harness = createRunHarness(async (req) => {
       calls.push({ method: req.method, path: req.path })
-      if (req.method === 'POST' && req.path === '/api/runs/run-compact/interjections') {
+      if (req.method === 'POST' && req.path === '/api/runs') {
         const err: any = new Error('current run does not accept interjections')
         err.code = 'runtime.interjection_unsupported'
         throw err
@@ -264,9 +286,40 @@ describe('运行中插话机制：发送编排、竞态回退与事件消费', (
 
     await harness.ops.sendChat({ forkFromMid: 'a1' })
 
-    expect(calls).toEqual([{ method: 'POST', path: '/api/runs/run-compact/interjections' }])
+    expect(calls).toEqual([{ method: 'POST', path: '/api/runs' }])
     expect(harness.state.draft.input).toBe('压缩时别丢字')
     expect(harness.showToast).toHaveBeenCalledWith(expect.stringContaining('不支持'), { kind: 'error' })
+  })
+
+  it('显式历史分叉草稿（branchDraft）与多分支发送透传 parentMessageId 给内核', async () => {
+    const sentBodies: any[] = []
+    const harness = createRunHarness(async (req) => {
+      if (req.method === 'POST' && req.path === '/api/runs') {
+        sentBodies.push(req.body)
+        return {
+          body: {
+            id: 'run-branch',
+            roleId: 'role-a',
+            sessionId: 'chat-1',
+            inputMessageId: 'u-fork',
+            lastMessageId: 'u-fork',
+            status: 'running',
+            stream: true,
+            deliveryMode: 'started',
+          },
+        }
+      }
+      throw new Error(`unexpected request: ${req.method} ${req.path}`)
+    })
+    harness.state.branchDraft = { roleId: 'role-a', chatId: 'chat-1', forkFromMid: 'u1' }
+    harness.state.sessionComposerDrafts['role:role-a:session:chat-1'] = { input: '从 u1 开新分支', images: [] }
+    harness.state.draft.input = '从 u1 开新分支'
+
+    await harness.ops.sendChat({ forkFromMid: 'a1' })
+
+    expect(sentBodies).toHaveLength(1)
+    expect(sentBodies[0].parentMessageId).toBe('u1')
+    expect(harness.state.branchDraft).toBeNull()
   })
 
   it('支持消费前撤销单条与一键清空插话队列', async () => {

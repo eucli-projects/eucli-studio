@@ -26,6 +26,7 @@ function toItemView(entry) {
 
 export function createMockInterjectionController({ state, broadcastEvent, sendData, sendError, readJsonBody }) {
   const queuesByRunId = new Map()
+  const ownedMessageIdsByRunId = new Map()
 
   const ensureQueue = (runId) => {
     let q = queuesByRunId.get(runId)
@@ -34,6 +35,46 @@ export function createMockInterjectionController({ state, broadcastEvent, sendDa
       queuesByRunId.set(runId, q)
     }
     return q
+  }
+
+  const trackOwnedMessage = (runId, messageId) => {
+    const rid = String(runId || '').trim()
+    const mid = String(messageId || '').trim()
+    if (!rid || !mid) return
+    let owned = ownedMessageIdsByRunId.get(rid)
+    if (!owned) {
+      owned = new Set()
+      ownedMessageIdsByRunId.set(rid, owned)
+    }
+    owned.add(mid)
+  }
+
+  const isMessageOnRunFrontier = (runState, parentMessageId) => {
+    if (!parentMessageId) return true
+    if (runState.inputMessageId === parentMessageId || runState.lastMessageId === parentMessageId) {
+      return true
+    }
+    const owned = ownedMessageIdsByRunId.get(runState.id)
+    return Boolean(owned && owned.has(parentMessageId))
+  }
+
+  const findActiveTargetForStartRun = ({ roleId, workspaceId = '', sessionId = '', parentMessageId = '' }) => {
+    const rid = String(roleId || '').trim()
+    const wid = String(workspaceId || '').trim()
+    const sid = String(sessionId || '').trim()
+    const pid = String(parentMessageId || '').trim()
+    if (!rid || !sid) return null
+    const runs = Array.from(state.runs.values())
+    for (let i = runs.length - 1; i >= 0; i -= 1) {
+      const candidate = runs[i]
+      if (!candidate || !isActiveRunStatus(candidate.status)) continue
+      if (candidate.roleId !== rid) continue
+      if (String(candidate.workspaceId || '').trim() !== wid) continue
+      if (candidate.sessionId !== sid) continue
+      if (!isMessageOnRunFrontier(candidate, pid)) continue
+      return candidate
+    }
+    return null
   }
 
   const broadcastQueueUpdate = (runState, action, queue, { returnedItems, reason } = {}) => {
@@ -56,6 +97,35 @@ export function createMockInterjectionController({ state, broadcastEvent, sendDa
       },
       createdAt: now,
     })
+  }
+
+  const enqueueEntry = (runState, { message = '', attachments = [] }) => {
+    const queue = ensureQueue(runState.id)
+    const now = new Date().toISOString()
+    const entry = {
+      id: state.nextId('interjection'),
+      message,
+      attachments: Array.isArray(attachments) ? cloneJson(attachments) : [],
+      createdAt: now,
+    }
+    queue.items.push(entry)
+    queue.revision += 1
+    broadcastQueueUpdate(runState, 'enqueued', queue)
+    return {
+      runId: runState.id,
+      sessionId: runState.sessionId,
+      item: toItemView(entry),
+      revision: queue.revision,
+      items: queue.items.map(toItemView),
+      updatedAt: now,
+    }
+  }
+
+  const tryStartRunInterjection = ({ roleId, workspaceId = '', sessionId = '', parentMessageId = '', message = '', attachments = [] }) => {
+    const targetRun = findActiveTargetForStartRun({ roleId, workspaceId, sessionId, parentMessageId })
+    if (!targetRun) return null
+    const receipt = enqueueEntry(targetRun, { message, attachments })
+    return { runState: targetRun, receipt }
   }
 
   const consumeAll = (runState) => {
@@ -173,24 +243,8 @@ export function createMockInterjectionController({ state, broadcastEvent, sendDa
         sendError(res, 400, 'gateway.invalid_request', 'slash commands are not supported in mid-run interjections')
         return true
       }
-      const now = new Date().toISOString()
-      const entry = {
-        id: state.nextId('interjection'),
-        message,
-        attachments,
-        createdAt: now,
-      }
-      queue.items.push(entry)
-      queue.revision += 1
-      broadcastQueueUpdate(runState, 'enqueued', queue)
-      sendData(res, 201, {
-        runId,
-        sessionId: runState.sessionId,
-        item: toItemView(entry),
-        revision: queue.revision,
-        items: queue.items.map(toItemView),
-        updatedAt: now,
-      })
+      const receipt = enqueueEntry(runState, { message, attachments })
+      sendData(res, 201, receipt)
       return true
     }
 
@@ -200,6 +254,8 @@ export function createMockInterjectionController({ state, broadcastEvent, sendDa
   return {
     consumeAll,
     returnAllOnTerminal,
+    trackOwnedMessage,
+    tryStartRunInterjection,
     handleRequest,
   }
 }
