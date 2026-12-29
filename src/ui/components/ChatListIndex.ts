@@ -1,3 +1,4 @@
+import { isAssistantGenerating } from '../../domain/assistantRunState'
 import { activeRunCardForAssistantMessage } from '../../domain/chatMessageDisplay'
 
 export type ChatListIndex = {
@@ -28,7 +29,7 @@ export function buildChatListIndex(input: {
   const runCardByMid = new Map<string, any>()
   for (const message of messages) {
     const mid = messageId(message)
-    if (!mid) continue
+    if (!mid || !isAssistantGenerating(message)) continue
     const card = activeRunCardForAssistantMessage(activeVisibleRunCards, message)
     if (card) runCardByMid.set(mid, card)
   }

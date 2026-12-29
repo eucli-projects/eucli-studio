@@ -362,4 +362,108 @@ describe('MessageRow 操作按钮按需渲染', () => {
     act(() => (host!.querySelector('[aria-label="展开工具返回"]') as HTMLElement).click())
     expect(props.actions.onToggleToolMessage).toHaveBeenCalledWith('u-1')
   })
+
+  it('带正文或工具输出的 AI 消息报错时，失败提示框必须位于消息正文之后而不是压在消息上方', () => {
+    renderRow({
+      mid: 'a-err',
+      message: assistantMessage({
+        id: 'a-err',
+        content: '已经输出了一半正文',
+        error: { code: 'provider.service_failed', system: 'model-provider-system', message: 'upstream 500' },
+      }),
+    })
+
+    const body = host!.querySelector('[data-testid="assistant-message-blocks"]') as HTMLElement | null
+    const alert = host!.querySelector('[role="alert"]') as HTMLElement | null
+    expect(body).not.toBeNull()
+    expect(alert).not.toBeNull()
+    expect(alert!.textContent).toContain('请求失败追溯链')
+    expect(alert!.textContent).toContain('upstream 500')
+    expect(body!.compareDocumentPosition(alert!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('无正文的空 AI 消息报错时仍正常显示失败提示框', () => {
+    renderRow({
+      mid: 'a-empty-err',
+      message: assistantMessage({
+        id: 'a-empty-err',
+        content: '',
+        error: { code: 'provider.service_failed', system: 'model-provider-system', message: '401 unauthorized' },
+      }),
+    })
+
+    const alert = host!.querySelector('[role="alert"]') as HTMLElement | null
+    expect(alert).not.toBeNull()
+    expect(alert!.textContent).toContain('401 unauthorized')
+  })
+
+  it('已收口的历史 AI 消息即使收到同运行的 retry 运行卡，也绝不显示本次请求失败红框或重试标签', () => {
+    renderRow({
+      mid: 'a-done',
+      message: assistantMessage({
+        id: 'a-done',
+        content: '第一轮已完成内容',
+        assistantRun: { generationId: 'run-1', status: 'succeeded' },
+      }),
+      runCard: {
+        runId: 'run-1',
+        lastMessageId: 'a-done',
+        status: 'running',
+        retry: {
+          attempt: 1,
+          maxAttempts: 3,
+          delayMs: 3000,
+          message: '上游限流，正在自动重试',
+          failure: { code: 'provider.service_failed', system: 'model-provider-system', message: 'rate limited 429' },
+        },
+      },
+    })
+
+    expect(host!.querySelector('[role="alert"]')).toBeNull()
+    expect(host!.textContent).not.toContain('本次请求失败')
+    expect(host!.textContent).not.toContain('正在自动重试')
+  })
+
+  it('正在生成的 AI 消息进入自动重试时，本次请求失败红框位于正文之后且不卸载重建正文宿主', () => {
+    const baseMessage = assistantMessage({
+      id: 'a-live',
+      content: '生成中正文',
+      pending: true,
+      streaming: true,
+      assistantRun: { generationId: 'run-1', status: 'running' },
+    })
+    const baseCard = {
+      runId: 'run-1',
+      lastMessageId: 'a-live',
+      status: 'running',
+      retry: null as any,
+    }
+    const { props } = renderRow({ mid: 'a-live', message: baseMessage, runCard: baseCard })
+    const bodyBefore = host!.querySelector('[data-testid="assistant-message-blocks"]') as HTMLElement | null
+    expect(bodyBefore).not.toBeNull()
+    expect(host!.querySelector('[role="alert"]')).toBeNull()
+
+    const retryingCard = {
+      ...baseCard,
+      retry: {
+        attempt: 1,
+        maxAttempts: 3,
+        delayMs: 5000,
+        message: '模型请求失败，正在自动重试',
+        failure: { code: 'provider.service_failed', system: 'model-provider-system', message: '503 busy' },
+      },
+    }
+    act(() => {
+      root.render(<MessageRow {...props} runCard={retryingCard} />)
+    })
+
+    const bodyAfter = host!.querySelector('[data-testid="assistant-message-blocks"]') as HTMLElement | null
+    const alert = host!.querySelector('[role="alert"]') as HTMLElement | null
+    expect(bodyAfter).toBe(bodyBefore)
+    expect(alert).not.toBeNull()
+    expect(alert!.textContent).toContain('本次请求失败')
+    expect(alert!.textContent).toContain('503 busy')
+    expect(bodyAfter!.compareDocumentPosition(alert!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(host!.textContent).toContain('模型请求失败，正在自动重试')
+  })
 })

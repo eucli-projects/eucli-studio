@@ -19,6 +19,36 @@ describe('chat list index', () => {
     expect(index.runCardByMid.get('a1')).toBe(card)
   })
 
+  it('只把活动运行卡映射到正在生成的助手消息，绝不串挂到同运行的已完成历史消息或用户消息', () => {
+    const user = msg('u1', 'user', '')
+    const done1 = { ...msg('a1', 'assistant', 'u1'), assistantRun: { generationId: 'run-1', status: 'succeeded' } }
+    const done2 = { ...msg('a2', 'assistant', 'a1'), assistantRun: { generationId: 'run-1', status: 'succeeded' } }
+    const tail = {
+      ...msg('__ui_active_run_tail_pending:run-1', 'assistant', 'a2'),
+      pending: true,
+      displayOnlyPendingRunTail: true,
+      assistantRun: { generationId: 'run-1', status: 'running' },
+    }
+    const card = {
+      runId: 'run-1',
+      lastMessageId: 'a2',
+      status: 'running',
+      retry: { attempt: 1, maxAttempts: 3, failure: { code: 'provider.service_failed', message: '429' } },
+    }
+    const index = buildChatListIndex({
+      messages: [user, done1, done2, tail],
+      chatAllMessagesRaw: [user, done1, done2],
+      activeVisibleRunCards: [card],
+      prevAiMidByAssistantId: new Map(),
+      assistantSiblingsByPrevAiMid: new Map(),
+    })
+
+    expect(index.runCardByMid.get('u1')).toBeUndefined()
+    expect(index.runCardByMid.get('a1')).toBeUndefined()
+    expect(index.runCardByMid.get('a2')).toBeUndefined()
+    expect(index.runCardByMid.get('__ui_active_run_tail_pending:run-1')).toBe(card)
+  })
+
   it('precomputes branch siblings and their index', () => {
     const s1 = msg('a1', 'assistant', 'u1')
     const s2 = msg('a2', 'assistant', 'u1')
