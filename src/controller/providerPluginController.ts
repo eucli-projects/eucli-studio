@@ -8,6 +8,7 @@ import {
   loadProviderPlugins,
   logoutProviderPluginAuth as logoutProviderPluginAuthClient,
   pollProviderPluginAuth as pollProviderPluginAuthClient,
+  selectProviderPluginAuthAccount as selectProviderPluginAuthAccountClient,
   startProviderPluginAuth as startProviderPluginAuthClient,
   updateProviderPlugin as updateProviderPluginClient,
 } from './providerPluginClient'
@@ -399,9 +400,11 @@ export function createProviderPluginController(deps: {
           expiresAt: result.expiresAt,
           needsReauth: result.needsReauth,
           message: result.message,
+          activeAccountId: result.activeAccountId,
+          accounts: result.accounts,
         },
       })
-      showToast?.(result.accountLabel ? `认证成功（${result.accountLabel}）` : '认证成功', { kind: 'success' })
+      showToast?.(result.message || (result.accountLabel ? `认证成功（${result.accountLabel}）` : '认证成功'), { kind: 'success' })
       void refreshProviderPluginAuthStatus(providerId).catch(() => null)
       return
     }
@@ -483,20 +486,39 @@ export function createProviderPluginController(deps: {
     setProviderAuthPatch(providerId, { session: null, busy: false })
   }
 
-  async function logoutProviderPluginAuth(providerIdRaw: any) {
+  async function selectProviderPluginAuthAccount(providerIdRaw: any, accountIdRaw: any) {
     const providerId = String(providerIdRaw || '').trim()
+    const accountId = String(accountIdRaw || '').trim()
+    if (!providerId || !accountId) return null
+    setProviderAuthPatch(providerId, { busy: true, error: '' })
+    try {
+      const status = await selectProviderPluginAuthAccountClient(requireNetRequest(), providerId, accountId)
+      setProviderAuthPatch(providerId, { busy: false, status, error: '' })
+      showToast?.(status.accountLabel ? `已切换生效账号：${status.accountLabel}` : '已切换生效账号', { kind: 'success' })
+      return status
+    } catch (e: any) {
+      const message = String(e?.message || e || '切换生效账号失败')
+      setProviderAuthPatch(providerId, { busy: false, error: message })
+      showToast?.(message, { kind: 'error' })
+      return null
+    }
+  }
+
+  async function logoutProviderPluginAuth(providerIdRaw: any, accountIdRaw?: any) {
+    const providerId = String(providerIdRaw || '').trim()
+    const accountId = String(accountIdRaw || '').trim()
     if (!providerId) return
     stopAuthPoll(providerId)
     setProviderAuthPatch(providerId, { busy: true, error: '' })
     try {
-      await logoutProviderPluginAuthClient(requireNetRequest(), providerId)
+      const status = await logoutProviderPluginAuthClient(requireNetRequest(), providerId, accountId || undefined)
       setProviderAuthPatch(providerId, {
         busy: false,
         session: null,
         error: '',
-        status: { authenticated: false, accountLabel: '', methodId: '', expiresAt: '', needsReauth: false, message: '' },
+        status,
       })
-      showToast?.('已退出登录', { kind: 'success' })
+      showToast?.(accountId ? '已退出所选账号' : '已退出登录', { kind: 'success' })
     } catch (e: any) {
       const message = String(e?.message || e || '退出登录失败')
       setProviderAuthPatch(providerId, { busy: false, error: message })
@@ -529,6 +551,7 @@ export function createProviderPluginController(deps: {
     startProviderPluginAuth,
     pollProviderPluginAuth,
     cancelProviderPluginAuth,
+    selectProviderPluginAuthAccount,
     logoutProviderPluginAuth,
     dispose,
   }

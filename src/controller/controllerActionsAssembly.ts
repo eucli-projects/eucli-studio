@@ -347,6 +347,7 @@ export function assembleControllerActions(deps: {
     startProviderPluginAuth: providerPluginController.startProviderPluginAuth,
     pollProviderPluginAuth: providerPluginController.pollProviderPluginAuth,
     cancelProviderPluginAuth: providerPluginController.cancelProviderPluginAuth,
+    selectProviderPluginAuthAccount: providerPluginController.selectProviderPluginAuthAccount,
     logoutProviderPluginAuth: providerPluginController.logoutProviderPluginAuth,
     selectHookPromptForActiveChat,
   })

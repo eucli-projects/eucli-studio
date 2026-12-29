@@ -25,6 +25,7 @@ export type ProviderPluginSummary = {
   compatibility: CompatibilityStatus
   hosting: ProviderPluginHosting
   defaultProtocol: string
+  multiAccountAuth?: boolean
   authMethods: ProviderPluginAuthMethod[]
   status: string
   statusMessage?: string
@@ -42,6 +43,17 @@ export type ProviderPluginDetail = ProviderPluginSummary & {
   configSchema?: Record<string, any>
 }
 
+export type ProviderPluginAuthAccount = {
+  id: string
+  label: string
+  email: string
+  methodId: string
+  active: boolean
+  expiresAt: string
+  needsReauth: boolean
+  message: string
+}
+
 export type ProviderPluginAuthResult = {
   status: 'completed' | 'pending' | 'failed' | 'expired' | string
   authSessionId: string
@@ -54,6 +66,8 @@ export type ProviderPluginAuthResult = {
   expiresAt: string
   needsReauth: boolean
   message: string
+  activeAccountId: string
+  accounts: ProviderPluginAuthAccount[]
 }
 
 export type ProviderPluginAuthStatus = {
@@ -63,6 +77,8 @@ export type ProviderPluginAuthStatus = {
   expiresAt: string
   needsReauth: boolean
   message: string
+  activeAccountId: string
+  accounts: ProviderPluginAuthAccount[]
 }
 
 function text(value: unknown): string {
@@ -112,6 +128,7 @@ export function normalizeProviderPluginSummary(raw: unknown): ProviderPluginSumm
     compatibility: normalizeCompatibilityStatus(box.compatibility),
     hosting: normalizeHosting(box.hosting),
     defaultProtocol: text(box.defaultProtocol),
+    multiAccountAuth: box.multiAccountAuth === true,
     authMethods,
     status: text(box.status),
     statusMessage: text(box.statusMessage),
@@ -140,6 +157,25 @@ export function normalizeProviderPluginDetail(raw: unknown): ProviderPluginDetai
   }
 }
 
+export function normalizeProviderPluginAuthAccount(raw: unknown): ProviderPluginAuthAccount {
+  const box = raw && typeof raw === 'object' ? (raw as any) : {}
+  return {
+    id: text(box.id),
+    label: text(box.label),
+    email: text(box.email),
+    methodId: text(box.methodId),
+    active: box.active === true,
+    expiresAt: text(box.expiresAt),
+    needsReauth: box.needsReauth === true,
+    message: text(box.message),
+  }
+}
+
+function normalizeProviderPluginAuthAccounts(raw: unknown): ProviderPluginAuthAccount[] {
+  const items = Array.isArray(raw) ? raw : []
+  return items.map(normalizeProviderPluginAuthAccount).filter((item) => item.id)
+}
+
 export function normalizeProviderPluginAuthResult(raw: unknown): ProviderPluginAuthResult {
   const box = raw && typeof raw === 'object' ? (raw as any) : {}
   return {
@@ -154,6 +190,8 @@ export function normalizeProviderPluginAuthResult(raw: unknown): ProviderPluginA
     expiresAt: text(box.expiresAt),
     needsReauth: box.needsReauth === true,
     message: text(box.message),
+    activeAccountId: text(box.activeAccountId),
+    accounts: normalizeProviderPluginAuthAccounts(box.accounts),
   }
 }
 
@@ -166,6 +204,8 @@ export function normalizeProviderPluginAuthStatus(raw: unknown): ProviderPluginA
     expiresAt: text(box.expiresAt),
     needsReauth: box.needsReauth === true,
     message: text(box.message),
+    activeAccountId: text(box.activeAccountId),
+    accounts: normalizeProviderPluginAuthAccounts(box.accounts),
   }
 }
 

@@ -71,8 +71,29 @@ describe('供应商插件领域模型归一', () => {
       accountLabel: 'user@example.com',
       methodId: 'browser',
       needsReauth: false,
+      activeAccountId: 'acct-1',
+      accounts: [
+        { id: 'acct-1', label: '主账号', email: 'a@example.com', methodId: 'browser', active: true },
+        { id: 'acct-2', label: '备用号', email: 'b@example.com', methodId: 'browser', active: false, needsReauth: true, message: '请重登' },
+        { id: '', label: '无效项' },
+      ],
     })
     expect(status.authenticated).toBe(true)
     expect(status.accountLabel).toBe('user@example.com')
+    expect(status.activeAccountId).toBe('acct-1')
+    expect(status.accounts).toHaveLength(2)
+    expect(status.accounts[0]).toMatchObject({ id: 'acct-1', label: '主账号', email: 'a@example.com', active: true })
+    expect(status.accounts[1]).toMatchObject({ id: 'acct-2', needsReauth: true, message: '请重登' })
+  })
+
+  it('归一多账号认证声明标志', () => {
+    const detail = normalizeProviderPluginDetail({
+      id: 'openai-chatgpt',
+      name: 'OpenAI ChatGPT 订阅',
+      multiAccountAuth: true,
+      status: 'active',
+      enabled: true,
+    })
+    expect(detail.multiAccountAuth).toBe(true)
   })
 })

@@ -200,6 +200,9 @@ export function ProviderPluginSettingsPanel(props: ProviderPluginSettingsPanelPr
                             默认协议：{providerProtocolLabel(selectedPlugin.defaultProtocol, providerCapabilities?.protocols)}
                           </SettingsPill>
                         ) : null}
+                        {selectedPlugin.multiAccountAuth ? (
+                          <SettingsPill tone="info">支持多账号手动切换</SettingsPill>
+                        ) : null}
                         <Box sx={{ flex: 1 }} />
                         {onCreateProviderWithPlugin ? (
                           <Button
