@@ -48,6 +48,33 @@ describe('parseRequestPayloadText', () => {
     const view = parseRequestPayloadText(text)
     expect(view?.messages[0].content).toBe('看看这张图\n[图片]')
   })
+
+  it('parses an openai responses request payload with developer prefix, prompt_cache_key, reasoning and tools', () => {
+    const text = JSON.stringify({
+      model: 'gpt-6.3-astra',
+      store: false,
+      stream: true,
+      prompt_cache_key: 'sess-123',
+      input: [
+        { type: 'message', role: 'developer', content: [{ type: 'input_text', text: '系统人设' }] },
+        { type: 'message', role: 'user', content: [{ type: 'input_text', text: '看图' }, { type: 'input_image', image_url: 'data:image/png;base64,AA' }] },
+        { type: 'reasoning', encrypted_content: 'enc-1', summary: [{ type: 'summary_text', text: '思考摘要' }] },
+        { type: 'function_call', call_id: 'call-9', name: 'read_file', arguments: '{"path":"a.txt"}' },
+        { type: 'function_call_output', call_id: 'call-9', output: 'done' },
+      ],
+      tools: [{ type: 'function', name: 'read_file', description: 'read', parameters: { type: 'object' } }],
+    })
+    const view = parseRequestPayloadText(text)
+    expect(view).not.toBeNull()
+    expect(view?.params).toContainEqual({ key: 'prompt_cache_key', value: 'sess-123' })
+    expect(view?.messages).toHaveLength(5)
+    expect(view?.messages[0]).toMatchObject({ role: 'developer', content: '系统人设' })
+    expect(view?.messages[1]).toMatchObject({ role: 'user', content: '看图\n[图片]' })
+    expect(view?.messages[2]).toMatchObject({ role: 'reasoning', reasoning: '思考摘要', content: '[已附带加密思考状态]' })
+    expect(view?.messages[3].toolCalls).toEqual([{ name: 'read_file', arguments: '{"path":"a.txt"}' }])
+    expect(view?.messages[4]).toMatchObject({ role: 'tool', toolCallId: 'call-9', content: 'done' })
+    expect(view?.tools[0].name).toBe('read_file')
+  })
 })
 
 describe('parseResponseStreamText', () => {
@@ -134,5 +161,33 @@ describe('parseResponseStreamText', () => {
     expect(parseResponseStreamText('plain text')).toBeNull()
     expect(parseResponseStreamText('')).toBeNull()
     expect(parseResponseStreamText('{"data":[]}')).toBeNull()
+  })
+
+  it('merges openai responses sse events including reasoning, text, tool calls and cached usage', () => {
+    const lines = [
+      'event: response.created',
+      'data: {"type":"response.created","response":{"id":"resp_1"}}',
+      'event: response.reasoning_summary_text.delta',
+      'data: {"type":"response.reasoning_summary_text.delta","delta":"先分析"}',
+      'event: response.output_text.delta',
+      'data: {"type":"response.output_text.delta","delta":"结果是"}',
+      'event: response.output_text.delta',
+      'data: {"type":"response.output_text.delta","delta":"42"}',
+      'event: response.output_item.added',
+      'data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"calc"}}',
+      'event: response.function_call_arguments.delta',
+      'data: {"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"{\\"x\\":1}"}',
+      'event: response.completed',
+      'data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":10000,"input_tokens_details":{"cached_tokens":9500}}}}',
+    ].join('\n')
+    const view = parseResponseStreamText(lines)
+    expect(view).not.toBeNull()
+    expect(view?.done).toBe(true)
+    expect(view?.segments).toEqual([
+      { kind: 'reasoning', text: '先分析' },
+      { kind: 'content', text: '结果是42' },
+      { kind: 'toolCall', name: 'calc', arguments: '{"x":1}' },
+      { kind: 'finish', text: '状态：completed；用量：{"input_tokens":10000,"input_tokens_details":{"cached_tokens":9500}}' },
+    ])
   })
 })

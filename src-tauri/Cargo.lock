@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "eucli-studio-app"
-version = "0.7.16"
+version = "0.7.17"
 dependencies = [
  "getrandom 0.3.4",
  "open",
