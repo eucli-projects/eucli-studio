@@ -8,6 +8,8 @@ import {
 // 本模块不持有任何数字常量：请求只描述「做什么」，预算由传输层决定。
 type EbNetRequest = (req: any) => Promise<any>
 
+export type EbRunDeliveryMode = 'started' | 'interjected' | ''
+
 export type EbRunState = {
   id: string
   roleId: string
@@ -21,6 +23,8 @@ export type EbRunState = {
   reason: string
   retry: EbRunRetryInfo | null
   error: ErrorPayload | null
+  deliveryMode?: EbRunDeliveryMode
+  interjection?: EbRunInterjectionQueueResponse | null
 }
 
 export type EbRunRetryInfo = {
@@ -208,8 +212,14 @@ export async function submitToolConfirmation(netRequest: EbNetRequest, input: { 
 export function normalizeRunState(value: any): EbRunState {
   const state = value && typeof value === 'object' ? value : {}
   const error = normalizeErrorPayload(state.error)
+  const rawMode = String(state.deliveryMode || '').trim()
+  const deliveryMode: EbRunDeliveryMode = rawMode === 'interjected' ? 'interjected' : rawMode === 'started' ? 'started' : ''
+  const id = String(state.id || '').trim()
+  const interjection = state.interjection && typeof state.interjection === 'object'
+    ? normalizeInterjectionQueueResponse(state.interjection, id)
+    : null
   return {
-    id: String(state.id || '').trim(),
+    id,
     roleId: String(state.roleId || '').trim(),
     workspaceId: String(state.workspaceId || '').trim(),
     sessionId: String(state.sessionId || '').trim(),
@@ -221,6 +231,8 @@ export function normalizeRunState(value: any): EbRunState {
     reason: String(state.reason || '').trim(),
     retry: normalizeRunRetryInfo(state.retry),
     error,
+    deliveryMode,
+    interjection,
   }
 }
 

@@ -6,8 +6,6 @@ import { chatStreamEnabled } from '../domain/chatStream'
 import { chatPermissionMode } from '../domain/permissionMode'
 import {
   activeEbRoleRunCards,
-  activeEbRunCardsForTarget,
-  ebRoleRunCardIsOnMessagePath,
   findEbRoleRunCard,
   isTerminalEbRunStatus,
   latestEbRunCardForTarget,
@@ -29,7 +27,6 @@ import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/wor
 import {
   cancelRoleRun,
   clearRunInterjections,
-  enqueueRunInterjection,
   isInterjectionUnsupportedError,
   isRunMissingError,
   isRunNotActiveError,
@@ -93,76 +90,19 @@ export function createChatRunOperations(
     return normalizeHookPromptSelection(chat)
   }
 
-  function findActiveRunAtMessage(roleId: string, sessionId: string, messageId: string) {
-    return findActiveRunAtMessageForTarget('role', roleId, sessionId, messageId)
-  }
-
-  function findActiveRunAtMessageForTarget(targetKind: ChatTargetKind, targetId: string, sessionId: string, messageId: string) {
-    const mid = String(messageId || '').trim()
-    const tid = String(targetId || '').trim()
-    const sid = String(sessionId || '').trim()
-    if (!mid || !tid || !sid) return null
-    return activeEbRunCardsForTarget(getState(), targetKind, tid, sid).find((card) => card.inputMessageId === mid || card.anchorMessageId === mid || card.lastMessageId === mid) || null
-  }
-
-  function activeBranchMessagePath(chat: any) {
-    const ids = new Set<string>()
+  // composerParentMessageIdForSend 计算常规发送携带的父节点：
+  //   - 显式历史分叉草稿（branchDraft）始终原样透传，保留平行开枝能力；
+  //   - 单分支会话在当前分支头部常规发送时省略 parentMessageId，交由内核按权威会话尾部
+  //     原子裁决「空闲起跑 / 运行中自动插话」，即便跨端或子代理刚起跑尚未同步也绝不误分叉；
+  //   - 多分支会话或非头部节点透传当前节点，让内核精准命中目标分支的前沿运行或空闲分支。
+  function composerParentMessageIdForSend(chat: any, forkFromMid: string, branchDraftParentId: string) {
+    if (branchDraftParentId) return branchDraftParentId
+    if (!chat) return ''
+    const branches = Array.isArray(chat?.branching?.branches) ? chat.branching.branches : []
     const headMid = activeBranchHeadMidOrLast(chat)
-    const messages = Array.isArray(chat?.messages) ? chat.messages : []
-    if (!headMid || !messages.length) return { ids, headMid }
-    const byId = new Map<string, any>()
-    for (const message of messages) {
-      const id = String(message?.id || '').trim()
-      if (id && !byId.has(id)) byId.set(id, message)
-    }
-    let current = headMid
-    const seen = new Set<string>()
-    while (current && !seen.has(current)) {
-      seen.add(current)
-      const message = byId.get(current) || null
-      if (!message) break
-      ids.add(current)
-      current = String(message?.parentMid || '').trim()
-    }
-    return { ids, headMid }
-  }
-
-  function activeBranchHasActiveRunForTarget(targetKind: ChatTargetKind, targetId: string, sessionId: string, chat: any, ignoreRunId?: string) {
-    const ignored = String(ignoreRunId || '').trim()
-    const cards = activeEbRunCardsForTarget(getState(), targetKind, targetId, sessionId).filter((card) => !ignored || card.runId !== ignored)
-    const path = activeBranchMessagePath(chat)
-    return cards.some((card) => ebRoleRunCardIsOnMessagePath(card, path.ids, path.headMid))
-  }
-
-  function activeInterjectionRunCard(targetKind: ChatTargetKind, targetId: string, sessionId: string, chat: any, explicitParentMid: string) {
-    const cards = activeEbRunCardsForTarget(getState(), targetKind, targetId, sessionId)
-    if (!cards.length) return null
-    const path = activeBranchMessagePath(chat)
-    const pathCards = cards.filter((card) => ebRoleRunCardIsOnMessagePath(card, path.ids, path.headMid))
-    if (pathCards.length) return pathCards[pathCards.length - 1]
-    const mid = String(explicitParentMid || '').trim()
-    if (mid) {
-      const matched = cards.find((card) => card.inputMessageId === mid || card.anchorMessageId === mid || card.lastMessageId === mid)
-      if (matched) return matched
-    }
-    return null
-  }
-
-  function ensureStableComposerParentForTarget(targetKind: ChatTargetKind, targetId: string, sessionId: string, chat: any, parentMid: string, explicitParent: boolean, ignoreRunId?: string) {
-    const mid = String(parentMid || '').trim()
-    if (!chat || !mid) return true
-    const ignored = String(ignoreRunId || '').trim()
-    const parent = findChatMessageById(chat, mid)
-    const activeAtParent = findActiveRunAtMessageForTarget(targetKind, targetId, sessionId, mid)
-    if (!explicitParent && parent && String((parent as any).role || '') === 'user' && activeAtParent && (!ignored || activeAtParent.runId !== ignored)) {
-      showToast?.('这个问题已有运行中的回答，请从用户消息菜单并排生成，或选择一条稳定回复后继续', { kind: 'error' })
-      return false
-    }
-    if (!explicitParent && activeBranchHasActiveRunForTarget(targetKind, targetId, sessionId, chat, ignored)) {
-      showToast?.('当前路线仍有运行中的任务，请停止或等待完成后再发送', { kind: 'error' })
-      return false
-    }
-    return true
+    const targetMid = forkFromMid || headMid
+    if (branches.length <= 1 && (!targetMid || targetMid === headMid)) return ''
+    return targetMid
   }
 
   // noteRunFollowIntent 只记录本地的「跟随意图」：运行卡是后台事实，由运行事件登记，
@@ -238,30 +178,6 @@ export function createChatRunOperations(
     return !!sessionId && String(box?.activeChatId || '').trim() === sessionId
   }
 
-  function roleMessageParentForSend(chat: any, explicitParentMid?: string) {
-    const explicit = String(explicitParentMid || '').trim()
-    if (explicit) return explicit
-    const state = getState()
-    const draft = state.branchDraft && typeof state.branchDraft === 'object' ? state.branchDraft : null
-    const role = sa.activeRole()
-    const chatId = String(chat?.id || '').trim()
-    if (draft && String(draft?.roleId || '') === String(role?.id || '') && String(draft?.chatId || '') === chatId) {
-      const forkFromMid = String(draft?.forkFromMid || '').trim()
-      if (forkFromMid) return forkFromMid
-    }
-    return activeBranchHeadMidOrLast(chat)
-  }
-
-  function stableExplicitParentForSend(roleId: string, sessionId: string, chat: any, explicitParentMid: string) {
-    const mid = String(explicitParentMid || '').trim()
-    if (!mid || !chat) return mid
-    const parent = findChatMessageById(chat, mid)
-    if (!parent || String((parent as any).role || '') !== 'user') return mid
-    const hasRunningReply = !!findActiveRunAtMessage(roleId, sessionId, mid)
-    if (!hasRunningReply) return mid
-    return String((parent as any).parentMid || '').trim() || mid
-  }
-
   async function runRoleMessageViaEb(
     input: RoleRunInput,
     onAccepted?: (run: EbRunState) => void,
@@ -289,9 +205,22 @@ export function createChatRunOperations(
     }
     if (!state.id) throw new Error('e-b 未返回 run id')
     onAccepted?.(state)
+    let sessionId = String(state.sessionId || input.sessionId || '').trim()
+    // 内核原子裁决为「汇入当前活动运行插话」：直接投影权威队列事实即可返回，
+    // 绝不再重复挂探针或收尾既有的活动运行。
+    if (state.deliveryMode === 'interjected') {
+      if (state.interjection && applyRunInterjectionQueueProjection(getState(), {
+        ...state.interjection,
+        roleId: input.roleId,
+        workspaceId,
+        sessionId: state.interjection.sessionId || sessionId,
+      })) {
+        notifyComposer()
+      }
+      return sessionId
+    }
     // 受理是一次外部事实：记下这次运行的身份，视图据此把位置搬到它的节点上（只搬一次）。
     getState().followRun = String(state.id || '').trim()
-    let sessionId = String(state.sessionId || input.sessionId || '').trim()
     let followMessageId = String(state.lastMessageId || '').trim()
     const runAnchorMessageId = String(follow?.ancestorMessageId || input.contextMessageId || input.userMessageId || input.parentMessageId || '').trim()
     noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
@@ -492,13 +421,10 @@ export function createChatRunOperations(
       branchDraft && String(branchDraft?.roleId || '') === rid && String(branchDraft?.chatId || '') === sessionId
         ? String(branchDraft?.forkFromMid || '').trim()
         : ''
-    const explicitParentMid = forkFromMid || branchDraftParentId
-
-    // 运行中插话：当目标路线正在运行且未开启显式历史分叉草稿时，直接向该运行插话入队。
-    // 发出瞬间先原子消费当前草稿快照，确保用户可立刻继续键入下一条插话而不被在途响应覆盖；
-    // 若入队被拒绝（如 /compact 不支持或网络失败），无损合并回填草稿；
-    // 若内核权威答复目标运行已结束（竞态），则平滑回退为正常发起新一轮运行。
-    let fallbackEndedRunId = ''
+    // 统一发送入口：前端不再自行猜测「起新运行还是走插话」或写竞态回退胶水，
+    // 一律交给内核 POST /api/runs 原子裁决（空闲起跑 / 运行中插话 / 不可插话明确报错）。
+    // 发出瞬间先原子消费当前草稿快照，确保用户可立刻继续输入下一条消息而不被在途响应覆盖；
+    // 若内核拒绝受理（如 /compact 不支持插话或网络失败），无损合并回填草稿。
     let draftAlreadyConsumed = false
     const rawDraftInput = String(composerDraft.input || '')
     const draftImagesSnapshot = draftImages.slice()
@@ -516,64 +442,34 @@ export function createChatRunOperations(
       draftAlreadyConsumed = false
       notifyComposer()
     }
-    const interjectionCard =
-      sessionId && !pendingChat && !branchDraftParentId
-        ? activeInterjectionRunCard(pendingKind, pendingTargetId, sessionId, chat, explicitParentMid)
-        : null
-    if (interjectionCard && typeof netRequest === 'function') {
-      consumeComposerDraft(draftKey)
-      draftAlreadyConsumed = true
-      try {
-        const result = await enqueueRunInterjection(netRequest, interjectionCard.runId, { message: input, attachments })
-        if (applyRunInterjectionQueueProjection(state, {
-          ...result,
-          roleId: rid,
-          workspaceId,
-          sessionId: result.sessionId || sessionId,
-        })) {
-          notifyComposer()
-        }
-        return
-      } catch (e) {
-        if (isRunNotActiveError(e)) {
-          fallbackEndedRunId = interjectionCard.runId
-          if (clearRunInterjectionQueueProjection(state, interjectionCard.runId)) notifyComposer()
-        } else if (isInterjectionUnsupportedError(e)) {
-          restoreDraftSnapshot()
-          showToast?.('当前任务不支持运行中插话，请等待完成或停止后再发送', { kind: 'error' })
-          return
-        } else {
-          restoreDraftSnapshot()
-          showToast?.(String((e as any)?.message || e || '排队插话失败'), { kind: 'error' })
-          return
-        }
-      }
-    }
 
-    const effectiveParentMid = fallbackEndedRunId ? roleMessageParentForSend(chat) : (sessionId ? stableExplicitParentForSend(rid, sessionId, chat, explicitParentMid) || roleMessageParentForSend(chat) : '')
-    const hasExplicitParent = !fallbackEndedRunId && (!!forkFromMid || !!branchDraftParentId)
-    if (sessionId && !ensureStableComposerParentForTarget(pendingKind, pendingTargetId, sessionId, chat, effectiveParentMid, hasExplicitParent, fallbackEndedRunId)) {
-      restoreDraftSnapshot()
-      return
-    }
+    const effectiveParentMid = sessionId ? composerParentMessageIdForSend(chat, forkFromMid, branchDraftParentId) : ''
     const previousMessageIds = collectChatMessageIds(chat)
     let acceptedRunId = ''
+    let startedRunId = ''
+    consumeComposerDraft(draftKey)
+    draftAlreadyConsumed = true
     try {
       const reasoningEffort = chatReasoningEffort(pendingChat || currentChat)
       await runRoleMessageViaEb({ roleId: rid, workspaceId, sessionId, message: input, attachments, parentMessageId: effectiveParentMid, reasoningEffort, modelOverride, hookPromptMode: hookSelection.mode, hookPromptPresetId: hookSelection.presetId, stream, permissionMode }, (run) => {
         acceptedRunId = String(run?.id || '').trim()
-        noteRunFollowIntent(run, { roleId: rid, workspaceId, sessionId })
-        if (!draftAlreadyConsumed) consumeComposerDraft(draftKey)
-        draftAlreadyConsumed = true
-        state.branchDraft = null
+        if (run.deliveryMode !== 'interjected') {
+          startedRunId = acceptedRunId
+          noteRunFollowIntent(run, { roleId: rid, workspaceId, sessionId })
+          state.branchDraft = null
+        }
       }, { previousMessageIds, ancestorMessageId: effectiveParentMid }, (run) => opts?.onRunState?.(run))
     } catch (e) {
       if (!acceptedRunId) restoreDraftSnapshot()
-      const msg = String((e as any)?.message || e || '请求失败')
-      if (acceptedRunId && cancelledRunIds.has(acceptedRunId)) showToast?.('已停止', { kind: 'success' })
-      else showToast?.(msg, { kind: 'error' })
+      if (isInterjectionUnsupportedError(e)) {
+        showToast?.('当前任务不支持运行中插话，请等待完成或停止后再发送', { kind: 'error' })
+      } else {
+        const msg = String((e as any)?.message || e || '请求失败')
+        if (startedRunId && cancelledRunIds.has(startedRunId)) showToast?.('已停止', { kind: 'success' })
+        else showToast?.(msg, { kind: 'error' })
+      }
     } finally {
-      if (acceptedRunId) finishRoleRun(acceptedRunId)
+      if (startedRunId) finishRoleRun(startedRunId)
     }
   }
 
