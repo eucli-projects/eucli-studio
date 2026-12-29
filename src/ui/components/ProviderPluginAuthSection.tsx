@@ -58,7 +58,7 @@ export function ProviderPluginAuthSection(props: ProviderPluginAuthSectionProps)
             <Typography sx={{ fontWeight: 900 }}>账号认证</Typography>
             <Typography variant="caption" color="text.secondary">
               {showMultiAccount
-                ? '支持在同一供应商内保存多个已登录账号，手动切换当前生效账号（不做自动轮询）。'
+                ? '支持在同一供应商内保存多个已登录账号，可设为首选生效账号或按插件配置的多账号策略调度。'
                 : '凭据保存在该供应商实例的隔离目录中，支持为同一插件创建多个不同账号的供应商。'}
             </Typography>
           </Box>

@@ -248,6 +248,8 @@ describe('供应商插件管理面板与双模式供应商编辑器', () => {
     expect(host!.textContent).toContain('Alice')
     expect(host!.textContent).toContain('Bob')
     expect(host!.textContent).toContain('当前生效')
+    expect(host!.textContent).toContain('可设为首选生效账号或按插件配置的多账号策略调度')
+    expect(host!.textContent).not.toContain('不做自动轮询')
 
     const switchBtn = Array.from(host!.querySelectorAll('button')).find((b) => String(b.textContent || '').trim() === '设为生效')
     expect(switchBtn).toBeTruthy()
