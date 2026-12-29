@@ -1,6 +1,6 @@
 import { normalizeTimeMs } from '../core/utils'
 import { ensureChatBranch, normalizeBranchId, setChatBranchHeadMid } from '../domain/branching'
-import { beginAssistantRun, checkpointAssistantRun, finishAssistantRun, hasSettledAssistantToolParts } from '../domain/assistantRunState'
+import { assistantRunGenerationId, beginAssistantRun, checkpointAssistantRun, finishAssistantRun, hasAssistantAnyOutput, hasSettledAssistantToolParts, isAssistantGenerating } from '../domain/assistantRunState'
 import { chatMetaFromChat, chatMetaShapeKey } from '../domain/chatMeta'
 import { writeChatListProjection } from '../domain/chatListProjection'
 import { appendChatMessage, ensureChatMessages, replaceChatMessageById } from '../domain/chatMessageCollection'
@@ -252,6 +252,15 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
   )
 }
 
+function settlePriorGeneratingAssistantsInRun(chat: any, runId: string, excludeMessageId: string, eventTime: number) {
+  if (!chat || !Array.isArray(chat.messages) || !runId) return
+  for (const existing of chat.messages) {
+    if (!existing || String(existing.id || '').trim() === excludeMessageId || existing.role !== 'assistant') continue
+    if (assistantRunGenerationId(existing) !== runId || !isAssistantGenerating(existing)) continue
+    finishAssistantRun(existing, existing.content, 'succeeded', eventTime)
+  }
+}
+
   // applyRunStateEvent 只接受「生命周期事件」的载荷，且运行身份只来自信封。
   // 载荷必须自证是本次运行的状态快照（payload.id === runId），否则一律拒绝：
   // 消息 id / 工具计划 id 永远不可能再被写成运行身份。
@@ -345,13 +354,18 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
         : 'assistant'
     const messageRole = messageType === 'user' ? 'user' : 'assistant'
 
+    const terminalStatus = assistantRunStatusFromRunStatus(payload.status)
     let message = chat.messages.find((item: any) => String(item?.id || '').trim() === messageId) || null
     const isNewMessage = !message
+    const wasGenerating = !isNewMessage && isAssistantGenerating(message)
+    const hasRetryPayload = !!(payload.retry && typeof payload.retry === 'object')
     const metaFactsChanged = !isNewMessage && hasMessageMetaFactsChanged(message, incomingMessage)
     if (!message) {
       message = incomingMessage
-      // 用户插话与异步工具返回在广播前已由内核持久化，只有助手消息需要运行期在途标记。
-      if (messageType === 'assistant') markRuntimeMessageInFlight(message)
+      // 运行期间经事件广播落地的新消息（助手回复、用户插话、异步工具返回）均可能早于
+      // 在途的旧会话快照到达；在快照确认包含该消息或运行收口前，统一受在途遮罩保护，
+      // 防止旧快照把刚呈现的插话 / 异步返回抹掉导致消息闪烁与工作过程误展开。
+      if (!terminalStatus && !isRunSettled(state, runId)) markRuntimeMessageInFlight(message)
       appendChatMessage(chat, message)
     } else {
       const liveOutputs = collectPartLiveOutputs(message)
@@ -368,13 +382,18 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
     }
     if (parentMid) structuralFields.parentMid = parentMid
     writeChatMessageFields(message, structuralFields)
-    const terminalStatus = assistantRunStatusFromRunStatus(payload.status)
-    if (messageType === 'assistant') {
+    if (messageType === 'user' || messageType === CHAT_MESSAGE_TYPE_ASYNC_TOOL_RESULT) {
+      // 同一次运行严格按回合推进：插话或异步工具返回落盘即宣告此前尚未收口的同运行助手回合已经完成。
+      settlePriorGeneratingAssistantsInRun(chat, runId, messageId, eventTime)
+    } else if (messageType === 'assistant') {
+      const isStaleHistoricalRetryUpdate =
+        !isNewMessage && !wasGenerating && hasRetryPayload && hasAssistantAnyOutput(incomingMessage)
       if (terminalStatus) {
         finishAssistantRun(message, message.content, terminalStatus, message.updatedAt)
       } else if (hasSettledAssistantToolParts(message)) {
         finishAssistantRun(message, message.content, 'succeeded', message.updatedAt)
-      } else if (!isRunSettled(state, runId)) {
+      } else if (!isStaleHistoricalRetryUpdate && !isRunSettled(state, runId)) {
+        settlePriorGeneratingAssistantsInRun(chat, runId, messageId, eventTime)
         beginAssistantRun(message, { generationId: runId, stream: !!payload.stream, resetContent: false, startedAt: Number(message.createdAt || eventTime) || eventTime })
         checkpointAssistantRun(message, message.content, message.updatedAt)
       }
@@ -527,6 +546,7 @@ function hasMessageMetaFactsChanged(before: any, after: any): boolean {
         parts: [],
       })
       markRuntimeMessageInFlight(message)
+      settlePriorGeneratingAssistantsInRun(chat, runId, messageId, eventTime)
       appendChatMessage(chat, message)
     }
 

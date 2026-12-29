@@ -393,8 +393,10 @@ function MessageRowImpl(props: MessageRowProps) {
   // toolImgPaths 是工具产物图：独立于工具卡片的附件块。
   const toolImgPaths = !isUser ? (Array.isArray((m as any)?.toolImages) ? (m as any).toolImages : []) : []
   const messageGenerating = !!runCard && isAssistantGenerating(m)
-  const retryLabel = runRetryLabel(runCard?.retry)
-  const retryFailure = runRetryFailure(runCard?.retry)
+  // 重试状态与失败提示只归属当前正在生成/等待重试的那一条消息，
+  // 绝不外溢到同一次运行里已经完成的前序历史消息上。
+  const retryLabel = messageGenerating ? runRetryLabel(runCard?.retry) : ''
+  const retryFailure = messageGenerating ? runRetryFailure(runCard?.retry) : null
   const messageError = !isUser && (m as any)?.error && typeof (m as any).error === 'object' ? (m as any).error : null
   const canEdit = !isDisplayOnlyPendingRunTail && !isEditing && !!mid && !messageMutationBlocked(mid, 'edit')
   const canDeleteMessage = !isDisplayOnlyPendingRunTail && !!mid && !messageMutationBlocked(mid, 'delete')
@@ -507,44 +509,41 @@ function MessageRowImpl(props: MessageRowProps) {
               </Box>
             ) : null}
           </Box>
-        ) : messageError || retryFailure ? (
+        ) : (
+          // LiveAssistantBody 必须从首帧开始且始终保持在槽位 0：它同时负责订阅本条消息的范围刷新。
+          // 即使当前还没有可见正文或思考文字，也不能用加载圈替换掉它，也不能因报错出现而改变它的子节点位置导致卸载重建。
+          // 报错框与重试失败框统一接在已输出内容与工具产物图片之后，顺着事件发生顺序落位。
           <Stack spacing={1}>
+            <LiveAssistantBody
+              controller={controller}
+              message={m}
+              mid={mid}
+              isGenerating={messageGenerating}
+              reasoningDisplayMode={reasoningDisplayMode}
+              reasoningRenderEnabled={reasoningRenderEnabled}
+              renderSafetyPolicyKey={renderSafetyPolicyKey}
+              chatRootRef={chatRootRef}
+              disabled={!canEdit}
+              cacheScope={cacheScope}
+            />
+            {toolImgPaths.length ? (
+              <Stack spacing={0.75}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>
+                  工具产物图片
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+                  {toolImgPaths.slice(0, 8).map((p: string) => (
+                    <RefImageThumb key={p} controller={controller} path={String(p || '')} />
+                  ))}
+                </Stack>
+              </Stack>
+            ) : null}
             {messageError ? <AssistantErrorNotice error={messageError} /> : null}
             {retryFailure ? <AssistantErrorNotice error={retryFailure} title="本次请求失败" /> : null}
-            <LiveAssistantBody
-              controller={controller}
-              message={m}
-              mid={mid}
-              isGenerating={messageGenerating}
-              reasoningDisplayMode={reasoningDisplayMode}
-              reasoningRenderEnabled={reasoningRenderEnabled}
-              renderSafetyPolicyKey={renderSafetyPolicyKey}
-              chatRootRef={chatRootRef}
-              disabled={!canEdit}
-              cacheScope={cacheScope}
-            />
-          </Stack>
-        ) : (
-          // LiveAssistantBody 必须从首帧开始挂载：它同时负责订阅本条消息的范围刷新。
-          // 即使当前还没有可见正文或思考文字，也不能用加载圈替换掉它，
-          // 否则后续流式增量没有订阅者，只能等下一次全局刷新才出现。
-          <Stack spacing={1}>
-            <LiveAssistantBody
-              controller={controller}
-              message={m}
-              mid={mid}
-              isGenerating={messageGenerating}
-              reasoningDisplayMode={reasoningDisplayMode}
-              reasoningRenderEnabled={reasoningRenderEnabled}
-              renderSafetyPolicyKey={renderSafetyPolicyKey}
-              chatRootRef={chatRootRef}
-              disabled={!canEdit}
-              cacheScope={cacheScope}
-            />
           </Stack>
         )}
 
-        {toolImgPaths.length ? (
+        {isEditing && toolImgPaths.length ? (
           <Stack spacing={0.75} sx={{ mt: 1 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>
               工具产物图片

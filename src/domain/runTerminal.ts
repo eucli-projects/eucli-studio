@@ -1,5 +1,5 @@
 import { finishAssistantRun, isAssistantGenerating, normalizeAssistantRunState, type AssistantRunStatus } from './assistantRunState'
-import { markRunSettled, removeEbRoleRunCard, settledRunStatus, type EbRoleRunCard } from './activeRunCards'
+import { markRunSettled, readActiveEbRunCardsForTarget, removeEbRoleRunCard, settledRunStatus, type EbRoleRunCard } from './activeRunCards'
 import { resolveFirstTerminalStatusFact, writeChatRunStatus } from './chatSessionRunStatus'
 import { clearRuntimeMessageMarker } from './runtimeMessageMarker'
 import { workspaceRoleTargetId } from './workspaceRoleTarget'
@@ -130,8 +130,20 @@ export function settleRunInState(state: any, input: RunTerminalInput, card?: EbR
   const chats = Array.isArray(box?.chats) ? box.chats : []
   let changed = !!removed
   for (const chat of chats) {
-    if (sessionId && String(chat?.id || '').trim() !== sessionId) continue
+    const chatId = String(chat?.id || '').trim()
+    if (sessionId && chatId !== sessionId) continue
     if (settleAssistantMessagesForRun(chat, { runId, status, messageIds, atMs: input.atMs })) changed = true
+    // 该会话不再有其它活动运行时，清掉全部非生成态消息上残留的在途标记（如已消费的用户插话、异步工具返回），
+    // 保证任何运行期标记都不会泄漏到终态之后；若仍有并发分支运行，仅清理本次明确归属的 messageIds。
+    const hasOtherActiveRun = !!chatId && readActiveEbRunCardsForTarget(state, targetKind, targetId, chatId).length > 0
+    if (Array.isArray(chat?.messages)) {
+      for (const message of chat.messages) {
+        if (!message || isAssistantGenerating(message)) continue
+        const mid = String(message.id || '').trim()
+        if (hasOtherActiveRun && (!mid || !messageIds.has(mid))) continue
+        if (clearRuntimeMessageMarker(message)) changed = true
+      }
+    }
     // 会话运行状态：唯一写入口；仍有活动卡就是 running，否则以本次终态收口。
     if (writeChatRunStatus(state, chat, { fallbackStatus: status, target: { targetKind, targetId } })) changed = true
   }

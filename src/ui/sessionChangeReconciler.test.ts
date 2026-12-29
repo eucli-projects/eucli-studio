@@ -193,4 +193,59 @@ describe('sessionChangeReconciler（流式落盘防卡顿对账契约）', () =>
     expect(h.chat.sessionVersion).toBe(2)
     expect(h.emittedScopes).toEqual([])
   })
+
+  it('连续高频落盘超过 3 个版本且每次拉取都在前推时，必须追到最新版本而不丢弃尾版本', async () => {
+    const h = createHarness({ kind: 'role' })
+    const gates = [0, 1, 2, 3].map(() => {
+      let resolve!: () => void
+      const promise = new Promise<void>((res) => { resolve = res })
+      return { promise, resolve }
+    })
+    let pulls = 0
+    const versionsByPull = [2, 3, 5, 6]
+    h.syncChatById.mockImplementation(async () => {
+      const idx = pulls
+      pulls += 1
+      await gates[idx].promise
+      h.chat.sessionVersion = versionsByPull[idx]
+      h.chat.updatedAt = 2000 + versionsByPull[idx]
+      return true
+    })
+
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 2 }))
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 3 }))
+    gates[0].resolve()
+    await flushMicrotasks()
+
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 4 }))
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 5 }))
+    gates[1].resolve()
+    await flushMicrotasks()
+
+    // 第 3 次拉取在途时，第 6 版落盘事件到达：绝不能在第 3 轮截断丢弃 v6。
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 6 }))
+    gates[2].resolve()
+    await flushMicrotasks()
+
+    expect(pulls).toBe(4)
+    gates[3].resolve()
+    await flushMicrotasks()
+
+    expect(h.chat.sessionVersion).toBe(6)
+  })
+
+  it('读源持续返回落后版本且无任何前推时，仍在有限重试后止步避免死循环', async () => {
+    const h = createHarness({ kind: 'role' })
+    h.syncChatById.mockImplementation(async () => {
+      // 读源始终卡在 version=1，无法追上目标 version=5。
+      h.chat.sessionVersion = 1
+      return true
+    })
+
+    h.reconciler.applyEvent(makeSessionPersistedEvent({ kind: 'role', version: 5 }))
+    await flushMicrotasks()
+
+    expect(h.syncChatById).toHaveBeenCalledTimes(3)
+    expect(h.chat.sessionVersion).toBe(1)
+  })
 })

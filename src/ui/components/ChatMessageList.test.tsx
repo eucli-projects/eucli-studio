@@ -308,4 +308,68 @@ describe('ChatMessageList streaming body mounting', () => {
     expect(offscreen.attach.mock.calls.at(-1)?.[0]).toBe('__ui_active_run_tail_pending:run-1')
     expect(offscreen.attach.mock.calls.at(-1)?.[2]?.pinned).toBe(true)
   })
+
+  it('多轮运行触发自动重试时，本次请求失败红框只出现在当前重试尾部，绝不跑到前面已完成助手消息上方', () => {
+    const controller = {
+      getScopeVer: () => 0,
+      subscribeScope: () => () => {},
+      getMessageById: () => null,
+      renderAssistantInto: vi.fn(),
+      fmtTime: () => '',
+    }
+    const user: any = { id: 'u-1', role: 'user', type: 'user', content: '查一下', createdAt: 1, updatedAt: 1 }
+    const doneToolAssistant: any = {
+      id: 'a-1',
+      role: 'assistant',
+      type: 'assistant',
+      content: '第一轮工具已执行完',
+      parts: [{ id: 't-1', type: 'tool', toolName: 'read_file', state: 'completed', result: { status: 'success', content: 'ok' } }],
+      createdAt: 2,
+      updatedAt: 2,
+      assistantRun: { generationId: 'run-1', status: 'succeeded', mode: 'new', stream: true, startedAt: 2, updatedAt: 2 },
+    }
+    const tail: any = {
+      id: '__ui_active_run_tail_pending:run-1',
+      role: 'assistant',
+      type: 'assistant',
+      content: '',
+      createdAt: 3,
+      updatedAt: 3,
+      pending: true,
+      streaming: true,
+      displayOnlyPendingRunTail: true,
+      assistantRun: { generationId: 'run-1', status: 'running', mode: 'new', stream: true, startedAt: 3, updatedAt: 3 },
+    }
+    const props: any = createProps(controller, tail)
+    props.messages = [user, doneToolAssistant, tail]
+    props.chatAllMessagesRaw = [user, doneToolAssistant]
+    props.activeVisibleRunCards = [
+      {
+        ...props.activeVisibleRunCards[0],
+        lastMessageId: 'a-1',
+        retry: {
+          attempt: 1,
+          maxAttempts: 3,
+          delayMs: 3000,
+          message: '上游繁忙，正在自动重试',
+          failure: { code: 'provider.service_failed', system: 'model-provider-system', message: '429 busy' },
+        },
+      },
+    ]
+
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    act(() => {
+      root.render(<ChatMessageList {...props} />)
+    })
+
+    const doneRow = host.querySelector('[data-mid="a-1"]') as HTMLElement | null
+    const tailRow = host.querySelector('[data-mid="__ui_active_run_tail_pending:run-1"]') as HTMLElement | null
+    expect(doneRow).not.toBeNull()
+    expect(tailRow).not.toBeNull()
+    expect(doneRow!.querySelector('[role="alert"]')).toBeNull()
+    expect(tailRow!.querySelector('[role="alert"]')).not.toBeNull()
+    expect(host.querySelectorAll('[role="alert"]').length).toBe(1)
+  })
 })

@@ -10,6 +10,7 @@ import {
 import { shouldShowActiveRunTailPending } from './chatMessageDisplay'
 import { settleRunInState } from './runTerminal'
 import { ASSISTANT_RUNNING_CONTENT, beginAssistantRun, isAssistantGenerating } from './assistantRunState'
+import { isRuntimeMessageInFlight, markRuntimeMessageInFlight } from './runtimeMessageMarker'
 
 // 回归：run 终态必须收敛到「停止按钮消失 / 消息不再生成 / 占位清除」。
 //
@@ -192,5 +193,24 @@ describe('运行终态收敛（停止按钮 / 消息 / 占位）', () => {
     registerRunningCard(state)
     removeEbRoleRunCard(state, 'run-1')
     expect(isRunSettled(state, 'run-1')).toBe(true)
+  })
+
+  it('终态收口时清除已消费用户插话与异步返回上的在途标记，不泄漏到终态之后', () => {
+    const state = createState()
+    registerRunningCard(state)
+    const chat = state.data.chatsByRole['role-1'].chats[0]
+    const interjection: any = { id: 'u-inj', role: 'user', type: 'user', content: '补充一句', branchId: 'main', parentMid: 'm2', createdAt: 3, updatedAt: 3 }
+    markRuntimeMessageInFlight(interjection)
+    chat.messages.push(interjection)
+
+    settleRunInState(state, {
+      runId: 'run-1',
+      status: 'completed',
+      roleId: 'role-1',
+      sessionId: 'chat-1',
+      messageIds: ['m2'],
+    })
+
+    expect(isRuntimeMessageInFlight(interjection)).toBe(false)
   })
 })
