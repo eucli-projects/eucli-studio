@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(MODULE_DIR, '..', '..')
 
-export const DEFAULT_BOX_VERSION = '0.1.42'
 export const DEFAULT_DATA_VERSION = '1.4.0'
 export const DEFAULT_API_KEY = 'mock-box-local-key'
 
@@ -24,10 +23,12 @@ export function readDefaultStudioCompatibility() {
     // Fall back to known compatible defaults when invoked outside repo layout.
   }
   return {
-    minimumVersion: '0.1.41',
+    minimumVersion: '0.1.48',
     maximumVersionExclusive: '0.2.0',
   }
 }
+
+export const DEFAULT_BOX_VERSION = readDefaultStudioCompatibility().minimumVersion
 
 export function createReadyStartupStatus(message = 'eucli-box 已就绪') {
   return {
@@ -119,9 +120,9 @@ export function cloneJson(value) {
 
 export function createMockBoxState(options = {}) {
   const now = new Date('2026-12-20T08:00:00.000Z').toISOString()
-  const version = String(options.version || DEFAULT_BOX_VERSION).trim()
-  const dataVersion = String(options.dataVersion || DEFAULT_DATA_VERSION).trim()
   const compatibility = readDefaultStudioCompatibility()
+  const version = String(options.version || compatibility.minimumVersion || DEFAULT_BOX_VERSION).trim()
+  const dataVersion = String(options.dataVersion || DEFAULT_DATA_VERSION).trim()
 
   const startup = options.migrating
     ? createMigratingStartupStatus(typeof options.migrating === 'object' ? options.migrating : {})

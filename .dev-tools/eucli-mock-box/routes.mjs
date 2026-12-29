@@ -334,13 +334,40 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
       return true
     }
     const messageText = String(body.message || '').trim()
-    if (!messageText) {
+    const attachments = Array.isArray(body.attachments) ? cloneJson(body.attachments) : []
+    const userMessageId = String(body.userMessageId || '').trim()
+    const contextMessageId = String(body.contextMessageId || '').trim()
+    if (!messageText && attachments.length === 0 && !userMessageId && !contextMessageId) {
       sendError(res, 400, 'gateway.invalid_request', 'message is required')
       return true
     }
     if (!state.sessionsByRole.has(roleId)) state.sessionsByRole.set(roleId, new Map())
     const bucket = state.sessionsByRole.get(roleId)
     let sessionId = String(body.sessionId || '').trim()
+    const workspaceId = String(body.workspaceId || '').trim()
+    const explicitParentMessageId = String(body.parentMessageId || '').trim()
+
+    // 对齐 eucli-box v0.1.48 StartRun 原子插话语义：普通消息发送命中同会话活动运行（或其前沿节点）时
+    // 原子汇入该运行的插话队列，返回 deliveryMode="interjected" 与队列回执，绝不另起并发 run。
+    if (!userMessageId && !contextMessageId && sessionId && !messageText.startsWith('/')) {
+      const coalesced = interjections?.tryStartRunInterjection({
+        roleId,
+        workspaceId,
+        sessionId,
+        parentMessageId: explicitParentMessageId,
+        message: messageText,
+        attachments,
+      })
+      if (coalesced) {
+        sendData(res, 201, {
+          ...cloneJson(coalesced.runState),
+          deliveryMode: 'interjected',
+          interjection: coalesced.receipt,
+        })
+        return true
+      }
+    }
+
     const now = new Date().toISOString()
     let session = sessionId ? bucket.get(sessionId) : null
     if (!session) {
@@ -361,7 +388,7 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
     }
 
     const parentMessageId =
-      String(body.parentMessageId || '').trim() ||
+      explicitParentMessageId ||
       (session.messages.length > 0 ? session.messages[session.messages.length - 1].id : '')
     const userMsg = {
       id: state.nextId('msg-user'),
@@ -380,7 +407,7 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
     const runState = {
       id: state.nextId('run'),
       roleId,
-      workspaceId: String(body.workspaceId || '').trim(),
+      workspaceId,
       sessionId: session.id,
       inputMessageId: userMsg.id,
       lastMessageId: userMsg.id,
@@ -394,8 +421,12 @@ async function handleRunRoutes({ req, res, method, pathname, state, broadcastEve
       updatedAt: now,
     }
     state.runs.set(runState.id, runState)
+    interjections?.trackOwnedMessage(runState.id, userMsg.id)
     broadcastSessionChange(roleId, session.id, 'message_added', session.version)
-    sendData(res, 201, cloneJson(runState))
+    sendData(res, 201, {
+      ...cloneJson(runState),
+      deliveryMode: 'started',
+    })
     executeMockRun(runState, role, session, userMsg, body)
     return true
   }

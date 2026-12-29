@@ -2,19 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_API_KEY,
+  DEFAULT_BOX_VERSION,
   assessClientCompatibility,
   decodeFrames,
   encodeFrame,
+  readDefaultStudioCompatibility,
   startMockBoxServer,
 } from '../index.mjs'
 import { parseCliArgs } from '../cli.mjs'
 
 function compatHeaders(apiKey = DEFAULT_API_KEY) {
+  const compat = readDefaultStudioCompatibility()
   return {
     Authorization: `Bearer ${apiKey}`,
-    'X-Eucli-Studio-Version': '0.7.15',
-    'X-Eucli-Studio-Minimum-Box-Version': '0.1.41',
-    'X-Eucli-Studio-Maximum-Box-Version': '0.2.0',
+    'X-Eucli-Studio-Version': '0.7.20',
+    'X-Eucli-Studio-Minimum-Box-Version': compat.minimumVersion,
+    'X-Eucli-Studio-Maximum-Box-Version': compat.maximumVersionExclusive,
   }
 }
 
@@ -306,5 +309,131 @@ test('mid-run interjection queue supports enqueue/remove/clear, safe-point batch
   )
   assert.ok(returnedEvt, 'expected returned interjection event on cancel')
   assert.equal(returnedEvt.payload.returnedItems[0].message, 'RETURN-ME-ON-CANCEL')
+})
+
+test('DEFAULT_BOX_VERSION derives from release.json compatibility SSOT and stays compatible', () => {
+  const compat = readDefaultStudioCompatibility()
+  assert.equal(DEFAULT_BOX_VERSION, compat.minimumVersion)
+  const check = assessClientCompatibility(
+    {
+      'x-eucli-studio-version': '0.7.20',
+      'x-eucli-studio-minimum-box-version': compat.minimumVersion,
+      'x-eucli-studio-maximum-box-version': compat.maximumVersionExclusive,
+    },
+    DEFAULT_BOX_VERSION,
+  )
+  assert.equal(check.compatible, true)
+})
+
+test('POST /api/runs coalesces same-session and active-frontier sends into interjections while allowing historical forks', async (t) => {
+  const server = await startMockBoxServer({ migrating: false, chunkDelayMs: 80 })
+  t.after(() => server.close())
+
+  const ws = new WebSocket(`${server.wsUrl}?token=${encodeURIComponent(server.apiKey)}`)
+  t.after(() => {
+    try {
+      ws.close()
+    } catch {
+      // ignore
+    }
+  })
+
+  const events = []
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('WS open timeout')), 5_000)
+    ws.addEventListener('open', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+    ws.addEventListener('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+  })
+  ws.addEventListener('message', (event) => {
+    events.push(JSON.parse(String(event.data)))
+  })
+
+  const startResp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      message: 'UNIFIED-BASE',
+      stream: true,
+    }),
+  })
+  assert.equal(startResp.status, 201)
+  const started = (await startResp.json()).data
+  assert.equal(started.deliveryMode, 'started')
+
+  // Plain same-session POST /api/runs without parentMessageId coalesces into the active run
+  const interject1Resp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      message: 'UNIFIED-INTERJECT-1',
+      stream: true,
+    }),
+  })
+  assert.equal(interject1Resp.status, 201)
+  const interject1 = (await interject1Resp.json()).data
+  assert.equal(interject1.deliveryMode, 'interjected')
+  assert.equal(interject1.id, started.id)
+  assert.equal(interject1.interjection.items.length, 1)
+  assert.equal(interject1.interjection.item.message, 'UNIFIED-INTERJECT-1')
+
+  // POST /api/runs targeting active run frontier parentMessageId also coalesces
+  const interject2Resp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      parentMessageId: started.inputMessageId,
+      message: 'UNIFIED-INTERJECT-2',
+      stream: true,
+    }),
+  })
+  assert.equal(interject2Resp.status, 201)
+  const interject2 = (await interject2Resp.json()).data
+  assert.equal(interject2.deliveryMode, 'interjected')
+  assert.equal(interject2.id, started.id)
+  assert.equal(interject2.interjection.items.length, 2)
+
+  // POST /api/runs targeting a historical ancestor forks a separate parallel run
+  const forkResp = await fetch(`${server.baseUrl}/api/runs`, {
+    method: 'POST',
+    headers: { ...compatHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      roleId: 'role-assistant',
+      sessionId: 'session-welcome',
+      parentMessageId: 'msg-welcome-user-1',
+      message: 'HISTORICAL-FORK',
+      stream: true,
+    }),
+  })
+  assert.equal(forkResp.status, 201)
+  const forked = (await forkResp.json()).data
+  assert.equal(forked.deliveryMode, 'started')
+  assert.notEqual(forked.id, started.id)
+
+  const deadline = Date.now() + 8_000
+  while (
+    Date.now() < deadline &&
+    (!events.some((e) => e.runId === started.id && e.type === 'run_completed') ||
+      !events.some((e) => e.runId === forked.id && e.type === 'run_completed'))
+  ) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  assert.equal(events.some((e) => e.runId === started.id && e.type === 'run_completed'), true)
+  assert.equal(events.some((e) => e.runId === forked.id && e.type === 'run_completed'), true)
+  assert.equal(
+    events.some((e) => e.runId === started.id && e.type === 'run_interjection_queue_updated' && e.payload?.action === 'consumed'),
+    true,
+  )
 })
 
