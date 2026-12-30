@@ -24,7 +24,8 @@
 
 | 封装 | 包含动作与调度 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `--parallel` 有界并发：`atom-static-lint`、`atom-app-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量三语言静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static` | `verify-static-readonly` → `atom-app-lint` | 全量三语言静态门禁：先并行跑只读检查，再串行执行需写临时占位的桌面静态检查（默认本机） |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全部 Go 底座自测、侧车/Rust/前端/构建单测、属性测试与应用插件离线单测（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-workspace` → `atom-ui-property` | 轻量档连接窗口验收 + 主工作区全流程验收 + 界面随机交互探索 |
 | `verify-fast` | `verify-static` → `verify-unit` | 快速全量静态 + 单元测试闭环（默认本机） |
