@@ -19,16 +19,17 @@
 
 ## 动作执行器与 `eucli-run` 封装入口
 
-- **`go -C .dev-tools run ./cmd/run-actions --root ..`**：仓内纯标准库 Go 跨平台动作执行器（读取仓根 `eucli-run.json`，与 GitHub Actions 云端 CI 共享同一入口），支持按动作名串行编排、封装嵌套、防环守卫与透传退出码；单动作需要传参时可直接执行对应工具脚本或通过 `--` 透传。
+- **`go -C .dev-tools run ./cmd/run-actions --root ..`**：仓内纯标准库 Go 跨平台动作执行器（读取仓根 `eucli-run.json`，与 GitHub Actions 云端 CI 共享同一入口），支持按动作名顺序或有界并行（`--parallel`）编排、封装嵌套、防环守卫与透传退出码；单动作需要传参时可直接执行对应工具脚本或通过 `--` 透传。
 - **`eucli-run`**：外部工作区级统一分发器 CLI（如 `eucli-run run eucli-studio <动作名>`），供多仓工作区按同一契约调度仓根 `eucli-run.json`。
 
-| 封装 | 串行动作 | 用途 |
+| 封装 | 包含动作与调度 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-app-lint` → `atom-secret-scan` → `atom-doc-check` → `atom-verify-ssot` → `atom-verify-lint-baseline` → `atom-verify-timeout-baseline` → `atom-test-system` → `atom-version-check` | 全量三语言静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static` | `verify-static-readonly` → `atom-app-lint` | 全量三语言静态门禁：先并行跑只读检查，再串行执行需写临时占位的桌面静态检查（默认本机） |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全部 Go 底座自测、侧车/Rust/前端/构建单测、属性测试与应用插件离线单测（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-workspace` → `atom-ui-property` | 轻量档连接窗口验收 + 主工作区全流程验收 + 界面随机交互探索 |
 | `verify-fast` | `verify-static` → `verify-unit` | 快速全量静态 + 单元测试闭环（默认本机） |
-| `verify-placeholders` | `atom-verify-data-migration` → `atom-verify-build-cache` → `atom-verify-path-centralization` → `atom-verify-visual-tokens` | 打印保留的可运行定制占位入口指引 |
+| `verify-placeholders` | `--parallel` 有界并发：`atom-verify-data-migration`、`atom-verify-build-cache`、`atom-verify-path-centralization`、`atom-verify-visual-tokens` | 打印保留的可运行定制占位入口指引 |
 | `verify-instances` | `ci-route`（默认路由至云端 `ci.yml`） | 默认接管/触发云端 `ci.yml` 全量真机实例验收 |
 | `verify-instances-local` | `atom-verify-isolation` → `atom-verify-testdata` → `atom-verify-repro-build` → `atom-verify-benchmark` → `verify-placeholders` → `atom-app-isolation` → `atom-app-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 纯本机兜底与 Windows 云端 CI 实际执行的全套真实自隔离实例与可复现验收 |
 | `verify-all` | `ci-route`（默认路由至云端 `ci.yml`） | 默认接管/触发云端 `ci.yml` 整仓全量验收 |
@@ -48,4 +49,4 @@ node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin <euc
 
 `verify-static`、`verify-unit`、`package` 与 `verify-instances-local` 均已接入 `.github/workflows/ci.yml` 的 Windows 云端 CI，重型入口 `verify-all` 与 `verify-instances` 默认由 [`.dev-tools/cmd/ci-route`](../cmd/ci-route/README.md) 路由到 `ci.yml` 执行；独立跨仓工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行真实双端 E2E（亦支持手动 `workflow_dispatch` 并传入可选 `box_ref` 指定目标 `eucli-box` 版本）。
 
-<!-- edm-dep: eucli-run.json @ 2f492f2ab37c -->
+<!-- edm-dep: eucli-run.json @ 2f0c1b04876b -->
