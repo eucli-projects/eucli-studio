@@ -48,4 +48,4 @@ node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin <euc
 
 `verify-static`、`verify-unit`、`package` 与 `verify-instances-local` 均已接入 `.github/workflows/ci.yml` 的 Windows 云端 CI，重型入口 `verify-all` 与 `verify-instances` 默认由 [`.dev-tools/cmd/ci-route`](../cmd/ci-route/README.md) 路由到 `ci.yml` 执行；独立跨仓工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行真实双端 E2E（亦支持手动 `workflow_dispatch` 并传入可选 `box_ref` 指定目标 `eucli-box` 版本）。
 
-<!-- edm-dep: eucli-run.json @ 2f492f2ab37c -->
+<!-- edm-dep: eucli-run.json @ cfbd6e51f76c -->
