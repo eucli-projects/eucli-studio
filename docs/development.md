@@ -20,7 +20,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 ## 自动化验证：纯 Go 底座 + 应用插件与自由叠层封装
 
-仓根 `eucli-run.json` 把验证拆成两层：底层 `atom-*` 原子可单独直调，上层 `verify-*` 薄封装由纯标准库 Go 动作执行器 [`.dev-tools/cmd/run-actions`](../.dev-tools/cmd/run-actions/README.md) 按动作名串行编排，支持任意多层嵌套；重型入口（`verify-all`、`verify-instances`）默认由 [`.dev-tools/cmd/ci-route`](../.dev-tools/cmd/ci-route/README.md) 路由至 GitHub Actions 云端主工作流 `ci.yml`，并完整保留 `verify-all-local` 与 `verify-instances-local` 作为纯本机兜底（跨仓双端 E2E 工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行，也支持通过 `workflow_dispatch` 传入可选 `box_ref` 手动触发）。应用插件清单与零污染策略见 [`.dev-tools/general-verification-tools/README.md`](../.dev-tools/general-verification-tools/README.md)；客户端测试数据生成器见 [`.dev-tools/eucli-testdata/README.md`](../.dev-tools/eucli-testdata/README.md)；仓库级工具总览见 [`.dev-tools/README.md`](../.dev-tools/README.md)。
+仓根 `eucli-run.json` 把验证拆成两层：底层 `atom-*` 原子可单独直调，上层 `verify-*` 薄封装由纯标准库 Go 动作执行器 [`.dev-tools/cmd/run-actions`](../.dev-tools/cmd/run-actions/README.md) 按动作名顺序或有界并行（`--parallel`）编排，支持任意多层嵌套；重型入口（`verify-all`、`verify-instances`）默认由 [`.dev-tools/cmd/ci-route`](../.dev-tools/cmd/ci-route/README.md) 路由至 GitHub Actions 云端主工作流 `ci.yml`，并完整保留 `verify-all-local` 与 `verify-instances-local` 作为纯本机兜底（跨仓双端 E2E 工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行，也支持通过 `workflow_dispatch` 传入可选 `box_ref` 手动触发）。应用插件清单与零污染策略见 [`.dev-tools/general-verification-tools/README.md`](../.dev-tools/general-verification-tools/README.md)；客户端测试数据生成器见 [`.dev-tools/eucli-testdata/README.md`](../.dev-tools/eucli-testdata/README.md)；仓库级工具总览见 [`.dev-tools/README.md`](../.dev-tools/README.md)。
 
 ### 底层原子与直调动作
 
@@ -62,13 +62,13 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 ### 自由叠层封装
 
-| 封装 | 串行动作 | 用途 |
+| 封装 | 包含动作与调度 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-app-lint` → `atom-secret-scan` → `atom-doc-check` → `atom-verify-ssot` → `atom-verify-lint-baseline` → `atom-verify-timeout-baseline` → `atom-test-system` → `atom-version-check` | 全量静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static` | `--parallel` 有界并发：`atom-static-lint`、`atom-app-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全量单测、底座自测、插件离线单测与属性测试（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-workspace` → `atom-ui-property` | 轻量档连接窗口验收、主工作区全流程验收与随机交互探索 |
 | `verify-fast` | `verify-static` → `verify-unit` | 本地快速全量静态与单测闭环（默认本机） |
-| `verify-placeholders` | `atom-verify-data-migration` → `atom-verify-build-cache` → `atom-verify-path-centralization` → `atom-verify-visual-tokens` | 运行保留的定制占位入口并输出核查指引 |
+| `verify-placeholders` | `--parallel` 有界并发：`atom-verify-data-migration`、`atom-verify-build-cache`、`atom-verify-path-centralization`、`atom-verify-visual-tokens` | 运行保留的定制占位入口并输出核查指引 |
 | `verify-instances` | `ci-route`（默认路由至云端 `ci.yml`） | 默认接管/触发云端 `ci.yml` 全量真机实例验收（未提交/未推送时拦截并提示） |
 | `verify-instances-local` | `atom-verify-isolation` → `atom-verify-testdata` → `atom-verify-repro-build` → `atom-verify-benchmark` → `verify-placeholders` → `atom-app-isolation` → `atom-app-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 纯本机兜底与 Windows 云端 CI 实际执行的真实自隔离多实例与可复现构建验收 |
 | `verify-all` | `ci-route`（默认路由至云端 `ci.yml`） | 默认接管/触发云端 `ci.yml` 整仓全量验收（复用已有结果或按 30 秒间隔接管） |
