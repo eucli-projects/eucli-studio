@@ -4,6 +4,7 @@ import {
   followFrom,
   latestMessageMid,
   placeSelection,
+  placeSelectionAfterRemoving,
   resolveSelection,
   selectionAtLatest,
 } from './viewSelection'
@@ -102,5 +103,48 @@ describe('viewSelection 位置解析', () => {
     const retreated = placeSelection(chat(messages), 'u1')
     expect(retreated).toEqual({ mid: 'u1', atEnd: false })
     expect(resolveSelection(chat(messages), retreated).mid).toBe('u1')
+  })
+
+  it('placeSelectionAfterRemoving 按删除后剩余拓扑计算退回位置与 atEnd', () => {
+    // 1. 单线删掉唯一叶子 a2：u2 变成新末尾（atEnd = true）
+    expect(placeSelectionAfterRemoving(chat(oldLine()), 'a2', 'single', 'a2')).toEqual({
+      affected: true,
+      selection: { mid: 'u2', atEnd: true },
+    })
+
+    // 2. 多枝删掉正在看的一枝 a1b：父节点 u1 还有 a1，停在 u1（atEnd = false）
+    const multi = chat([
+      { id: 'u1', parentMid: '', createdAt: 1 },
+      { id: 'a1', parentMid: 'u1', createdAt: 2 },
+      { id: 'a1b', parentMid: 'u1', createdAt: 3 },
+    ])
+    expect(placeSelectionAfterRemoving(multi, 'a1b', 'single', 'a1b')).toEqual({
+      affected: true,
+      selection: { mid: 'u1', atEnd: false },
+    })
+
+    // 3. 删掉未看的一枝 a1：affected = false，视图位置不变
+    expect(placeSelectionAfterRemoving(multi, 'a1', 'single', 'a1b')).toEqual({
+      affected: false,
+      selection: EMPTY_SELECTION,
+    })
+
+    // 4. 单条删除中间节点 u2（其子 a2 重挂到 a1）：a1 仍有子，停在 a1（atEnd = false）
+    expect(placeSelectionAfterRemoving(chat(oldLine()), 'u2', 'single', 'u2')).toEqual({
+      affected: true,
+      selection: { mid: 'a1', atEnd: false },
+    })
+
+    // 5. 子树删除 a1 且正在看其后代 a2：退回 u1，u1 无剩余孩子（atEnd = true）
+    expect(placeSelectionAfterRemoving(chat(oldLine()), 'a1', 'subtree', 'a2')).toEqual({
+      affected: true,
+      selection: { mid: 'u1', atEnd: true },
+    })
+
+    // 6. 删除根节点 u1：退回空位置（无父节点）
+    expect(placeSelectionAfterRemoving(chat(oldLine()), 'u1', 'subtree', 'a2')).toEqual({
+      affected: true,
+      selection: EMPTY_SELECTION,
+    })
   })
 })

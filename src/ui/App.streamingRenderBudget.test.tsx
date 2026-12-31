@@ -141,7 +141,7 @@ function buildScenario(options: { customTheme: boolean; turns: number; withModel
     modal: '',
     activeRunCards: [],
     settledRuns: {},
-    followRun: '',
+    followRunIntent: null,
     chatSettings: { savingByTarget: {} },
     chatLoadFailures: {},
     modelGroups: { items: [] },

@@ -44,8 +44,8 @@ export const MessageMenusDialogs = React.memo(function MessageMenusDialogs(props
   confirmDelTree: ConfirmMessageState
   setConfirmDelTree: React.Dispatch<React.SetStateAction<ConfirmMessageState>>
   // 删除前把“删哪一条、删单条还是整棵”通知出去：
-  // 视图只在「正看着的那条会消失」时退回上一级。
-  onNodeRemoving: (mid: string, scope: 'single' | 'subtree') => void
+  // 视图只在「正看着的那条会消失」时退回上一级，并返回失败时的回滚回调。
+  onNodeRemoving: (mid: string, scope: 'single' | 'subtree') => (() => void) | void
 }) {
   const {
     controller,
@@ -289,9 +289,10 @@ export const MessageMenusDialogs = React.memo(function MessageMenusDialogs(props
             color="error"
             onClick={async () => {
               const mid = confirmDelMsg.mid
-              onNodeRemoving(mid, 'single')
+              const rollback = onNodeRemoving(mid, 'single')
               const ok = await Promise.resolve(controller.actions.deleteMessage?.(mid))
               if (ok === true) setConfirmDelMsg({ mid: '', role: 'assistant' })
+              else rollback?.()
             }}
             disabled={!confirmDelMsg.mid || messageMutationBlocked(confirmDelMsg.mid, 'delete')}
           >
@@ -319,9 +320,10 @@ export const MessageMenusDialogs = React.memo(function MessageMenusDialogs(props
             color="error"
             onClick={async () => {
               const mid = confirmDelTree.mid
-              onNodeRemoving(mid, 'subtree')
+              const rollback = onNodeRemoving(mid, 'subtree')
               const ok = await Promise.resolve(controller.actions.deleteMessageSubtree?.(mid))
               if (ok === true) setConfirmDelTree({ mid: '', role: 'assistant' })
+              else rollback?.()
             }}
             disabled={!confirmDelTree.mid || messageMutationBlocked(confirmDelTree.mid, 'delete-subtree')}
           >

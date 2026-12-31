@@ -4,7 +4,7 @@ import type { Arbitrary } from 'fast-check'
 import { normalizeTimeMs } from '../core/utils'
 import { chatListAnchorAt } from './chatListAnchor'
 import { sortChatListItemsForDisplay } from './chatListOrdering'
-import { normalizeBranchId, normalizeBranchName, normalizeChatBranching } from './branching'
+import { normalizeBranchId, normalizeBranchName, normalizeChatBranching, resolveComposerParentMessageId } from './branching'
 import {
   BRANCH_TREE_DIR_OPTIONS,
   BRANCH_TREE_MODAL_HOTKEY_MAX_LENGTH,
@@ -13,6 +13,9 @@ import {
 } from './branchTree'
 import { formatCacheRate, normalizeCacheRate } from './cacheRate'
 import { chatNavigationFromOrderedChats } from './chatNavigation'
+import { EMPTY_SESSION_VIEW_STATE, reconcileSessionView, selectSessionViewNode } from './sessionViewSelection'
+import { handOffViewFollow, NO_VIEW_FOLLOW, planViewFollow, shouldShowOwnedRunCard, type RunFollowIntent } from './viewFollow'
+import { placeSelection, placeSelectionAfterRemoving, resolveSelection } from './viewSelection'
 
 // 属性测试的唯一事实源：默认固定种子 + 固定 100 次运行，任何失败都能原样复现。
 // 需要新种子时通过 PROPERTY_SEED 覆盖，非法值立即失败，不做静默回落。
@@ -428,6 +431,228 @@ describe('chatNavigation 属性不变量', () => {
         const last = chatNavigationFromOrderedChats({ orderedChats, activeChatId: ids[ids.length - 1] })
         expect(last.olderId).toBe('')
       }),
+      PROPERTY_OPTIONS,
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. 会话分支视图状态机与拓扑不变量（sessionViewSelection / viewSelection / viewFollow / branching）
+// ---------------------------------------------------------------------------
+
+type PropMsg = {
+  id: string
+  role: 'user' | 'assistant'
+  parentMid: string
+  branchId: string
+  createdAt: number
+}
+
+const randomChatTreeArb: Arbitrary<PropMsg[]> = fc
+  .array(
+    fc.record({
+      parentPick: fc.nat({ max: 20 }),
+      isRoot: fc.boolean(),
+      role: fc.constantFrom<'user' | 'assistant'>('user', 'assistant'),
+      branchId: fc.constantFrom('main', 'branch-1', 'branch-2'),
+      createdAt: fc.integer({ min: 1, max: 10000 }),
+    }),
+    { minLength: 0, maxLength: 14 },
+  )
+  .map((specs) => {
+    const out: PropMsg[] = []
+    for (let i = 0; i < specs.length; i += 1) {
+      const spec = specs[i]
+      const parentMid = i === 0 || (spec.isRoot && i % 5 === 0) ? '' : out[spec.parentPick % i].id
+      out.push({
+        id: `m${i + 1}`,
+        role: spec.role,
+        parentMid,
+        branchId: spec.branchId,
+        createdAt: spec.createdAt,
+      })
+    }
+    return out
+  })
+
+function simulateDeleteMessages(messages: readonly PropMsg[], removingMid: string, scope: 'single' | 'subtree'): PropMsg[] {
+  const target = messages.find((m) => m.id === removingMid)
+  if (!target) return messages.slice()
+  if (scope === 'single') {
+    const parentMid = target.parentMid
+    return messages
+      .filter((m) => m.id !== removingMid)
+      .map((m) => (m.parentMid === removingMid ? { ...m, parentMid } : m))
+  }
+  const removed = new Set<string>([removingMid])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const m of messages) {
+      if (!removed.has(m.id) && removed.has(m.parentMid)) {
+        removed.add(m.id)
+        grew = true
+      }
+    }
+  }
+  return messages.filter((m) => !removed.has(m.id))
+}
+
+describe('会话分支视图状态机与拓扑属性不变量', () => {
+  it('reconcileSessionView 严格一步幂等且不分配冗余状态', () => {
+    fc.assert(
+      fc.property(
+        randomChatTreeArb,
+        fc.constantFrom('', 'c1', 'c2'),
+        fc.constantFrom('', 'c1', 'c2'),
+        fc.constantFrom('', 'draft-a', 'draft-b'),
+        fc.nat({ max: 14 }),
+        fc.boolean(),
+        fc.constantFrom('', 'run-1', 'run-2'),
+        (messages, prevChatId, nextChatId, draftKey, pickIdx, withIntent, runId) => {
+          const chat = { id: nextChatId || 'c1', messages }
+          const pickedMid = messages.length ? messages[pickIdx % messages.length].id : ''
+          const initial = selectSessionViewNode(
+            { ...EMPTY_SESSION_VIEW_STATE, chatId: prevChatId },
+            chat,
+            pickedMid,
+            '',
+          )
+          const intent: RunFollowIntent | null =
+            withIntent && runId
+              ? {
+                  runId,
+                  targetKind: 'role',
+                  targetId: 'r1',
+                  sessionId: nextChatId || 'c1',
+                  previousMessageIds: new Set(messages.slice(0, Math.floor(messages.length / 2)).map((m) => m.id)),
+                  anchorMid: pickedMid,
+                  inputMessageId: pickedMid,
+                  lastMessageId: messages.length ? messages[messages.length - 1].id : '',
+                }
+              : null
+          const input = {
+            chatId: nextChatId,
+            chat,
+            branchDraftKey: draftKey,
+            branchDraftForkMid: pickedMid,
+            followIntent: intent,
+            activeSessionRunCards: intent ? [{ runId: intent.runId, inputMessageId: intent.inputMessageId, lastMessageId: '' }] : [],
+          }
+
+          const once = reconcileSessionView(initial, input)
+          const twice = reconcileSessionView(once.state, input)
+          expect(twice.state).toBe(once.state)
+          expect(twice.effectiveSelection).toEqual(once.effectiveSelection)
+          expect(twice.pendingOwnedRunId).toBe(once.pendingOwnedRunId)
+        },
+      ),
+      PROPERTY_OPTIONS,
+    )
+  })
+
+  it('resolveSelection 中间节点绝不漂移，handOffViewFollow 一经交还永久生效', () => {
+    fc.assert(
+      fc.property(
+        randomChatTreeArb,
+        fc.nat({ max: 14 }),
+        fc.stringMatching(/^run-[a-z0-9]{1,8}$/),
+        (messages, pickIdx, runId) => {
+          if (messages.length) {
+            const target = messages[pickIdx % messages.length]
+            const chat = { id: 'c1', messages }
+            const placed = placeSelection(chat, target.id)
+            const grown = {
+              id: 'c1',
+              messages: [
+                ...messages,
+                { id: 'm-extra', role: 'assistant' as const, parentMid: target.id, branchId: 'branch-new', createdAt: 99999 },
+              ],
+            }
+            if (!placed.atEnd) {
+              expect(resolveSelection(grown, placed).mid).toBe(target.id)
+            } else {
+              const resolved = resolveSelection(grown, placed)
+              expect(resolved.atEnd).toBe(true)
+              expect(resolved.mid).toBe('m-extra')
+            }
+          }
+
+          const handedOff = handOffViewFollow(NO_VIEW_FOLLOW, runId)
+          expect(planViewFollow(handedOff, { runId, focusMid: 'm1' }).place).toBe('')
+          const intent: RunFollowIntent = {
+            runId,
+            targetKind: 'role',
+            targetId: 'r1',
+            sessionId: 'c1',
+            previousMessageIds: new Set(),
+            anchorMid: '',
+            inputMessageId: '',
+            lastMessageId: '',
+          }
+          expect(shouldShowOwnedRunCard(handedOff, intent, 'c1')).toBe(false)
+        },
+      ),
+      PROPERTY_OPTIONS,
+    )
+  })
+
+  it('resolveComposerParentMessageId 对多分支/多根/非叶子/非main叶子绝不省略 parentMessageId', () => {
+    fc.assert(
+      fc.property(randomChatTreeArb, fc.nat({ max: 14 }), (messages, pickIdx) => {
+        if (!messages.length) return
+        const target = messages[pickIdx % messages.length]
+        const chat = {
+          id: 'c1',
+          messages,
+          branching: { schemaVersion: 1, activeBranchId: 'main', branches: [{ id: 'main', headMid: target.id }] },
+        }
+        const byId = new Map(messages.map((m) => [m.id, m]))
+        const childCount = new Map<string, number>()
+        let roots = 0
+        for (const m of messages) {
+          if (!m.parentMid || !byId.has(m.parentMid)) roots += 1
+          else childCount.set(m.parentMid, (childCount.get(m.parentMid) || 0) + 1)
+        }
+        const leaves = messages.filter((m) => (childCount.get(m.id) || 0) === 0)
+        const isPureSingleMainLeaf =
+          roots === 1 &&
+          leaves.length === 1 &&
+          leaves[0].id === target.id &&
+          target.branchId === 'main' &&
+          Array.from(childCount.values()).every((c) => c <= 1)
+
+        const resolved = resolveComposerParentMessageId(chat, { displayedMid: target.id })
+        if (isPureSingleMainLeaf) expect(resolved).toBe('')
+        else expect(resolved).toBe(target.id)
+      }),
+      PROPERTY_OPTIONS,
+    )
+  })
+
+  it('placeSelectionAfterRemoving 算出的 atEnd 与真实删除后的剩余拓扑严格一致', () => {
+    fc.assert(
+      fc.property(
+        randomChatTreeArb,
+        fc.nat({ max: 14 }),
+        fc.nat({ max: 14 }),
+        fc.constantFrom<'single' | 'subtree'>('single', 'subtree'),
+        (messages, removeIdx, focusIdx, scope) => {
+          if (!messages.length) return
+          const removingMid = messages[removeIdx % messages.length].id
+          const focusedMid = messages[focusIdx % messages.length].id
+          const res = placeSelectionAfterRemoving({ messages }, removingMid, scope, focusedMid)
+          const postMessages = simulateDeleteMessages(messages, removingMid, scope)
+          const postById = new Map(postMessages.map((m) => [m.id, m]))
+
+          expect(res.affected).toBe(!postById.has(focusedMid))
+          if (res.affected && res.selection.mid) {
+            expect(postById.has(res.selection.mid)).toBe(true)
+            const remainingChildren = postMessages.filter((m) => m.parentMid === res.selection.mid)
+            expect(res.selection.atEnd).toBe(remainingChildren.length === 0)
+          }
+        },
+      ),
       PROPERTY_OPTIONS,
     )
   })

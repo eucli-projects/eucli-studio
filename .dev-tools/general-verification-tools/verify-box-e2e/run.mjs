@@ -55,6 +55,7 @@ import {
   seedRealBoxEntities,
 } from './box-runner.mjs'
 import { defaultMockOpenAiReply, startMockOpenAiServer } from './mock-openai.mjs'
+import { createBranchAwareReplyBuilder, runRealBoxBranchViewCheck } from './branch-view-check.mjs'
 import { buildMockProviderPluginArchive } from './mock-provider-plugin.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -153,6 +154,7 @@ export async function runVerification(options) {
       port: llmPort,
       modelId: 'e2e-mock-model',
       chunkDelayMs: 20,
+      replyBuilder: createBranchAwareReplyBuilder(),
     })
     log(`OpenAI 兼容模拟大模型已启动：${mockLlm.baseUrl}`)
 
@@ -338,6 +340,13 @@ export async function runVerification(options) {
       upstreamHits: mockLlm.requests.length,
       screenshotBytes,
     })
+
+    // 7.5 真实双端会话分支视图切换与运行落点全链路验收（重生 / 首轮同级切 / 树点选分叉 / 多枝续发 / 删除退回）
+    const branchViewResult = await runRealBoxBranchViewCheck(connection, {
+      initialReplyText: BOX_E2E_EXPECTED_REPLY,
+      log,
+    })
+    recordCheck('real-box-session-branch-view', branchViewResult)
 
     // 8. 断言 0 控制台未预期错误、0 页面异常并彻底回收双端进程、端口与临时目录
     const errorSummary = await assertZeroBrowserErrors(connection, diagnostics, {

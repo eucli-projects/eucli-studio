@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { findFirstAssistantChildMid } from '../../domain/branching'
 import { messageVisibleText } from '../../domain/chatMessageDisplay'
 import { createMessageMutationGuard, type MessageMutationOperation } from '../../domain/messageMutationConflicts'
 import { useEvent } from './useEvent'
@@ -210,16 +211,14 @@ export function useMessageActions(deps: {
   let msgMenuRegenMid = msgMenuMid
   let msgMenuRegenRole: MessageRole = msgMenu.role === 'user' ? 'user' : 'assistant'
   let msgMenuRegenBlocked = msgMenu.role === 'assistant' ? messageMutationBlocked(msgMenuRegenMid, 'edit') : false
-  if (msgMenu.role === 'user' && msgMenuIndex >= 0) {
-    for (let j = msgMenuIndex + 1; j < msgMenuMessages.length; j++) {
-      const next = msgMenuMessages[j]
-      if (!next) continue
-      if (next.role === 'assistant') {
-        msgMenuRegenRole = 'assistant'
-        msgMenuRegenMid = String(next?.id || '')
-        msgMenuRegenBlocked = messageMutationBlocked(msgMenuRegenMid, 'edit')
-        break
-      }
+  if (msgMenu.role === 'user' && msgMenuMid) {
+    // 用户消息的重新回复目标只由后台父子拓扑决定（直接助手子节点中最早的一条），
+    // 绝不按数组顺序往后扫，防止在分叉数组里误抓别的分支的助手消息。
+    const directAssistantMid = findFirstAssistantChildMid(renderChat, msgMenuMid)
+    if (directAssistantMid) {
+      msgMenuRegenRole = 'assistant'
+      msgMenuRegenMid = directAssistantMid
+      msgMenuRegenBlocked = messageMutationBlocked(msgMenuRegenMid, 'edit')
     }
   }
   const msgMenuCanRegen = !!msgMenuRegenMid && !loading && !(msgMenuRegenRole === 'assistant' && msgMenuRegenBlocked)

@@ -122,3 +122,55 @@ export function resolveSelection(chat: any, selection: ViewSelection): ViewSelec
   }
   return { mid: current, atEnd: true }
 }
+
+// placeSelectionAfterRemoving 是规则四（删掉自己正在看的那一支 → 退回上一条）的唯一计算入口。
+//
+// 关键：atEnd 必须按「删除完成后的剩余拓扑」计算，而不是按删除前尚未移除节点的旧树计算：
+//   - 删掉单线末尾节点后父节点再无子节点 → atEnd = true（仍是末尾，后续新回复自然跟随）；
+//   - 父节点还有其它兄弟分支，或单条删除中间节点后其子节点将重挂回父节点 → atEnd = false（停在父节点，绝不滑入别支）；
+//   - 被删范围不波及当前正在看的节点 → affected = false，视图位置丝毫不动。
+export function placeSelectionAfterRemoving(
+  chat: any,
+  removingMidRaw: unknown,
+  scope: 'single' | 'subtree',
+  focusedMidRaw: unknown,
+): { affected: boolean; selection: ViewSelection } {
+  const removingMid = text(removingMidRaw)
+  const focusedMid = text(focusedMidRaw)
+  if (!removingMid || !focusedMid) return { affected: false, selection: EMPTY_SELECTION }
+
+  const tree = buildTreeIndex(chat)
+  if (!tree.byId.has(removingMid) || !tree.byId.has(focusedMid)) {
+    return { affected: false, selection: EMPTY_SELECTION }
+  }
+
+  const removedIds = new Set<string>([removingMid])
+  if (scope === 'subtree') {
+    const stack = [removingMid]
+    while (stack.length) {
+      const current = stack.pop() || ''
+      for (const childId of tree.children.get(current) || []) {
+        if (childId && !removedIds.has(childId)) {
+          removedIds.add(childId)
+          stack.push(childId)
+        }
+      }
+    }
+  }
+
+  if (!removedIds.has(focusedMid)) {
+    return { affected: false, selection: EMPTY_SELECTION }
+  }
+
+  const parentMid = text((tree.byId.get(removingMid) as any)?.parentMid)
+  if (!parentMid || !tree.byId.has(parentMid)) {
+    return { affected: true, selection: EMPTY_SELECTION }
+  }
+
+  const remainingDirectChildren = (tree.children.get(parentMid) || []).some((childId) => !removedIds.has(childId))
+  const reparentedChildren = scope === 'single' && (tree.children.get(removingMid) || []).length > 0
+  return {
+    affected: true,
+    selection: { mid: parentMid, atEnd: !(remainingDirectChildren || reparentedChildren) },
+  }
+}

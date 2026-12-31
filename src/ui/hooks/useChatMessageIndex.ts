@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ebRoleRunCardShapeKey, readActiveEbRunCardsForTarget } from '../../domain/activeRunCards'
+import { assistantSiblingGroupKey } from '../../domain/branching'
 
 type TargetKind = 'role' | 'workspace'
 
@@ -47,9 +48,9 @@ export function useChatMessageIndex(deps: {
     prevChatAllIndexByIdRef.current = stable
     return stable
   }, [chatAllMessagesRaw, chatAllMessagesRaw.length])
-  // 上一轮助手只按后台父子拓扑回溯：
-  // assistant.parentMid 指向用户消息，用户消息的 parentMid 才是上一轮助手。
-  // 禁止用数组顺序推断「上一个 AI 消息」，那是第二套拓扑。
+  // 同级助手兄弟分组只按后台父子拓扑唯一口径计算（domain/branching.assistantSiblingGroupKey）：
+  // 兼容首轮重生成（u1 -> a1/a1b）、多轮重生成/平行分叉（prevAi -> u -> a）与工具回合重生成（a1 -> a2/a2b）。
+  // 禁止用数组顺序推断同级兄弟。
   const prevAiMidMapRef = React.useRef<Map<string, string>>(new Map())
   const prevAiMidByAssistantId = React.useMemo(() => {
     const out = new Map<string, string>()
@@ -57,13 +58,9 @@ export function useChatMessageIndex(deps: {
       if (!message || message.role !== 'assistant') continue
       const mid = String(message?.id || '').trim()
       if (!mid || out.has(mid)) continue
-      const userMid = String((message as any)?.parentMid || '').trim()
-      const userMessage = userMid ? chatAllById.get(userMid) || null : null
-      if (!userMessage || userMessage.role !== 'user') continue
-      const prevAiMid = String((userMessage as any)?.parentMid || '').trim()
-      const prevAi = prevAiMid ? chatAllById.get(prevAiMid) || null : null
-      if (!prevAi || prevAi.role !== 'assistant') continue
-      out.set(mid, prevAiMid)
+      const groupKey = assistantSiblingGroupKey(chatAllById, mid)
+      if (!groupKey) continue
+      out.set(mid, groupKey)
     }
     const stable = reuseSameMap(prevAiMidMapRef.current, out)
     prevAiMidMapRef.current = stable

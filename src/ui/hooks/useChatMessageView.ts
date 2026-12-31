@@ -26,8 +26,8 @@ export function useChatMessageView(deps: {
   activeSessionRunCards: any[]
   activeSessionRunCardsKey: string
   activeChatRunCards: any[]
-  // 我最后一次发起的那次运行：它的消息可能还没落进当前显示的这一串。
-  followRunId: string
+  // 仅当我发起的这次运行尚未落位且用户未切走时非空：用于在新节点落地前短暂显示等待占位圈。
+  pendingOwnedRunId: string
   activeChat: any
 }) {
   const {
@@ -40,7 +40,7 @@ export function useChatMessageView(deps: {
     activeSessionRunCards,
     activeSessionRunCardsKey,
     activeChatRunCards,
-    followRunId,
+    pendingOwnedRunId,
     activeChat,
   } = deps
 
@@ -90,13 +90,13 @@ export function useChatMessageView(deps: {
     () => filterEbRoleRunCardsOnMessagePath(activeSessionRunCards, activeVisibleMessageIds, activeVisibleHeadMid),
     [activeSessionRunCardsKey, activeVisibleMessageIds, activeVisibleHeadMid],
   )
-  // 占位圈不看我这次运行在不在当前这一串里：我刚发出去，它下面的内容还没到，
-  // 这时底下就该有圈。别人的运行仍然只按当前这一串筛，不会串到别的分支上。
+  // 等待占位圈只在「我刚发起的运行还没产出可落位节点、且我尚未主动切去别的分支」时挂载；
+  // 一旦该运行落位到其分支或用户主动导航接管视线，就完全回归按当前可见路径筛选，绝不串显到空闲分支。
   const ownedRunCard = React.useMemo(() => {
-    const runId = String(followRunId || '').trim()
+    const runId = String(pendingOwnedRunId || '').trim()
     if (!runId) return null
     return activeSessionRunCards.find((card: any) => String(card?.runId || '').trim() === runId) || null
-  }, [activeSessionRunCardsKey, followRunId])
+  }, [activeSessionRunCardsKey, pendingOwnedRunId])
   const runCardsForView = React.useMemo(() => {
     if (!ownedRunCard) return activeVisibleRunCards
     if (activeVisibleRunCards.some((card: any) => String(card?.runId || '').trim() === String(ownedRunCard.runId || '').trim())) return activeVisibleRunCards
