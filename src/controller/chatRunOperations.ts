@@ -1,4 +1,4 @@
-import { collectChatMessageIds, findChatMessageById, resolveRunFocusMid, activateChatBranchByMessage, activeBranchHeadMidOrLast } from '../domain/branching'
+import { collectChatMessageIds, findChatMessageById, resolveRunFocusMid, activateChatBranchByMessage, activeBranchHeadMidOrLast, resolveComposerParentMessageId } from '../domain/branching'
 import { normalizeChatModelOverride, normalizeModelRef } from '../domain/modelRefUtils'
 import { normalizeHookPromptSelection } from '../domain/hookPrompt'
 import { chatReasoningEffort } from '../domain/reasoning'
@@ -10,7 +10,10 @@ import {
   isTerminalEbRunStatus,
   latestEbRunCardForTarget,
   markEbRoleRunCardCancelled,
+  updateEbRoleRunCard,
 } from '../domain/activeRunCards'
+import { refreshScopes } from '../domain/uiRefreshScope'
+import type { RunFollowIntent } from '../domain/viewFollow'
 import {
   applyRunInterjectionQueueProjection,
   clearRunInterjectionQueueProjection,
@@ -90,23 +93,10 @@ export function createChatRunOperations(
     return normalizeHookPromptSelection(chat)
   }
 
-  // composerParentMessageIdForSend 计算常规发送携带的父节点：
-  //   - 显式历史分叉草稿（branchDraft）始终原样透传，保留平行开枝能力；
-  //   - 单分支会话在当前分支头部常规发送时省略 parentMessageId，交由内核按权威会话尾部
-  //     原子裁决「空闲起跑 / 运行中自动插话」，即便跨端或子代理刚起跑尚未同步也绝不误分叉；
-  //   - 多分支会话或非头部节点透传当前节点，让内核精准命中目标分支的前沿运行或空闲分支。
-  function composerParentMessageIdForSend(chat: any, forkFromMid: string, branchDraftParentId: string) {
-    if (branchDraftParentId) return branchDraftParentId
-    if (!chat) return ''
-    const branches = Array.isArray(chat?.branching?.branches) ? chat.branching.branches : []
-    const headMid = activeBranchHeadMidOrLast(chat)
-    const targetMid = forkFromMid || headMid
-    if (branches.length <= 1 && (!targetMid || targetMid === headMid)) return ''
-    return targetMid
-  }
-
-  // noteRunFollowIntent 只记录本地的「跟随意图」：运行卡是后台事实，由运行事件登记，
-  // 发送流程不再顺手在本地建卡——同一件事不允许有两个来源。
+  // noteRunFollowIntent 只做两件事：
+  //   1. pending 会话落成真实会话后激活选中；
+  //   2. 若运行事件已经建好了同 runId 的卡（例如 run_started 先于消息准备到达且带空 ID），
+  //      用权威运行状态补齐它的 inputMessageId / lastMessageId（绝不在此新建卡）。
   function noteRunFollowIntent(run: EbRunState, fallback: { roleId: string; workspaceId?: string; sessionId?: string; startedFromPending?: boolean; pendingChatId?: string }) {
     const runId = String(run?.id || '').trim()
     const state = getState()
@@ -118,7 +108,62 @@ export function createChatRunOperations(
     const sessionId = String(run?.sessionId || fallback.sessionId || current?.sessionId || '').trim()
     const targetKind: ChatTargetKind = workspaceId ? 'workspace' : 'role'
     const targetId = workspaceId ? workspaceTargetId(workspaceId, roleId) : roleId
+    if (current && !isTerminalEbRunStatus(run?.status)) {
+      const nextCard = updateEbRoleRunCard(state, {
+        runId,
+        roleId,
+        workspaceId,
+        sessionId,
+        inputMessageId: String(run?.inputMessageId || '').trim(),
+        lastMessageId: String(run?.lastMessageId || '').trim(),
+        anchorMessageId: String(run?.inputMessageId || '').trim(),
+        dependencyMessageIds: Array.isArray(run?.dependencyMessageIds) ? run.dependencyMessageIds : [],
+        status: String(run?.status || '').trim(),
+        stream: typeof run?.stream === 'boolean' ? run.stream : current.stream,
+      })
+      if (nextCard && nextCard !== current) {
+        deps.emitScope(refreshScopes.runCards())
+      }
+    }
     if (fallback.startedFromPending && targetId && sessionId) void activateResolvedPendingSelection(targetKind, targetId, sessionId, fallback.pendingChatId)
+  }
+
+  // writeFollowRunIntent 写入或前推「由我发起的运行」跟随凭证，并按会话范围精准通知视窗。
+  function writeFollowRunIntent(intent: RunFollowIntent) {
+    const state = getState()
+    state.followRunIntent = intent
+    if (intent.targetId && intent.sessionId) {
+      deps.emitScope(refreshScopes.session(intent.targetKind, intent.targetId, intent.sessionId))
+    }
+  }
+
+  function advanceFollowRunIntent(
+    runId: string,
+    patch: { sessionId?: string; inputMessageId?: string; lastMessageId?: string },
+  ) {
+    const state = getState()
+    const current = state.followRunIntent as RunFollowIntent | null
+    if (!current || current.runId !== runId) return
+    const nextSessionId = String(patch.sessionId || current.sessionId || '').trim()
+    const nextInputMid = String(patch.inputMessageId || current.inputMessageId || '').trim()
+    const nextLastMid = String(patch.lastMessageId || current.lastMessageId || '').trim()
+    if (
+      nextSessionId === current.sessionId &&
+      nextInputMid === current.inputMessageId &&
+      nextLastMid === current.lastMessageId
+    ) {
+      return
+    }
+    const next: RunFollowIntent = {
+      ...current,
+      sessionId: nextSessionId,
+      inputMessageId: nextInputMid,
+      lastMessageId: nextLastMid,
+    }
+    state.followRunIntent = next
+    if (next.targetId && next.sessionId) {
+      deps.emitScope(refreshScopes.session(next.targetKind, next.targetId, next.sessionId))
+    }
   }
 
   function isCurrentTargetSession(targetKind: ChatTargetKind, targetId: string, sessionId: string) {
@@ -219,10 +264,21 @@ export function createChatRunOperations(
       }
       return sessionId
     }
-    // 受理是一次外部事实：记下这次运行的身份，视图据此把位置搬到它的节点上（只搬一次）。
-    getState().followRun = String(state.id || '').trim()
+    // 受理是一次外部动作：登记完整的运行跟随凭证（含会话身份、锚点与运行前旧消息集），
+    // 视图据此只在属于本次运行的新节点就绪时搬位一次。
+    const acceptedRunId = String(state.id || '').trim()
     let followMessageId = String(state.lastMessageId || '').trim()
     const runAnchorMessageId = String(follow?.ancestorMessageId || input.contextMessageId || input.userMessageId || input.parentMessageId || '').trim()
+    writeFollowRunIntent({
+      runId: acceptedRunId,
+      targetKind,
+      targetId,
+      sessionId,
+      previousMessageIds: follow?.previousMessageIds ? new Set(follow.previousMessageIds) : new Set<string>(),
+      anchorMid: runAnchorMessageId,
+      inputMessageId: String(state.inputMessageId || '').trim(),
+      lastMessageId: followMessageId,
+    })
     noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
     // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
     if (startedFromPending && startedFromPendingChatId && sessionId) {
@@ -263,24 +319,35 @@ export function createChatRunOperations(
     state = await probe.track(state, (nextState) => {
       state = nextState
       followMessageId = String(state.lastMessageId || followMessageId || '').trim()
-      noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
-    // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
-    if (startedFromPending && startedFromPendingChatId && sessionId) {
-      promoteDeskDraft?.(startedFromPendingChatId, sessionId)
-    }
-      onState?.(state)
       const nextSessionId = String(state.sessionId || sessionId || '').trim()
+      if (nextSessionId) sessionId = nextSessionId
+      advanceFollowRunIntent(acceptedRunId, {
+        sessionId,
+        inputMessageId: String(state.inputMessageId || '').trim(),
+        lastMessageId: followMessageId,
+      })
+      noteRunFollowIntent(state, { roleId: input.roleId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
+      // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
+      if (startedFromPending && startedFromPendingChatId && sessionId) {
+        promoteDeskDraft?.(startedFromPendingChatId, sessionId)
+      }
+      onState?.(state)
       if (nextSessionId) {
-        sessionId = nextSessionId
         if (!runSessionLoadedOnce && (startedFromPending || !input.sessionId)) void refreshRunSession()
       }
     })
 
     followMessageId = String(state.lastMessageId || followMessageId || '').trim()
+    advanceFollowRunIntent(acceptedRunId, {
+      sessionId,
+      inputMessageId: String(state.inputMessageId || '').trim(),
+      lastMessageId: followMessageId,
+    })
     await refreshTerminalRunSession()
     // 终态收敛的唯一入口：把 run 终态投影到 run 卡、消息状态与会话状态。
     // 事件可能被背压丢弃，探针拿到的终态同样必须完成这一步，否则消息会永远
     // 停在「生成中」而 run 卡已经消失。
+    const cardBeforeSettle = findEbRoleRunCard(getState(), String(state.id || '').trim())
     settleRunInState(getState(), {
       runId: String(state.id || '').trim(),
       status: String(state.status || '').trim(),
@@ -288,7 +355,11 @@ export function createChatRunOperations(
       workspaceId,
       sessionId,
       messageIds: [followMessageId, runAnchorMessageId],
-    }, findEbRoleRunCard(getState(), String(state.id || '').trim()))
+    }, cardBeforeSettle)
+    if (cardBeforeSettle) {
+      deps.emitScope(refreshScopes.runCards())
+      if (targetId && sessionId) deps.emitScope(refreshScopes.session(targetKind, targetId, sessionId))
+    }
     if (state.status === 'failed' || state.status === 'cancelled') throw runStateFailureError(state)
     if (!sessionId) throw new Error('e-b 未返回会话ID')
     return sessionId
@@ -443,7 +514,10 @@ export function createChatRunOperations(
       notifyComposer()
     }
 
-    const effectiveParentMid = sessionId ? composerParentMessageIdForSend(chat, forkFromMid, branchDraftParentId) : ''
+    const effectiveParentMid = sessionId
+      ? resolveComposerParentMessageId(chat, { displayedMid: forkFromMid, branchDraftParentId })
+      : ''
+    const followAnchorMid = effectiveParentMid || (sessionId ? String(forkFromMid || activeBranchHeadMidOrLast(chat) || '').trim() : '')
     const previousMessageIds = collectChatMessageIds(chat)
     let acceptedRunId = ''
     let startedRunId = ''
@@ -458,7 +532,7 @@ export function createChatRunOperations(
           noteRunFollowIntent(run, { roleId: rid, workspaceId, sessionId })
           state.branchDraft = null
         }
-      }, { previousMessageIds, ancestorMessageId: effectiveParentMid }, (run) => opts?.onRunState?.(run))
+      }, { previousMessageIds, ancestorMessageId: followAnchorMid }, (run) => opts?.onRunState?.(run))
     } catch (e) {
       if (!acceptedRunId) restoreDraftSnapshot()
       if (isInterjectionUnsupportedError(e)) {

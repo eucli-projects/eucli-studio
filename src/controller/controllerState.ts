@@ -10,6 +10,7 @@ import { emptyRoleToolPolicy } from '../domain/toolPolicy'
 import type { HookPromptLibrary } from '../domain/hookPrompt'
 import type { PlaceholderLibrary } from '../domain/placeholder'
 import type { DraftImageItem } from '../domain/draftImageUtils'
+import type { RunFollowIntent } from '../domain/viewFollow'
 
 export function createInitialControllerState() {
   return {
@@ -47,8 +48,8 @@ export function createInitialControllerState() {
     // 并发失败互不覆盖；任何一次成功加载只清空自己这一格。
     chatLoadFailures: {} as Record<string, { kind: 'role' | 'workspace'; targetId: string; chatId: string; reason: string }>,
     branchDraft: null as any,
-    // 最后一次由我发起的运行身份：受理时写入。视图据此把位置搬到这次运行的节点，只搬一次。
-    followRun: '',
+    // 最后一次由我发起并受理的运行跟随凭证：携带会话身份、锚点与运行前旧消息集，供视图一次性落位。
+    followRunIntent: null as RunFollowIntent | null,
     draft: {
       input: '',
       images: [] as DraftImageItem[],

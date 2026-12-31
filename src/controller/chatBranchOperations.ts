@@ -1,13 +1,16 @@
 import { now } from '../core/utils'
 import { CHAT_DEFAULT_BRANCH_ID } from '../domain/constants'
-import { activeBranchHeadMidOrLast } from '../domain/branching'
 import {
-  normalizeBranchId,
+  activeBranchHeadMidOrLast,
+  activateChatBranch,
+  assistantSiblingGroupKey,
   findChatMessageById,
   findPrevAssistantMidForAssistant,
-  activateChatBranch,
+  normalizeBranchId,
   setChatActiveBranchId,
+  setChatBranchHeadMid,
 } from '../domain/branching'
+import { followFrom, resolveSelection } from '../domain/viewSelection'
 import type { createChatOperationsShared } from './chatOperationsShared'
 import { refreshScopes } from '../domain/uiRefreshScope'
 
@@ -86,14 +89,19 @@ export function createChatBranchOperations(shared: ReturnType<typeof createChatO
 
     const target = findChatMessageById(chat, mid)
     if (!target || String((target as any).role || '') !== 'assistant') return
-    const prevAiMid = findPrevAssistantMidForAssistant(chat, mid)
-    if (!prevAiMid) return
 
     const msgs = Array.isArray((chat as any)?.messages) ? (chat as any).messages : []
+    const byId = new Map<string, any>()
+    for (const m of msgs) {
+      const id = String(m?.id || '').trim()
+      if (id && !byId.has(id)) byId.set(id, m)
+    }
+    const groupKey = assistantSiblingGroupKey(byId, mid)
+    if (!groupKey) return
 
     const sibs = msgs.filter((m: any) => {
       if (!m || m.role !== 'assistant') return false
-      return findPrevAssistantMidForAssistant(chat, String(m?.id || '')) === prevAiMid
+      return assistantSiblingGroupKey(byId, String(m?.id || '')) === groupKey
     })
 
     sibs.sort((a: any, b: any) => {
@@ -115,7 +123,12 @@ export function createChatBranchOperations(shared: ReturnType<typeof createChatO
     const pickedBranchId = normalizeBranchId((picked as any)?.branchId || CHAT_DEFAULT_BRANCH_ID)
     if (!pickedMid || !pickedBranchId) return
 
-    activateChatBranch(chat, pickedBranchId, { headIfEmptyMid: pickedMid })
+    const resolvedHeadMid = resolveSelection(chat, followFrom(pickedMid)).mid || pickedMid
+    const currentActiveBranchId = normalizeBranchId((chat as any)?.branching?.activeBranchId || CHAT_DEFAULT_BRANCH_ID)
+    activateChatBranch(chat, pickedBranchId, { headIfEmptyMid: resolvedHeadMid })
+    if (pickedBranchId === currentActiveBranchId) {
+      setChatBranchHeadMid(chat, pickedBranchId, resolvedHeadMid, { touchUpdatedAt: false })
+    }
 
     persistView('role', String(sa.activeRole()?.id || ''), chat)
     const draft0 = state.branchDraft && typeof state.branchDraft === 'object' ? (state.branchDraft as any) : null

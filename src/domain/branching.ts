@@ -513,12 +513,7 @@ export function findChatMessageById(chat: any, messageId: any) {
 export function findPrevAssistantMidForAssistant(chat: any, assistantMid: any) {
   const mid = String(assistantMid || '').trim()
   if (!mid) return ''
-  const msgs = Array.isArray(chat?.messages) ? chat.messages : []
-  const byId = new Map<string, any>()
-  for (const m of msgs) {
-    const id = String(m?.id || '').trim()
-    if (id && !byId.has(id)) byId.set(id, m)
-  }
+  const { byId } = chatMessageTree(chat)
   const target = byId.get(mid) || null
   if (!target || String(target?.role || '') !== 'assistant') return ''
   const userMid = String((target as any)?.parentMid || '').trim()
@@ -527,5 +522,101 @@ export function findPrevAssistantMidForAssistant(chat: any, assistantMid: any) {
   const prevAiMid = String((userMessage as any)?.parentMid || '').trim()
   const prevAi = prevAiMid ? byId.get(prevAiMid) || null : null
   return prevAi && String(prevAi?.role || '') === 'assistant' ? prevAiMid : ''
+}
+
+// assistantSiblingGroupKey 是「哪些 AI 消息互为同级分支兄弟」的唯一拓扑口径：
+//   - 若上一轮存在助手消息（prevAi -> user -> assistant），按 prevAi 分组
+//     （同时囊括对同一用户消息重新回复的兄弟与从 prevAi 平行开枝的兄弟）；
+//   - 若用户消息没有上一轮助手（首轮 u1 -> a1/a1b 或系统控制消息之后），按直接用户父节点分组；
+//   - 若助手消息直接挂在另一条非用户消息下（例如工具回合 a1 -> a2/a2b），按直接父节点分组。
+// 列表索引与分支切换动作共用本函数，绝不各算一套。
+export function assistantSiblingGroupKey(byId: ReadonlyMap<string, any>, assistantMid: unknown): string {
+  const mid = String(assistantMid || '').trim()
+  if (!mid) return ''
+  const target = byId.get(mid) || null
+  if (!target || String(target?.role || '') !== 'assistant') return ''
+  const parentMid = String((target as any)?.parentMid || '').trim()
+  if (!parentMid) return ''
+  const parent = byId.get(parentMid) || null
+  if (!parent) return ''
+  if (String(parent?.role || '') === 'user') {
+    const prevMid = String((parent as any)?.parentMid || '').trim()
+    const prev = prevMid ? byId.get(prevMid) || null : null
+    if (prev && String(prev?.role || '') === 'assistant') return `after-ai:${prevMid}`
+    return `user:${parentMid}`
+  }
+  return `parent:${parentMid}`
+}
+
+// findFirstAssistantChildMid 只按父子拓扑求某条用户消息最早的直接助手子节点；
+// 列表操作栏与右键消息菜单共用它，绝不按数组下标顺延扫描跨分支消息。
+export function findFirstAssistantChildMid(chat: any, userMidRaw: unknown): string {
+  const userMid = String(userMidRaw || '').trim()
+  if (!userMid) return ''
+  const messages = Array.isArray(chat?.messages) ? chat.messages : []
+  let picked: any = null
+  for (const message of messages) {
+    if (!message || String(message?.role || '') !== 'assistant') continue
+    if (String((message as any)?.parentMid || '').trim() !== userMid) continue
+    if (!picked) {
+      picked = message
+      continue
+    }
+    const left = messageSortValue(message)
+    const right = messageSortValue(picked)
+    if (
+      left.createdAt < right.createdAt ||
+      (left.createdAt === right.createdAt && left.id.localeCompare(right.id) < 0)
+    ) {
+      picked = message
+    }
+  }
+  return String(picked?.id || '').trim()
+}
+
+// resolveComposerParentMessageId 是「常规发送该不该携带 parentMessageId」的唯一裁决：
+//   - 显式历史分叉草稿（branchDraft）始终原样透传；
+//   - 只凭消息真实 parentMid 拓扑判定：仅当整条会话是无分叉的单线主分支（main）且目标正好是唯一叶子时，
+//     才省略 parentMessageId，把「空闲续尾 / 运行中自动插话」交给内核原子裁决；
+//   - 一旦会话存在多分支、目标不是唯一叶子，或唯一叶子不在默认 main 分支上，必须显式透传目标节点，
+//     绝不信任仅作客户端投影用的 chat.branching.branches.length，防止消息串挂回 main。
+export function resolveComposerParentMessageId(
+  chat: any,
+  options: { displayedMid?: unknown; branchDraftParentId?: unknown },
+): string {
+  const draftParent = String(options?.branchDraftParentId || '').trim()
+  if (draftParent) return draftParent
+  if (!chat || typeof chat !== 'object') return ''
+
+  const { byId, children } = chatMessageTree(chat)
+  const targetMid = String(options?.displayedMid || '').trim() || activeBranchHeadMidOrLast(chat)
+  if (!byId.size) return ''
+  if (!targetMid) return ''
+
+  const storedBranches = Array.isArray(chat?.branching?.branches) ? chat.branching.branches : []
+  if (storedBranches.length > 1) return targetMid
+  const storedActiveBranchId = normalizeBranchId(chat?.branching?.activeBranchId || CHAT_DEFAULT_BRANCH_ID)
+  if (storedActiveBranchId !== CHAT_DEFAULT_BRANCH_ID) return targetMid
+
+  let rootCount = 0
+  let leafCount = 0
+  let onlyLeafMid = ''
+  let hasFork = false
+  for (const [id, message] of byId.entries()) {
+    const parentMid = String((message as any)?.parentMid || '').trim()
+    if (!parentMid || !byId.has(parentMid)) rootCount += 1
+    const kids = children.get(id) || []
+    if (kids.length > 1) hasFork = true
+    if (kids.length === 0) {
+      leafCount += 1
+      onlyLeafMid = id
+    }
+  }
+
+  if (hasFork || rootCount !== 1 || leafCount !== 1 || onlyLeafMid !== targetMid) return targetMid
+  const leafMessage = byId.get(onlyLeafMid)
+  const leafBranchId = normalizeBranchId((leafMessage as any)?.branchId || CHAT_DEFAULT_BRANCH_ID)
+  if (leafBranchId !== CHAT_DEFAULT_BRANCH_ID) return targetMid
+  return ''
 }
 
