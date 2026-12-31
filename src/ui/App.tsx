@@ -9,20 +9,7 @@ import { useFavoriteFolderNavigation } from './hooks/useFavoriteFolderNavigation
 import { useMessageActions } from './hooks/useMessageActions'
 import { useChatTree } from './hooks/useChatTree'
 import { useChatSending } from './hooks/useChatSending'
-import {
-  EMPTY_SELECTION,
-  followFrom,
-  placeSelection,
-  resolveSelection,
-  selectionAtLatest,
-  type ViewSelection,
-} from '../domain/viewSelection'
-import {
-  handOffViewFollow,
-  NO_VIEW_FOLLOW,
-  planViewFollow,
-  type ViewFollowState,
-} from '../domain/viewFollow'
+import { useSessionViewSelection } from './hooks/useSessionViewSelection'
 import { useComposerImagePicker } from './hooks/useComposerImagePicker'
 import { useComposerTools } from './hooks/useComposerTools'
 import { useChatSessionPickers } from './hooks/useChatSessionPickers'
@@ -47,7 +34,6 @@ import type { AiChatEucliBoxConnection } from './settings/EbSettingsPanel'
 import { PluginSettingsPage, type SettingsTabSelection } from './settings/PluginSettingsPage'
 import type { PerfLogService } from '../runtime/perf/perfLogService'
 import { activeChatTargetKey } from '../domain/chatNavigation'
-import { resolveRunFocusMid } from '../domain/branching'
 import { collectRunningSessions, runningSessionKey } from '../domain/runningSessions'
 import { workspaceRolesInScope } from '../domain/workspaceRoleScope'
 import { selectChatLoadFailure } from '../controller/chatLoadFailure'
@@ -77,7 +63,6 @@ import {
   readColdShellSnapshot,
   resolveActiveBranchDraft,
   resolveOpeningChatMeta,
-  resolveParentMidIfRemovingFocused,
   useTreeHighlightEdgeKeys,
   useWorkspaceChatNav,
   useWorkspaceDisplaySettings,
@@ -369,7 +354,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   )
   const { branchDraft, branchDraftKey } = resolveActiveBranchDraft({ s, activeTargetKind, activeRole, activeChat })
 
-  const [selection, setSelection] = React.useState<ViewSelection>(() => EMPTY_SELECTION)
   const treeSuppressClickRef = React.useRef(false)
 
   const {
@@ -472,52 +456,20 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeBranchIdUi,
   } = useChatMessageIndex({ s, renderChat, renderChatId, activeChatId, activeChat, activeTargetKind, activeChatTargetId })
 
-  const effectiveSelection = React.useMemo(
-    () => resolveSelection(renderChat, selection),
-    [selection, renderChat, renderChatId, chatAllMessagesRaw, chatAllById],
-  )
-  const viewFocusMid = effectiveSelection.mid
-
-  React.useEffect(() => {
-    const forkFromMid = String((branchDraft as any)?.forkFromMid || '').trim()
-    if (!forkFromMid) return
-    setSelection(placeSelection(renderChat, forkFromMid))
-  }, [branchDraftKey])
-
-  const followRunId = String((s as any)?.followRun || '')
-  const viewFollowRef = React.useRef<ViewFollowState>(NO_VIEW_FOLLOW)
-  const handOffRunFollow = useEvent(() => {
-    viewFollowRef.current = handOffViewFollow(viewFollowRef.current, String((s as any)?.followRun || ''))
+  const followRunIntent = ((s as any)?.followRunIntent ?? null)
+  const readLatestFollowRunId = useEvent(() => String((controller.getState() as any)?.followRunIntent?.runId || ''))
+  const viewSel = useSessionViewSelection({
+    renderChat,
+    renderChatId,
+    branchDraftKey,
+    branchDraftForkMid: String((branchDraft as any)?.forkFromMid || '').trim(),
+    followIntent: followRunIntent,
+    activeSessionRunCards,
+    readLatestFollowRunId,
   })
-  React.useEffect(() => {
-    if (!followRunId) return
-    const card = activeSessionRunCards.find((item: any) => String(item?.runId || '') === followRunId)
-    if (!card) return
-    const node = resolveRunFocusMid(renderChat, {
-      anchorMid: String(card?.inputMessageId || ''),
-      outputMid: String(card?.lastMessageId || ''),
-    })
-    if (!node || !chatAllById.has(node)) return
-    const plan = planViewFollow(viewFollowRef.current, { runId: followRunId, focusMid: node })
-    if (!plan.place) return
-    viewFollowRef.current = plan.state
-    setSelection(followFrom(plan.place))
-  }, [followRunId, activeSessionRunCardsKey, chatAllMessagesRaw.length, renderChat])
-
-  const onNodeRemoving = useEvent((midRaw: string, scope: 'single' | 'subtree') => {
-    const parentMid = resolveParentMidIfRemovingFocused(chatAllById, effectiveSelection.mid, midRaw, scope)
-    if (!parentMid) return
-    handOffRunFollow()
-    setSelection(placeSelection(renderChat, parentMid))
-  })
-
-  const lastChatIdRef = React.useRef('')
-  React.useEffect(() => {
-    const id = String(renderChatId || '')
-    if (!id || lastChatIdRef.current === id) return
-    lastChatIdRef.current = id
-    setSelection((prev) => (chatAllById.has(String(prev.mid || '')) ? prev : selectionAtLatest(renderChat)))
-  }, [renderChatId, chatAllById, renderChat])
+  const effectiveSelection = viewSel.effectiveSelection
+  const viewFocusMid = viewSel.viewFocusMid
+  const onNodeRemoving = viewSel.prepareNodeRemoval
 
   const getLastMsgId = useEvent(() => String(lastMsgId || ''))
 
@@ -535,10 +487,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeSessionRunCards,
     activeSessionRunCardsKey,
     viewFocusMid,
-    setViewIntentFromNodeClick: (mid: string) => {
-      handOffRunFollow()
-      setSelection(placeSelection(renderChat, mid))
-    },
+    setViewIntentFromNodeClick: viewSel.selectNode,
     branchDraft,
     branchDraftKey,
     pauseFollow,
@@ -557,7 +506,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeSessionRunCards,
     activeSessionRunCardsKey,
     activeChatRunCards,
-    followRunId,
+    pendingOwnedRunId: viewSel.pendingOwnedRunId,
     activeChat,
   })
   const { allMessages, lastMsgText, lastMsgId } = msgView
@@ -757,10 +706,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     activeSessionRunCards,
     activeSessionRunCardsKey,
     chatAllById,
-    onBranchSiblingSelected: (mid: string) => {
-      handOffRunFollow()
-      setSelection(followFrom(mid))
-    },
+    onBranchSiblingSelected: viewSel.selectSibling,
     setBranchNav,
     pauseFollow,
     autoScrollBlockUntilRef,

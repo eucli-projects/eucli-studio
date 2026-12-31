@@ -107,7 +107,7 @@ export async function startMockOpenAiServer(options = {}) {
             receivedAt: Date.now(),
           })
 
-          const replyText = String(replyBuilder({ lastUserMessage, model, body }))
+          const replyText = String(replyBuilder({ lastUserMessage, model, body, seq }))
           const usage = {
             prompt_tokens: 24,
             completion_tokens: Math.max(8, replyText.length),

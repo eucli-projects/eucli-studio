@@ -3,11 +3,14 @@ import {
   activeBranchHeadMid,
   activeBranchHeadMidOrLast,
   activateChatBranch,
+  assistantSiblingGroupKey,
+  findFirstAssistantChildMid,
   isLeafMessage,
   newestLeafDescendantMid,
   normalizeChatBranching,
   preserveLocalBranchSelection,
   resolveBranchHeadFact,
+  resolveComposerParentMessageId,
   resolveRunFocusMid,
   setChatActiveBranchId,
   setChatBranchHeadMid,
@@ -291,5 +294,89 @@ describe('分支头事实优先级', () => {
   it('都不存在时返回空串', () => {
     expect(resolveBranchHeadFact({})).toBe('')
     expect(resolveBranchHeadFact({ runtimeHead: 'x', isAvailable: () => false })).toBe('')
+  })
+})
+
+describe('branching 同级分组、用户子回复与发送父节点拓扑裁决', () => {
+  it('assistantSiblingGroupKey 覆盖首轮、中段多枝与工具回合三类同级兄弟', () => {
+    const messages = [
+      { id: 'u1', role: 'user', parentMid: '', createdAt: 1 },
+      { id: 'a1', role: 'assistant', parentMid: 'u1', createdAt: 2 },
+      { id: 'a1b', role: 'assistant', parentMid: 'u1', createdAt: 3 },
+      { id: 'a1-tool-next', role: 'assistant', parentMid: 'a1', createdAt: 4 },
+      { id: 'a1-tool-next-b', role: 'assistant', parentMid: 'a1', createdAt: 5 },
+      { id: 'u2', role: 'user', parentMid: 'a1', createdAt: 6 },
+      { id: 'a2', role: 'assistant', parentMid: 'u2', createdAt: 7 },
+      { id: 'u3', role: 'user', parentMid: 'a1', createdAt: 8 },
+      { id: 'a3', role: 'assistant', parentMid: 'u3', createdAt: 9 },
+    ]
+    const byId = new Map(messages.map((m) => [m.id, m]))
+
+    // 首轮：挂在同一用户消息 u1 下的兄弟共用 user:u1
+    expect(assistantSiblingGroupKey(byId, 'a1')).toBe('user:u1')
+    expect(assistantSiblingGroupKey(byId, 'a1b')).toBe('user:u1')
+    // 工具回合：直接挂在助手节点 a1 下的兄弟共用 parent:a1
+    expect(assistantSiblingGroupKey(byId, 'a1-tool-next')).toBe('parent:a1')
+    expect(assistantSiblingGroupKey(byId, 'a1-tool-next-b')).toBe('parent:a1')
+    // 多轮平行分支：a1 -> u2 -> a2 与 a1 -> u3 -> a3 共用 after-ai:a1
+    expect(assistantSiblingGroupKey(byId, 'a2')).toBe('after-ai:a1')
+    expect(assistantSiblingGroupKey(byId, 'a3')).toBe('after-ai:a1')
+    // 非助手消息或无父节点返回空串
+    expect(assistantSiblingGroupKey(byId, 'u1')).toBe('')
+    expect(assistantSiblingGroupKey(byId, 'missing')).toBe('')
+  })
+
+  it('findFirstAssistantChildMid 只按父子拓扑寻找最早直接助手子回复，无视数组顺序', () => {
+    const forked = {
+      messages: [
+        { id: 'u1', role: 'user', parentMid: '', createdAt: 1 },
+        { id: 'a1', role: 'assistant', parentMid: 'u1', createdAt: 2 },
+        { id: 'u3', role: 'user', parentMid: 'a1', createdAt: 5 },
+        { id: 'u2', role: 'user', parentMid: 'a1', createdAt: 3 },
+        { id: 'a2-late', role: 'assistant', parentMid: 'u2', createdAt: 6 },
+        { id: 'a2-early', role: 'assistant', parentMid: 'u2', createdAt: 4 },
+      ],
+    }
+    expect(findFirstAssistantChildMid(forked, 'u3')).toBe('')
+    expect(findFirstAssistantChildMid(forked, 'u2')).toBe('a2-early')
+    expect(findFirstAssistantChildMid(forked, 'u1')).toBe('a1')
+  })
+
+  it('resolveComposerParentMessageId 仅对单线 main 唯一叶子省略，多分支无 branching 必显式透传', () => {
+    const singleMain = {
+      messages: [
+        { id: 'u1', parentMid: '', branchId: 'main', createdAt: 1 },
+        { id: 'a1', parentMid: 'u1', branchId: 'main', createdAt: 2 },
+      ],
+      branching: { schemaVersion: 1, activeBranchId: 'main', branches: [{ id: 'main', headMid: 'a1' }] },
+    }
+    expect(resolveComposerParentMessageId(singleMain, { displayedMid: 'a1' })).toBe('')
+    expect(resolveComposerParentMessageId(singleMain, { displayedMid: 'u1' })).toBe('u1')
+    expect(resolveComposerParentMessageId(singleMain, { displayedMid: 'a1', branchDraftParentId: 'u1' })).toBe('u1')
+
+    // 真实 eucli-box 线格式：branching 只有 main 一条，但 messages 已分叉
+    const wireMultiBranch = {
+      messages: [
+        { id: 'u1', parentMid: '', branchId: 'main', createdAt: 1 },
+        { id: 'a1', parentMid: 'u1', branchId: 'main', createdAt: 2 },
+        { id: 'u2', parentMid: 'a1', branchId: 'main', createdAt: 3 },
+        { id: 'a2', parentMid: 'u2', branchId: 'main', createdAt: 4 },
+        { id: 'u3', parentMid: 'a1', branchId: 'branch-u3', createdAt: 5 },
+        { id: 'a3', parentMid: 'u3', branchId: 'branch-u3', createdAt: 6 },
+      ],
+      branching: { schemaVersion: 1, activeBranchId: 'main', branches: [{ id: 'main', headMid: 'a3' }] },
+    }
+    expect(resolveComposerParentMessageId(wireMultiBranch, { displayedMid: 'a3' })).toBe('a3')
+    expect(resolveComposerParentMessageId(wireMultiBranch, { displayedMid: 'a2' })).toBe('a2')
+
+    // 单线但叶子本身在非 main 分支（例如删掉了旧 main 支）
+    const singleNonMain = {
+      messages: [
+        { id: 'u1', parentMid: '', branchId: 'main', createdAt: 1 },
+        { id: 'a1b', parentMid: 'u1', branchId: 'branch-a1b', createdAt: 2 },
+      ],
+      branching: { schemaVersion: 1, activeBranchId: 'main', branches: [{ id: 'main', headMid: 'a1b' }] },
+    }
+    expect(resolveComposerParentMessageId(singleNonMain, { displayedMid: 'a1b' })).toBe('a1b')
   })
 })

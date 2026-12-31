@@ -360,31 +360,6 @@ export function useTreeHighlightEdgeKeys(treeRender: any, lastMsgId: string) {
   }, [treeRender, lastMsgId])
 }
 
-export function resolveParentMidIfRemovingFocused(
-  chatAllById: ReadonlyMap<string, any>,
-  focusedMidRaw: string,
-  removingMidRaw: string,
-  scope: 'single' | 'subtree',
-): string {
-  const target = String(removingMidRaw || '').trim()
-  const focused = String(focusedMidRaw || '').trim()
-  if (!target || !focused) return ''
-  let affected = scope === 'single' && focused === target
-  if (scope === 'subtree') {
-    let cursor = focused
-    let guard = 0
-    while (cursor && guard++ < 6000) {
-      if (cursor === target) {
-        affected = true
-        break
-      }
-      cursor = String(chatAllById.get(cursor)?.parentMid || '')
-    }
-  }
-  if (!affected) return ''
-  return String(chatAllById.get(target)?.parentMid || '')
-}
-
 export function useWorkspaceChatNav(params: {
   appDataVersion: number
   navigationVersion: number

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { NO_VIEW_FOLLOW, handOffViewFollow, planViewFollow } from './viewFollow'
+import {
+  NO_VIEW_FOLLOW,
+  handOffViewFollow,
+  planViewFollow,
+  resolveRunFollowTarget,
+  shouldShowOwnedRunCard,
+  type RunFollowIntent,
+} from './viewFollow'
 
 // 三条曾经出过问题的边界：
 //   产出推进不得重搬、用户导航后本次运行作废、导航早于落点就绪也作废。
@@ -72,5 +79,98 @@ describe('viewFollow 运行落点', () => {
     const once = handOffViewFollow(placed.state, 'run1')
     const twice = handOffViewFollow(once, 'run1')
     expect(twice).toBe(once)
+  })
+})
+
+describe('viewFollow 运行凭证裁决（resolveRunFollowTarget & shouldShowOwnedRunCard）', () => {
+  function baseIntent(overrides: Partial<RunFollowIntent> = {}): RunFollowIntent {
+    return {
+      runId: 'run-1',
+      targetKind: 'role',
+      targetId: 'r1',
+      sessionId: 'c1',
+      previousMessageIds: new Set(['u1', 'a1', 'u2', 'a2']),
+      anchorMid: 'a1',
+      inputMessageId: '',
+      lastMessageId: '',
+      ...overrides,
+    }
+  }
+
+  const baseChat = () => ({
+    id: 'c1',
+    messages: [
+      { id: 'u1', role: 'user', parentMid: '', createdAt: 1 },
+      { id: 'a1', role: 'assistant', parentMid: 'u1', createdAt: 2 },
+      { id: 'u2', role: 'user', parentMid: 'a1', createdAt: 3 },
+      { id: 'a2', role: 'assistant', parentMid: 'u2', createdAt: 4 },
+    ],
+  })
+
+  it('分叉早到空 ID 卡或旧节点卡时不返回旧枝，新节点 u3 入库（含经 liveCard.inputMessageId 补齐）才返回', () => {
+    const intent = baseIntent({ inputMessageId: '', anchorMid: 'a1' })
+    expect(
+      resolveRunFollowTarget(baseChat(), intent, { runId: 'run-1', inputMessageId: '', lastMessageId: '' }),
+    ).toBe('')
+
+    const withU3 = {
+      ...baseChat(),
+      messages: [...baseChat().messages, { id: 'u3', role: 'user', parentMid: 'a1', createdAt: 5 }],
+    }
+    expect(
+      resolveRunFollowTarget(withU3, intent, { runId: 'run-1', inputMessageId: 'u3', lastMessageId: '' }),
+    ).toBe('u3')
+  })
+
+  it('并发双运行时，另一分支在相同祖先下长出的深层节点绝不冒充本次运行落点', () => {
+    const intent = baseIntent({ runId: 'run-2', inputMessageId: 'u3', anchorMid: 'a1' })
+    const chatWithOtherBranchGrowth = {
+      ...baseChat(),
+      messages: [
+        ...baseChat().messages,
+        { id: 'a2-2', role: 'assistant', parentMid: 'a2', createdAt: 5, meta: { run: { generationId: 'run-1' } } },
+      ],
+    }
+    expect(resolveRunFollowTarget(chatWithOtherBranchGrowth, intent, null)).toBe('')
+  })
+
+  it('无活动运行卡的极速失败仍按父子边界定位到直接新子节点 a1-err', () => {
+    const intent = baseIntent({
+      runId: 'run-fail',
+      anchorMid: 'u1',
+      inputMessageId: 'u1',
+      lastMessageId: '',
+    })
+    const chatWithErr = {
+      ...baseChat(),
+      messages: [...baseChat().messages, { id: 'a1-err', role: 'assistant', parentMid: 'u1', createdAt: 5 }],
+    }
+    expect(resolveRunFollowTarget(chatWithErr, intent, null)).toBe('a1-err')
+  })
+
+  it('从尚无任何回复的悬空用户消息继续回复时，允许直接落位该用户消息', () => {
+    const chatDangling = {
+      id: 'c1',
+      messages: [
+        { id: 'u1', role: 'user', parentMid: '', createdAt: 1 },
+        { id: 'a1', role: 'assistant', parentMid: 'u1', createdAt: 2 },
+        { id: 'u3', role: 'user', parentMid: 'a1', createdAt: 3 },
+      ],
+    }
+    const intent = baseIntent({
+      previousMessageIds: new Set(['u1', 'a1', 'u3']),
+      anchorMid: 'u3',
+      inputMessageId: 'u3',
+      lastMessageId: 'u3',
+    })
+    expect(resolveRunFollowTarget(chatDangling, intent, null)).toBe('u3')
+  })
+
+  it('shouldShowOwnedRunCard 在落位、接管或跨会话后立刻返回 false', () => {
+    const intent = baseIntent({ runId: 'run-1', sessionId: 'c1' })
+    expect(shouldShowOwnedRunCard(NO_VIEW_FOLLOW, intent, 'c1')).toBe(true)
+    expect(shouldShowOwnedRunCard(NO_VIEW_FOLLOW, intent, 'c2')).toBe(false)
+    expect(shouldShowOwnedRunCard({ placedRunId: 'run-1', handedOffRunId: '' }, intent, 'c1')).toBe(false)
+    expect(shouldShowOwnedRunCard({ placedRunId: '', handedOffRunId: 'run-1' }, intent, 'c1')).toBe(false)
   })
 })
