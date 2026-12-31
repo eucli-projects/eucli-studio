@@ -18,6 +18,20 @@ pnpm run build:app           # 装配正式态程序目录
 pnpm run apps:version:check  # 校验版本号一致性
 ```
 
+## 启动 Web UI / 客户端预览实例与 `eucli-box` 联调约定
+
+`eucli-studio` 是 `eucli-box` 的视窗应用。凡需要启动 **Web UI** 或 **本地客户端预览实例** 进行真实界面交互、功能自测或演示时，均按以下约定自觉执行，无需调用方反复叮嘱：
+
+1. **默认配套启动隔离 `eucli-box`**：需要真实业务交互时，先拉起一个隔离运行的 `eucli-box` 实例，再把客户端自动连上去（仅在明确只需测断连/引导页或离线协议单测时例外）。
+2. **动态查找 `eucli-box` 仓库（禁硬编码、禁猜相对路径）**：
+   - 严禁在文档、脚本或配置里硬编码任何本机绝对路径，也不得默认 `eucli-box` 与本仓处于同一父目录或固定相对路径；
+   - 执行者应自行在当前工作区与本地环境中主动检索并定位对应的 `eucli-box` 源码仓；
+   - **若本地找不到 `eucli-box` 源码仓，须立即停下来向用户清晰报告未找到，请用户提供仓库位置或确认是否改接外部地址/模拟服务，严禁猜测路径或强行凑合。**
+3. **以 `eucli-box` 仓库自身文档为唯一事实源**：定位到 `eucli-box` 仓库后，先阅读该仓自身的文档（仓库根 `README.md`、`docs/development.md` 以及其隔离预览、造数与假供应商工具说明），按盒子侧最新官方方式完成隔离启动、测试数据灌入与假供应商挂载，取得实时的服务地址与访问密钥（本仓不抄写或写死盒子内部启动参数与细节）。
+4. **将客户端自动接入已就绪的 `eucli-box`**：
+   - **Web UI 轻量联调**：先通过 [`.dev-tools/eucli-testdata`](../.dev-tools/eucli-testdata/README.md) 向独立临时数据目录灌入 `connected-ready` 预设（传入刚拉起盒子的 `--box-url` 与 `--box-key`），再在隔离目录编译 `backend-go` 侧车并通过 `scripts/dev-web-harness.mjs` 启动（传入隔离 `--data-dir`、空闲 `--web-port` 与 `--backend-exe`），打开浏览器即可直接进入已连接工作区。
+   - **桌面客户端预览**：通过 [`.dev-tools/dev-preview`](../.dev-tools/dev-preview/README.md) 传入 `--box-url` 与 `--box-key` 启动（自动采用 `connected-ready` 预设并全程隔离）。
+
 ## 自动化验证：纯 Go 底座 + 应用插件与自由叠层封装
 
 仓根 `eucli-run.json` 把验证拆成两层：底层 `atom-*` 原子可单独直调，上层 `verify-*` 薄封装由纯标准库 Go 动作执行器 [`.dev-tools/cmd/run-actions`](../.dev-tools/cmd/run-actions/README.md) 按动作名顺序或有界并行（`--parallel`）编排，支持任意多层嵌套；重型入口（`verify-all`、`verify-instances`）默认由 [`.dev-tools/cmd/ci-route`](../.dev-tools/cmd/ci-route/README.md) 路由至 GitHub Actions 云端主工作流 `ci.yml`，并完整保留 `verify-all-local` 与 `verify-instances-local` 作为纯本机兜底（跨仓双端 E2E 工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行，也支持通过 `workflow_dispatch` 传入可选 `box_ref` 手动触发）。应用插件清单与零污染策略见 [`.dev-tools/general-verification-tools/README.md`](../.dev-tools/general-verification-tools/README.md)；客户端测试数据生成器见 [`.dev-tools/eucli-testdata/README.md`](../.dev-tools/eucli-testdata/README.md)；仓库级工具总览见 [`.dev-tools/README.md`](../.dev-tools/README.md)。
