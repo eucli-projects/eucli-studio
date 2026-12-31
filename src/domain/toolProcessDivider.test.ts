@@ -5,9 +5,29 @@ function user(id: string) {
   return { id, role: 'user', type: 'user', content: id }
 }
 
+function asyncToolResult(id: string) {
+  return {
+    id,
+    role: 'assistant',
+    type: 'async_tool_result',
+    content: `<eucli-box-async-tool-result task-id="${id}">done</eucli-box-async-tool-result>`,
+    parts: [],
+  }
+}
+
+function legacyToolResponse(id: string) {
+  return {
+    id,
+    role: 'user',
+    type: 'user',
+    content: `<<<[TOOL_RESPONSE]>>> ${id}`,
+    parts: [],
+  }
+}
+
 function assistant(
   id: string,
-  options?: { tools?: number; generationId?: string; status?: string },
+  options?: { tools?: number; generationId?: string; status?: string; content?: string },
 ) {
   const tools = Math.max(0, Number(options?.tools) || 0)
   const generationId = String(options?.generationId || '')
@@ -16,7 +36,7 @@ function assistant(
     id,
     role: 'assistant',
     type: 'assistant',
-    content: '',
+    content: options?.content ?? '',
     parts: Array.from({ length: tools }, (_, index) => ({ id: `${id}-tool-${index}`, type: 'tool' })),
     ...(generationId ? { assistantRun: { generationId, status } } : {}),
   }
@@ -55,16 +75,117 @@ describe('findToolProcessRanges 的运行态口径', () => {
     ])
   })
 
-  it('过程中间的已收尾纯文本不切断区间', () => {
+  it('已收尾的无工具最终回复是硬边界：之后再出现工具回合必须拆成两段，绝不把最终回复夹进工作过程', () => {
     const messages = [
       user('u1'),
       assistant('a1', { tools: 1, generationId: 'g1', status: 'completed' }),
-      assistant('a2', { generationId: 'g1', status: 'completed' }),
+      assistant('a2', { content: '第一份最终回复', generationId: 'g1', status: 'completed' }),
       assistant('a3', { tools: 1, generationId: 'g1', status: 'completed' }),
       user('u2'),
     ]
     expect(findToolProcessRanges(messages, { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+      { start: 3, end: 3, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+  })
+
+  it('最终回复交付后突然插入异步工具返回，前面的最终回复绝不被倒夹进折叠夹', () => {
+    const messages = [
+      user('u1'),
+      assistant('a1', { tools: 1, generationId: 'g1', status: 'completed' }),
+      assistant('a2', { content: '任务已在后台启动，这是第一份最终回复', generationId: 'g1', status: 'completed' }),
+      asyncToolResult('async-1'),
+      assistant('a3', { content: '后台任务已完成，结果如下', generationId: 'g2', status: 'completed' }),
+    ]
+    expect(findToolProcessRanges(messages, { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+  })
+
+  it('最终回复之后插入异步工具返回并开启新一轮工具调用时，拆成两段独立过程且最终回复稳稳在外', () => {
+    const messages = [
+      user('u1'),
+      assistant('a1', { tools: 1, content: '发起后台任务' }),
+      assistant('a2', { content: '第一份最终回复' }),
+      asyncToolResult('async-1'),
+      assistant('a3', { tools: 2, content: '核查异步结果' }),
+      assistant('a4', { content: '第二份最终回复' }),
+    ]
+    expect(findToolProcessRanges(messages, { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+      { start: 4, end: 4, rounds: 1, toolCalls: 2, pendingConfirmations: 0 },
+    ])
+  })
+
+  it('未交付最终回复前、工具过程中途到达的异步/同步工具返回仍归入同一段工作过程', () => {
+    const withAsync = [
+      user('u1'),
+      assistant('a1', { tools: 1 }),
+      asyncToolResult('async-mid'),
+      assistant('a2', { tools: 1 }),
+      assistant('a3', { content: '最终总结' }),
+    ]
+    expect(findToolProcessRanges(withAsync, { isLive: isRunning })).toEqual([
       { start: 1, end: 3, rounds: 2, toolCalls: 2, pendingConfirmations: 0 },
+    ])
+
+    const withLegacy = [
+      user('u1'),
+      assistant('a1', { tools: 1 }),
+      legacyToolResponse('tr-1'),
+      assistant('a2', { tools: 1 }),
+      assistant('a3', { content: '最终总结' }),
+    ]
+    expect(findToolProcessRanges(withLegacy, { isLive: isRunning })).toEqual([
+      { start: 1, end: 3, rounds: 2, toolCalls: 2, pendingConfirmations: 0 },
+    ])
+  })
+
+  it('无前置工具时，已收尾纯文本最终回复后同运行再起工具回合，反向扫描不得倒吸已收尾最终回复', () => {
+    const messages = [
+      user('u1'),
+      assistant('a1', { content: '已收尾的纯文本回复', generationId: 'g1', status: 'completed' }),
+      assistant('a2', { tools: 1, generationId: 'g1', status: 'running' }),
+    ]
+    expect(findToolProcessRanges(messages, { isLive: isRunning })).toEqual([
+      { start: 2, end: 2, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+  })
+
+  it('完整流式演进：最终回复收尾落出后突发异步工具与二次工具调用，首段与首次最终回复全程不被改写', () => {
+    const a1Done = assistant('a1', { tools: 1, generationId: 'g1', status: 'completed' })
+    const a2Running = assistant('a2', { content: '先汇报阶段结果', generationId: 'g1', status: 'running' })
+    const a2Done = assistant('a2', { content: '先汇报阶段结果', generationId: 'g1', status: 'completed' })
+    const asyncMsg = asyncToolResult('async-late')
+    const a3Thinking = assistant('a3', { content: '收到异步结果，检查中', generationId: 'g2', status: 'running' })
+    const a3ToolsRunning = assistant('a3', { tools: 1, content: '核验产物', generationId: 'g2', status: 'running' })
+    const a3ToolsDone = assistant('a3', { tools: 1, content: '核验产物', generationId: 'g2', status: 'completed' })
+    const a4Running = assistant('a4', { content: '全部完成', generationId: 'g2', status: 'running' })
+    const a4Done = assistant('a4', { content: '全部完成', generationId: 'g2', status: 'completed' })
+
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Running], { isLive: isRunning })).toEqual([
+      { start: 1, end: 2, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done, asyncMsg], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done, asyncMsg, a3Thinking], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done, asyncMsg, a3ToolsRunning], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+      { start: 4, end: 4, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done, asyncMsg, a3ToolsDone, a4Running], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+      { start: 4, end: 5, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+    ])
+    expect(findToolProcessRanges([user('u1'), a1Done, a2Done, asyncMsg, a3ToolsDone, a4Done], { isLive: isRunning })).toEqual([
+      { start: 1, end: 1, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
+      { start: 4, end: 4, rounds: 1, toolCalls: 1, pendingConfirmations: 0 },
     ])
   })
 

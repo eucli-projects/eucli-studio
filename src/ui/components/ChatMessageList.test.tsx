@@ -372,4 +372,110 @@ describe('ChatMessageList streaming body mounting', () => {
     expect(tailRow!.querySelector('[role="alert"]')).not.toBeNull()
     expect(host.querySelectorAll('[role="alert"]').length).toBe(1)
   })
+
+  it('AI 输出最终回复后突发异步工具返回与后续工具回合时，前面的最终回复保持在折叠夹外可见', () => {
+    const controller = {
+      getScopeVer: () => 0,
+      subscribeScope: () => () => {},
+      getMessageById: () => null,
+      renderAssistantInto: vi.fn(),
+      fmtTime: () => '12:00',
+    }
+    const u1: any = { id: 'u1', role: 'user', type: 'user', content: '执行长任务', createdAt: 1, updatedAt: 1 }
+    const a1Tool: any = {
+      id: 'a1',
+      role: 'assistant',
+      type: 'assistant',
+      content: '启动异步任务',
+      parts: [{ id: 't1', type: 'tool', toolName: 'run_job', state: 'completed', result: { status: 'success', content: 'accepted' } }],
+      createdAt: 2,
+      updatedAt: 2,
+      assistantRun: { generationId: 'run-1', status: 'succeeded', mode: 'new', stream: true, startedAt: 2, updatedAt: 2 },
+    }
+    const a2Final: any = {
+      id: 'a2',
+      role: 'assistant',
+      type: 'assistant',
+      content: '第一份最终回复：任务已在后台启动',
+      parts: [{ id: 'p2', type: 'text', text: '第一份最终回复：任务已在后台启动' }],
+      createdAt: 3,
+      updatedAt: 3,
+      assistantRun: { generationId: 'run-1', status: 'succeeded', mode: 'new', stream: true, startedAt: 3, updatedAt: 3 },
+    }
+    const asyncResult: any = {
+      id: 'async-1',
+      role: 'assistant',
+      type: 'async_tool_result',
+      content: '<eucli-box-async-tool-result task-id="job-1">done</eucli-box-async-tool-result>',
+      parts: [],
+      createdAt: 4,
+      updatedAt: 4,
+    }
+    const a3Tool: any = {
+      id: 'a3',
+      role: 'assistant',
+      type: 'assistant',
+      content: '校验产物',
+      parts: [{ id: 't2', type: 'tool', toolName: 'verify', state: 'completed', result: { status: 'success', content: 'ok' } }],
+      createdAt: 5,
+      updatedAt: 5,
+      assistantRun: { generationId: 'run-2', status: 'succeeded', mode: 'new', stream: true, startedAt: 5, updatedAt: 5 },
+    }
+    const a4Final: any = {
+      id: 'a4',
+      role: 'assistant',
+      type: 'assistant',
+      content: '第二份最终回复：后台任务已验收完成',
+      parts: [{ id: 'p4', type: 'text', text: '第二份最终回复：后台任务已验收完成' }],
+      createdAt: 6,
+      updatedAt: 6,
+      assistantRun: { generationId: 'run-2', status: 'succeeded', mode: 'new', stream: true, startedAt: 6, updatedAt: 6 },
+    }
+
+    const baseProps: any = {
+      ...createProps(controller, a2Final),
+      activeVisibleRunCards: [],
+      workProcessDisplayEnabled: true,
+      workProcessDisplayMode: 'collapse-when-done',
+      cacheScope: 'session-work-process-boundary',
+    }
+
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+
+    // 阶段 1：第一轮工具收尾，a1 被收进折叠夹，a2（最终回复）在夹外直接可见
+    const stage1 = [u1, a1Tool, a2Final]
+    act(() => {
+      root.render(<ChatMessageList {...baseProps} messages={stage1} chatAllMessagesRaw={stage1} />)
+    })
+    expect(host.querySelectorAll('[data-tool-process-divider="start"]').length).toBe(1)
+    expect(host.querySelector('[data-mid="a1"]')).toBeNull()
+    expect(host.querySelector('[data-mid="a2"]')).not.toBeNull()
+
+    // 阶段 2：异步工具结果突然插入在 a2 之后 -> a2 绝不被倒夹进折叠夹，依旧在夹外可见
+    const stage2 = [u1, a1Tool, a2Final, asyncResult]
+    act(() => {
+      root.render(<ChatMessageList {...baseProps} messages={stage2} chatAllMessagesRaw={stage2} />)
+    })
+    expect(host.querySelectorAll('[data-tool-process-divider="start"]').length).toBe(1)
+    expect(host.querySelector('[data-mid="a1"]')).toBeNull()
+    expect(host.querySelector('[data-mid="a2"]')).not.toBeNull()
+    expect(host.querySelector('[data-mid="async-1"]')).not.toBeNull()
+
+    // 阶段 3：异步触发二次工具回合与第二份最终回复 -> 形成两段独立折叠夹，a2 与 a4 均在夹外可见
+    const stage3 = [u1, a1Tool, a2Final, asyncResult, a3Tool, a4Final]
+    act(() => {
+      root.render(<ChatMessageList {...baseProps} messages={stage3} chatAllMessagesRaw={stage3} />)
+    })
+    const startBars = host.querySelectorAll('[data-tool-process-divider="start"]')
+    expect(startBars.length).toBe(2)
+    expect(startBars[0].textContent).toContain('1 轮 · 1 次工具调用')
+    expect(startBars[1].textContent).toContain('1 轮 · 1 次工具调用')
+    expect(host.querySelector('[data-mid="a1"]')).toBeNull()
+    expect(host.querySelector('[data-mid="a3"]')).toBeNull()
+    expect(host.querySelector('[data-mid="a2"]')).not.toBeNull()
+    expect(host.querySelector('[data-mid="async-1"]')).not.toBeNull()
+    expect(host.querySelector('[data-mid="a4"]')).not.toBeNull()
+  })
 })
