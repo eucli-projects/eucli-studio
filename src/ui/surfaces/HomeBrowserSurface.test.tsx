@@ -209,7 +209,7 @@ describe('角色与工作区浏览器（HomeBrowserSurface）', () => {
     expect(host!.querySelector('[data-home-session-row="c1"]')).toBeNull()
 
     // 卸载再重新挂载（模拟模态窗失焦关闭后重新打开）
-    act(() => root.unmount())
+    void act(() => root.unmount())
     root = createRoot(host!)
     mount({ initialRoute: { kind: 'role-sessions', roleId: 'role-a' }, layout: 'modal', rememberSearch: true })
 
