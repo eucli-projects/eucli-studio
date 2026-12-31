@@ -13,6 +13,7 @@ import {
 } from './branchTree'
 import { formatCacheRate, normalizeCacheRate } from './cacheRate'
 import { chatNavigationFromOrderedChats } from './chatNavigation'
+import { findToolProcessRanges } from './toolProcessDivider'
 
 // 属性测试的唯一事实源：默认固定种子 + 固定 100 次运行，任何失败都能原样复现。
 // 需要新种子时通过 PROPERTY_SEED 覆盖，非法值立即失败，不做静默回落。
@@ -428,6 +429,120 @@ describe('chatNavigation 属性不变量', () => {
         const last = chatNavigationFromOrderedChats({ orderedChats, activeChatId: ids[ids.length - 1] })
         expect(last.olderId).toBe('')
       }),
+      PROPERTY_OPTIONS,
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. toolProcessDivider.findToolProcessRanges 工作过程折叠边界不变量
+// ---------------------------------------------------------------------------
+
+type ToolProcessPropMessage = {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  type: 'user' | 'assistant' | 'async_tool_result' | 'system_control'
+  content: string
+  parts: Array<{ id: string; type: 'tool' }>
+  assistantRun?: { generationId: string; status: 'running' | 'completed' }
+}
+
+const toolProcessMessageArb: Arbitrary<ToolProcessPropMessage> = fc
+  .record({
+    idSeed: fc.nat({ max: 99999 }),
+    kind: fc.constantFrom(
+      'user',
+      'system',
+      'async_tool_result',
+      'legacy_tool_response',
+      'assistant_tool_done',
+      'assistant_tool_live',
+      'assistant_final_done',
+      'assistant_text_live',
+    ),
+    gen: fc.constantFrom('', 'g1', 'g2'),
+    toolCount: fc.integer({ min: 1, max: 3 }),
+  })
+  .map((spec): ToolProcessPropMessage => {
+    const id = `msg-${spec.idSeed}-${spec.kind}`
+    if (spec.kind === 'user') return { id, role: 'user', type: 'user', content: 'hi', parts: [] }
+    if (spec.kind === 'system') return { id, role: 'system', type: 'system_control', content: 'sys', parts: [] }
+    if (spec.kind === 'async_tool_result') {
+      return { id, role: 'assistant', type: 'async_tool_result', content: 'async', parts: [] }
+    }
+    if (spec.kind === 'legacy_tool_response') {
+      return { id, role: 'user', type: 'user', content: '<<<[TOOL_RESPONSE]>>> ok', parts: [] }
+    }
+    const isTool = spec.kind === 'assistant_tool_done' || spec.kind === 'assistant_tool_live'
+    const isLive = spec.kind === 'assistant_tool_live' || spec.kind === 'assistant_text_live'
+    const parts = isTool
+      ? Array.from({ length: spec.toolCount }, (_, i) => ({ id: `${id}-t-${i}`, type: 'tool' as const }))
+      : []
+    return {
+      id,
+      role: 'assistant',
+      type: 'assistant',
+      content: isTool ? '' : 'reply',
+      parts,
+      ...(spec.gen ? { assistantRun: { generationId: spec.gen, status: isLive ? 'running' : 'completed' } } : isLive ? { assistantRun: { generationId: 'g-live', status: 'running' } } : {}),
+    }
+  })
+
+describe('toolProcessDivider 工作过程折叠边界属性不变量', () => {
+  const isLive = (m: any) => m?.assistantRun?.status === 'running'
+
+  it('已收尾的无工具助手最终回复绝不落入任何工作过程区间，且后插工具绝不改写前置区间', () => {
+    fc.assert(
+      fc.property(
+        fc.array(toolProcessMessageArb, { maxLength: 18 }),
+        fc.array(toolProcessMessageArb, { minLength: 1, maxLength: 8 }),
+        (prefix, suffix) => {
+          const ranges = findToolProcessRanges(prefix, { isLive })
+          let prevEnd = -1
+          for (const r of ranges) {
+            expect(r.start).toBeGreaterThan(prevEnd)
+            expect(r.end).toBeGreaterThanOrEqual(r.start)
+            expect(r.end).toBeLessThan(prefix.length)
+            expect(r.rounds).toBeGreaterThanOrEqual(1)
+            expect(r.toolCalls).toBeGreaterThanOrEqual(1)
+            prevEnd = r.end
+
+            // 不变量 1：任何区间内绝不得出现「已收尾的无工具助手最终回复」
+            for (let i = r.start; i <= r.end; i += 1) {
+              const m = prefix[i]
+              const isSettledFinalReply = m.type === 'assistant' && m.parts.length === 0 && !isLive(m)
+              expect(isSettledFinalReply).toBe(false)
+            }
+          }
+
+          // 不变量 2：每一条带工具的助手消息恰好被覆盖一次
+          for (let i = 0; i < prefix.length; i += 1) {
+            const m = prefix[i]
+            if (m.type === 'assistant' && m.parts.length > 0) {
+              const hits = ranges.filter((r) => i >= r.start && i <= r.end)
+              expect(hits.length).toBe(1)
+            }
+          }
+
+          // 不变量 3：在任意已收尾最终回复之后追加任意工具/异步结果，既不改写该回复前的全部区间，也不吞并该回复
+          const settledFinalReply: ToolProcessPropMessage = {
+            id: 'final-anchor',
+            role: 'assistant',
+            type: 'assistant',
+            content: '已交付的最终回复',
+            parts: [],
+            assistantRun: { generationId: 'g1', status: 'completed' },
+          }
+          const withFinal = [...prefix, settledFinalReply]
+          const rangesBeforeInsert = findToolProcessRanges(withFinal, { isLive })
+          const withLateSuffix = [...withFinal, ...suffix]
+          const rangesAfterInsert = findToolProcessRanges(withLateSuffix, { isLive })
+          const finalIndex = prefix.length
+
+          expect(rangesAfterInsert.some((r) => finalIndex >= r.start && finalIndex <= r.end)).toBe(false)
+          expect(rangesAfterInsert.filter((r) => r.end < finalIndex)).toEqual(rangesBeforeInsert)
+        },
+      ),
       PROPERTY_OPTIONS,
     )
   })

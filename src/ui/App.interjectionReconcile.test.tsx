@@ -610,4 +610,206 @@ describe('AiChatApp 运行中插话与工作过程缩略栏稳定性', () => {
       sc.stop()
     }
   })
+
+  it('AI 交付最终回复后突发异步工具返回与二次工具调用（含跨运行续跑与同运行安全点回灌），旧最终回复始终保持在折叠夹外', async () => {
+    const sc = buildInterjectionScenario(async () => null)
+    try {
+      host = document.createElement('div')
+      document.body.appendChild(host)
+      root = createRoot(host)
+      act(() => {
+        root.render(
+          <AiChatApp
+            controller={sc.controller}
+            bootstrap={{ businessAvailable: true } as any}
+            releaseViews={{ tool: {}, plugin: {} } as any}
+            onReleaseRefresh={() => {}}
+          />,
+        )
+      })
+      await settleFrames()
+
+      // 1. Run 1：先执行一次工具回合 a-tool-1，再交付第一份最终回复 a-final-1 并正常收口
+      act(() => {
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_started',
+          runId: 'run-1',
+          payload: { id: 'run-1', roleId: 'role-1', sessionId: 'chat-1', inputMessageId: 'u-1', lastMessageId: 'u-1', status: 'running', stream: true },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'assistant_message_update',
+          runId: 'run-1',
+          payload: {
+            runId: 'run-1',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            status: 'running',
+            stream: true,
+            message: {
+              id: 'a-tool-1',
+              type: 'assistant',
+              content: '已启动后台构建任务',
+              parentMessageId: 'u-1',
+              branchId: 'main',
+              parts: [
+                { id: 't-1', type: 'tool', callId: 'c-1', toolName: 'run_build', state: 'completed', result: { status: 'success', content: 'accepted' } },
+              ],
+              createdAt: 1_700_000_000_200,
+              updatedAt: 1_700_000_000_200,
+            },
+            createdAt: 1_700_000_000_200,
+          },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'assistant_message_delta',
+          runId: 'run-1',
+          payload: {
+            runId: 'run-1',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            messageId: 'a-final-1',
+            parentMessageId: 'a-tool-1',
+            messageType: 'assistant',
+            messageCreatedAt: 1_700_000_000_300,
+            contentDelta: '这是第一份最终回复：后台构建已启动。',
+            stream: true,
+            status: 'running',
+          },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_completed',
+          runId: 'run-1',
+          payload: { id: 'run-1', roleId: 'role-1', sessionId: 'chat-1', inputMessageId: 'u-1', lastMessageId: 'a-final-1', status: 'completed' },
+        })
+      })
+      await settleFrames()
+
+      // 首轮收口后：a-tool-1 收进第 1 段折叠夹，a-final-1 稳稳在夹外可见
+      expect(host.querySelectorAll('[data-tool-process-divider="start"]').length).toBe(1)
+      expect(host.querySelector('[data-mid="a-tool-1"]')).toBeNull()
+      expect(host.querySelector('[data-mid="a-final-1"]')).not.toBeNull()
+
+      // 2. Run 2（异步任务完成触发续跑）：先插入 async_tool_result，再发起新一轮工具调用 a-tool-2 与第二份最终回复 a-final-2
+      act(() => {
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_started',
+          runId: 'run-2',
+          payload: { id: 'run-2', roleId: 'role-1', sessionId: 'chat-1', inputMessageId: 'a-final-1', lastMessageId: 'a-final-1', status: 'running', stream: true },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_message_update',
+          runId: 'run-2',
+          payload: {
+            runId: 'run-2',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            status: 'running',
+            stream: true,
+            message: {
+              id: 'async-res-1',
+              type: 'async_tool_result',
+              content: '<eucli-box-async-tool-result task-id="build-1">ok</eucli-box-async-tool-result>',
+              parentMessageId: 'a-final-1',
+              branchId: 'main',
+              createdAt: 1_700_000_000_400,
+              updatedAt: 1_700_000_000_400,
+            },
+            createdAt: 1_700_000_000_400,
+          },
+        })
+      })
+      await settleFrames()
+
+      // 关键断言：异步工具结果刚插入后，a-final-1 绝不被倒夹进折叠夹，第 1 段仍保持收起！
+      expect(host.querySelectorAll('[data-tool-process-divider="start"]').length).toBe(1)
+      expect(host.querySelector('[data-mid="a-final-1"]')).not.toBeNull()
+      expect(host.querySelector('[data-mid="async-res-1"]')).not.toBeNull()
+      expect(host.querySelector('[data-tool-process-divider="start"] [data-testid="ExpandMoreIcon"]')).not.toBeNull()
+
+      // Run 2 执行第二轮工具并交付第二份最终回复，且紧接着在同一次 run-2 的安全点又回灌一条 async-res-2
+      act(() => {
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'assistant_message_update',
+          runId: 'run-2',
+          payload: {
+            runId: 'run-2',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            status: 'running',
+            stream: true,
+            message: {
+              id: 'a-tool-2',
+              type: 'assistant',
+              content: '验收构建产物',
+              parentMessageId: 'async-res-1',
+              branchId: 'main',
+              parts: [
+                { id: 't-2', type: 'tool', callId: 'c-2', toolName: 'check_artifact', state: 'completed', result: { status: 'success', content: 'verified' } },
+              ],
+              createdAt: 1_700_000_000_500,
+              updatedAt: 1_700_000_000_500,
+            },
+            createdAt: 1_700_000_000_500,
+          },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'assistant_message_delta',
+          runId: 'run-2',
+          payload: {
+            runId: 'run-2',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            messageId: 'a-final-2',
+            parentMessageId: 'a-tool-2',
+            messageType: 'assistant',
+            messageCreatedAt: 1_700_000_000_600,
+            contentDelta: '这是第二份最终回复：产物验收通过。',
+            stream: true,
+            status: 'running',
+          },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_message_update',
+          runId: 'run-2',
+          payload: {
+            runId: 'run-2',
+            roleId: 'role-1',
+            sessionId: 'chat-1',
+            status: 'running',
+            stream: true,
+            message: {
+              id: 'async-res-2',
+              type: 'async_tool_result',
+              content: '<eucli-box-async-tool-result task-id="build-2">done</eucli-box-async-tool-result>',
+              parentMessageId: 'a-final-2',
+              branchId: 'main',
+              createdAt: 1_700_000_000_700,
+              updatedAt: 1_700_000_000_700,
+            },
+            createdAt: 1_700_000_000_700,
+          },
+        })
+        sc.emitDirect(AI_CHAT_DIRECT_EVENT.eucliBoxRunEvent, {
+          type: 'run_completed',
+          runId: 'run-2',
+          payload: { id: 'run-2', roleId: 'role-1', sessionId: 'chat-1', inputMessageId: 'a-final-1', lastMessageId: 'async-res-2', status: 'completed' },
+        })
+      })
+      await settleFrames()
+
+      // 两段工作过程独立折叠，第一份与第二份最终回复（含同运行安全点回灌后的 a-final-2）全部在夹外可见！
+      const dividers = host.querySelectorAll('[data-tool-process-divider="start"]')
+      expect(dividers.length).toBe(2)
+      expect(dividers[0].textContent).toContain('1 轮 · 1 次工具调用')
+      expect(dividers[1].textContent).toContain('1 轮 · 1 次工具调用')
+      expect(host.querySelector('[data-mid="a-tool-1"]')).toBeNull()
+      expect(host.querySelector('[data-mid="a-tool-2"]')).toBeNull()
+      expect(host.querySelector('[data-mid="a-final-1"]')).not.toBeNull()
+      expect(host.querySelector('[data-mid="async-res-1"]')).not.toBeNull()
+      expect(host.querySelector('[data-mid="a-final-2"]')).not.toBeNull()
+      expect(host.querySelector('[data-mid="async-res-2"]')).not.toBeNull()
+    } finally {
+      sc.stop()
+    }
+  })
 })

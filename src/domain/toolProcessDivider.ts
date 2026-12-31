@@ -2,13 +2,16 @@ import { assistantRunGenerationId } from './assistantRunState'
 import { chatMessageMaterialKind, isAsyncToolResultMessage } from './message'
 
 // 找出消息里每一段「工具调用过程」：从第一条带工具部件的助手消息，
-// 到这段过程最后一条消息（无工具的助手消息、或用户/系统消息之前）。
-// 工具返回消息属于过程内部，不打断区间。
+// 到这段过程最后一条工具相关消息为止；一旦遇到已收尾的无工具助手最终回复、
+// 用户消息或系统消息，即立刻闭合前一段过程。
 //
-// 运行中与收尾后的两种口径：
-//   - 运行中：这次运行还没收尾的过渡消息（先在思考、工具部件还没落进 parts）
-//     也暂时算在过程里，工作过程于是全程保持展开，不会每轮都先跑到外面再跳回来；
-//   - 收尾后：最后那条无工具的最终回复自然落回过程外，过程只在真正收尾时收缩一次。
+// 关键边界口径：
+//   - 运行中：尚未收尾的过渡助手消息（先在思考、工具部件还没落进 parts）
+//     暂时留在当前过程内，避免每轮工具之间反复收起又展开；
+//   - 已收尾的无工具助手回复（!hasToolParts && !isLive）：它已是 AI 交付给用户的最终回复，
+//     必须立刻闭合前一段工作过程；之后若突发异步工具返回（async_tool_result）或新一轮工具调用，
+//     绝不得把这份最终回复倒夹进工作过程，而应在它之后独立展示或另起新段；
+//   - 工具过程中途（尚未交付已收尾最终回复前）到达的异步/同步工具返回仍归属同一段工作过程。
 // 判据由 isLive 注入：消息是否仍属于一次进行中的运行。
 
 export type ToolProcessRange = {
@@ -77,13 +80,17 @@ export function findToolProcessRanges(messagesRaw: unknown, options?: ToolProces
   const isLive = typeof options?.isLive === 'function' ? options.isLive : null
   const ranges: ToolProcessRange[] = []
   // start 是过程起点；end 是「已确认属于过程」的最后一条：
-  // 工具调用、工具结果，或这次运行里还没收尾的过渡消息。
-  // 中间那些已收尾的纯文本仍然留在区间内——过程不该被它切断。
+  // 工具调用、过程中途的工具结果，或这次运行里还没收尾的过渡消息。
+  // 一旦遇到已收尾的无工具最终回复即立刻闭合，绝不让后续插入的工具把它倒夹进过程。
   let start = -1
   let end = -1
+  let lastClosedEnd = -1
 
   const close = () => {
-    if (start >= 0 && end >= start) ranges.push({ start, end, ...summarizeRange(messages, start, end) })
+    if (start >= 0 && end >= start) {
+      ranges.push({ start, end, ...summarizeRange(messages, start, end) })
+      lastClosedEnd = end
+    }
     start = -1
     end = -1
   }
@@ -93,9 +100,16 @@ export function findToolProcessRanges(messagesRaw: unknown, options?: ToolProces
       if (!hasToolParts(message)) return
       start = index
       end = index
-      // 同一次运行里已经先落下的思考 / 正文属于这轮过程的开头，一并收进来。
+      // 同一次运行里仍在进行中的先到思考/过渡消息属于这轮过程的开头，一并收进来；
+      // 已收尾的无工具最终回复与更早闭合的区间边界绝不得倒吸进来。
       let back = index - 1
-      while (back >= 0 && chatMessageMaterialKind(messages[back]) === 'assistant' && sameRun(messages[back], message)) {
+      while (
+        back > lastClosedEnd &&
+        chatMessageMaterialKind(messages[back]) === 'assistant' &&
+        !hasToolParts(messages[back]) &&
+        !!isLive?.(messages[back]) &&
+        sameRun(messages[back], message)
+      ) {
         start = back
         back--
       }
@@ -106,8 +120,12 @@ export function findToolProcessRanges(messagesRaw: unknown, options?: ToolProces
       return
     }
     if (chatMessageMaterialKind(message) === 'assistant') {
-      // 运行中的过渡消息暂时留在过程内；收尾后它自然落回过程外。
-      if (isLive?.(message)) end = index
+      // 运行中的过渡消息暂时留在过程内；无工具最终回复一旦收尾，立即闭合前一段过程。
+      if (isLive?.(message)) {
+        end = index
+        return
+      }
+      close()
       return
     }
     close()
