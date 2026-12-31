@@ -28,10 +28,10 @@ go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 
 1. **迁移进度遮罩与自动进入工作区**：`eucli-mock-box` 以 `migrating` 态（`2/5, 40%`）启动，连接后核验迁移进度卡片显示并留证截图；推进进度至 `4/5, 80%` 验证实时刷新；完成迁移后验证遮罩自动消失并进入主工作区（无需手动刷新）。
 2. **设置页双模式供应商与供应商插件核验**：打开「设置 → 供应商管理」验证 API 模式（`Mock OpenAI API`）与插件模式（`Mock Zen Free`）双供应商渲染及详情面板切换；打开「供应商插件管理」验证已装插件（`Mock Zen Provider Plugin`）正常渲染。
-3. **主页角色导航**：打开「主页」角色浏览器，核验双角色渲染并执行角色下钻切换，随后进入默认测试助手会话。
+3. **空白主页与角色记忆模态窗导航**：点击顶栏「主页」验证暂时空白页，打开「角色」无顶底栏模态窗核验双角色渲染、下钻与失焦关闭后位置记忆，随后进入默认测试助手会话。
 4. **流式对话与刷新持久化**：在输入框发送测试消息，核验经真实 `/ws/events` 通道流式推送的助手回复完整上屏并保存截图；刷新页面（`ignoreCache: true`）后核验用户消息与助手回复持续保留。
 5. **运行中插话全链路交互**：在流式回复进行中连续排入多条插话，核验排队插话条实时展示与单条撤销；回合完成后核验剩余插话按序消费并触发新一轮回复；取消运行后核验未消费插话自动回填回输入框草稿且队列清空。
 6. **零异常与零污染回收**：断言 0 未预期 `console.error`、0 未捕获异常；退出后硬核验所有监听端口关闭、哨兵主目录全空、源码工作区零污染。
 
-<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 70aec06f7977 -->
-<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 2f492f2ab37c -->
+<!-- edm-dep: .dev-tools/general-verification-tools/verify-ui-workspace/run.mjs @ 7441aa34edde -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 7441aa34edde -->

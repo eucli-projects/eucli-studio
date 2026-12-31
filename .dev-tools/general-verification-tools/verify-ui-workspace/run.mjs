@@ -34,10 +34,12 @@ import {
   SIDECAR_EXE_NAME,
   assertZeroBrowserErrors,
   clickSettingsPanelButtonContaining,
+  closeEntityBrowserByBackdrop,
   closeSettingsPage,
   dismissToolWorkDirectoryPromptIfOpen,
   drillIntoHomeRole,
   listHomeRoleCards,
+  openBlankHome,
   openFirstSessionOrCreate,
   openHomeBrowser,
   openSettingsPage,
@@ -271,25 +273,52 @@ export async function runVerification(options) {
       installedPluginVisible: pluginsPanelText.includes('Mock Zen Provider Plugin'),
     })
 
-    // 3. 主页角色导航：验证双角色渲染、切换角色下钻再回到默认助手角色会话
+    // 3. 主页空白占位 + 角色模态窗无顶底栏与失焦记忆导航，随后回到默认助手角色会话
+    await openBlankHome(connection)
     await openHomeBrowser(connection)
+    const modalChrome = await evaluate(
+      connection,
+      `(() => {
+        const dialog = document.querySelector('[data-entity-browser-dialog="1"]')
+        return {
+          hasDialog: Boolean(dialog),
+          hasTitle: Boolean(dialog?.querySelector('.MuiDialogTitle-root')),
+          hasActions: Boolean(dialog?.querySelector('.MuiDialogActions-root')),
+        }
+      })()`,
+    )
+    assert(
+      modalChrome?.hasDialog && !modalChrome.hasTitle && !modalChrome.hasActions,
+      `角色浏览模态窗不应包含顶部栏或底部栏：${JSON.stringify(modalChrome)}`,
+    )
     const roleCards = await listHomeRoleCards(connection)
     assert(
       roleCards.some((card) => card.roleId === 'role-assistant' && card.text.includes('晶晶测试助手')),
-      `主页缺少默认测试角色：${JSON.stringify(roleCards)}`,
+      `角色列表缺少默认测试角色：${JSON.stringify(roleCards)}`,
     )
     assert(
       roleCards.some((card) => card.roleId === 'role-reviewer' && card.text.includes('代码审查员')),
-      `主页缺少审查角色：${JSON.stringify(roleCards)}`,
+      `角色列表缺少审查角色：${JSON.stringify(roleCards)}`,
     )
     await drillIntoHomeRole(connection, 'role-reviewer', '代码审查员')
+    await closeEntityBrowserByBackdrop(connection)
+    await openHomeBrowser(connection)
+    const rememberedBreadcrumb = await evaluate(
+      connection,
+      `String(document.querySelector('nav[aria-label="主页路径导航"]')?.textContent || '')`,
+    )
+    assert(
+      rememberedBreadcrumb.includes('代码审查员'),
+      `模态窗失焦关闭后重新打开未记住上次浏览位置：${rememberedBreadcrumb}`,
+    )
     await returnHomeRootFromBreadcrumb(connection)
     await drillIntoHomeRole(connection, 'role-assistant', '晶晶测试助手')
     const openedSession = await openFirstSessionOrCreate(connection)
-    log(`角色导航与会话打开通过（mode=${openedSession.mode}）`)
+    log(`空白主页、无顶底栏模态窗记忆与会话打开通过（mode=${openedSession.mode}）`)
     recordCheck('role-navigation', {
       rolesCount: roleCards.length,
       openedSession,
+      rememberedBreadcrumb,
     })
 
     // 4. 真实发送消息 -> 验证流式回复渲染 -> 刷新页面验证持久化

@@ -7,7 +7,8 @@ import type { DeskEntry } from '../../domain/desks'
 import { ACTIVE_DESK_UI_KEY, activeDeskSpace, normalizeSessionDesks } from '../../domain/deskSpaces'
 import { addDeskDraft, getDeskDraftsForDesk, removeDeskDraft, type DeskDraft } from '../../domain/deskDrafts'
 import { nextDeskRootAppendOrder } from '../../domain/deskUnified'
-import { defaultHomeRoute, type HomeRoute } from '../../domain/homeNavigation'
+import { getRememberedEntityRoute, rememberEntityRoute } from '../../domain/entityBrowserMemory'
+import { homeRouteRootTab, resolveHomeRoute, type HomeRootTab, type HomeRoute } from '../../domain/homeNavigation'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import type { SidebarPanelId } from '../../domain/sidebarLayout'
 import { getSidebarSlotTab, setSidebarSlotTab } from '../../domain/sidebarNavigationMemory'
@@ -25,10 +26,11 @@ export function useWorkspaceNavigationProps(params: {
   effectiveCenterView: 'chat' | 'home'
   isHomeView: boolean
   setCenterView: React.Dispatch<React.SetStateAction<'auto' | 'chat' | 'home'>>
-  homeRoute: HomeRoute
-  setHomeRoute: React.Dispatch<React.SetStateAction<HomeRoute>>
-  lastHomeRootTabRef: React.MutableRefObject<'roles' | 'workspaces'>
-  onHomeRouteChange: (next: HomeRoute) => void
+  entityBrowserOpen: boolean
+  setEntityBrowserOpen: React.Dispatch<React.SetStateAction<boolean>>
+  entityBrowserRoute: HomeRoute
+  setEntityBrowserRoute: React.Dispatch<React.SetStateAction<HomeRoute>>
+  onEntityBrowserRouteChange: (next: HomeRoute) => void
   transparentChatBg: boolean
   canCreateChat: boolean
   chatTree: any
@@ -58,10 +60,11 @@ export function useWorkspaceNavigationProps(params: {
     effectiveCenterView,
     isHomeView,
     setCenterView,
-    homeRoute,
-    setHomeRoute,
-    lastHomeRootTabRef,
-    onHomeRouteChange,
+    entityBrowserOpen,
+    setEntityBrowserOpen,
+    entityBrowserRoute,
+    setEntityBrowserRoute,
+    onEntityBrowserRouteChange,
     transparentChatBg,
     canCreateChat,
     chatTree,
@@ -123,14 +126,42 @@ export function useWorkspaceNavigationProps(params: {
     return next
   }, [runningSessions])
 
-  const onOpenHome = useEvent(() => {
-    if (page !== 'chat') setPage('chat')
-    if (effectiveCenterView === 'home') {
-      setHomeRoute(defaultHomeRoute(lastHomeRootTabRef.current))
+  const hydrateEntityRoute = useEvent((route: HomeRoute) => {
+    if (route.kind === 'role-sessions') {
+      void controller?.actions?.hydrateSessionIndexScopes?.([{ kind: 'role', targetId: route.roleId }])
       return
     }
-    setCenterView('home')
+    if (route.kind === 'workspace-role-sessions') {
+      const targetId = workspaceRoleTargetId(route.workspaceId, route.roleId)
+      if (!targetId) return
+      void (async () => {
+        const loaded = await controller?.actions?.hydrateSessionIndexScopes?.([
+          { kind: 'workspace', targetId },
+        ])
+        if (!loaded) {
+          await controller?.actions?.refreshWorkspaceSessionList?.(route.workspaceId, route.roleId)
+        }
+      })().catch(() => {})
+    }
   })
+
+  const openEntityBrowserForTab = useEvent((tab: HomeRootTab) => {
+    if (page !== 'chat') setPage('chat')
+    const resolved = resolveHomeRoute(getRememberedEntityRoute(tab), roles, workspaces)
+    rememberEntityRoute(resolved)
+    setEntityBrowserRoute(resolved)
+    hydrateEntityRoute(resolved)
+    setEntityBrowserOpen(true)
+  })
+
+  const onOpenHome = useEvent(() => {
+    setEntityBrowserOpen(false)
+    if (page !== 'chat') setPage('chat')
+    if (effectiveCenterView !== 'home') setCenterView('home')
+  })
+  const onOpenRoles = useEvent(() => openEntityBrowserForTab('roles'))
+  const onOpenWorkspaces = useEvent(() => openEntityBrowserForTab('workspaces'))
+  const onCloseEntityBrowser = useEvent(() => setEntityBrowserOpen(false))
   const onOpenFavorites = useEvent(() => setFavoritesOpen(true))
   const onCloseFavorites = useEvent(() => setFavoritesOpen(false))
   const onOpenRunningSessions = useEvent(() => setRunningSessionsOpen(true))
@@ -151,21 +182,12 @@ export function useWorkspaceNavigationProps(params: {
       order: nextDeskRootAppendOrder(activeDesk, getDeskDraftsForDesk(activeDesk.id)),
     })
     chatSwitch.clearRequested()
+    setEntityBrowserOpen(false)
     setPage('chat')
     setCenterView('chat')
   })
 
   const onCreateChat = useEvent(async () => {
-    if (isHomeView && homeRoute.kind === 'role-sessions') {
-      const created = await controller.actions.createChatForRole?.(homeRoute.roleId)
-      appendCreatedPendingToDesk(created)
-      return
-    }
-    if (isHomeView && homeRoute.kind === 'workspace-role-sessions') {
-      const created = await controller.actions.createChatForWorkspaceRole?.(homeRoute.workspaceId, homeRoute.roleId)
-      appendCreatedPendingToDesk(created)
-      return
-    }
     const created = await controller.actions.createChat?.()
     appendCreatedPendingToDesk(created)
   })
@@ -180,13 +202,19 @@ export function useWorkspaceNavigationProps(params: {
   const onToggleTree = useEvent(() => setTreeOpen((v: boolean) => !v))
   const onOpenProviders = useEvent(() => controller.actions.openProviders?.())
 
+  const entityBrowserTab = homeRouteRootTab(entityBrowserRoute)
+
   const navControlsProps = React.useMemo(
     () => ({
       isHome: isHomeView,
+      entityBrowserOpen,
+      entityBrowserTab,
       canCreateChat,
       treeOpen,
       chatNav,
       onOpenHome,
+      onOpenRoles,
+      onOpenWorkspaces,
       onOpenFavorites,
       onOpenRunningSessions,
       onCreateChat,
@@ -197,10 +225,14 @@ export function useWorkspaceNavigationProps(params: {
     }),
     [
       isHomeView,
+      entityBrowserOpen,
+      entityBrowserTab,
       canCreateChat,
       treeOpen,
       chatNav,
       onOpenHome,
+      onOpenRoles,
+      onOpenWorkspaces,
       onOpenFavorites,
       onOpenRunningSessions,
       onCreateChat,
@@ -229,6 +261,7 @@ export function useWorkspaceNavigationProps(params: {
     controller.actions.setActiveRole?.(roleId)
     chatSwitch.requestSwitch(chatId, { force: true })
     void controller.actions.addChatToDesk?.('role', roleId, '', chatId, undefined, { silent: true, silentIfExists: true })
+    setEntityBrowserOpen(false)
     setPage('chat')
     setCenterView('chat')
   })
@@ -240,8 +273,14 @@ export function useWorkspaceNavigationProps(params: {
     controller.actions.setWorkspaceRole?.(roleId)
     chatSwitch.requestSwitch(chatId, { force: true })
     void controller.actions.addChatToDesk?.('workspace', workspaceId, roleId, chatId, undefined, { silent: true, silentIfExists: true })
+    setEntityBrowserOpen(false)
     setPage('chat')
     setCenterView('chat')
+  })
+
+  const openSettingsFromBrowser = useEvent((tab: 'roles' | 'workspaces') => {
+    setEntityBrowserOpen(false)
+    openPluginSettings(tab)
   })
 
   const addFavoriteRefToDesk = React.useCallback(
@@ -290,6 +329,7 @@ export function useWorkspaceNavigationProps(params: {
     })
     if (!opened) return
     chatSwitch.clearRequested()
+    setEntityBrowserOpen(false)
     setPage('chat')
     setCenterView('chat')
   })
@@ -513,17 +553,18 @@ export function useWorkspaceNavigationProps(params: {
     ],
   )
 
-  const homeBrowserProps = React.useMemo(
+  const entityBrowserDialogProps = React.useMemo(
     () => ({
-      visible: isHomeView,
+      open: entityBrowserOpen,
+      onClose: onCloseEntityBrowser,
       transparentChatBg,
       controller,
       data,
       roles,
       workspaces,
-      activeChatId: isHomeView ? chatSwitch.selectedChatId : '',
-      route: homeRoute,
-      onRouteChange: onHomeRouteChange,
+      activeChatId: entityBrowserOpen ? chatSwitch.selectedChatId : '',
+      route: entityBrowserRoute,
+      onRouteChange: onEntityBrowserRouteChange,
       formatModelRefText,
       fmtTime: controller.fmtTime,
       chatSessionRunIndicatorKind,
@@ -533,19 +574,20 @@ export function useWorkspaceNavigationProps(params: {
       onOpenDeskDraft: openDeskDraft,
       onQuickCreateRoleSession,
       onQuickCreateWorkspaceRoleSession,
-      onOpenSettings: openPluginSettings,
+      onOpenSettings: openSettingsFromBrowser,
       onChatContextMenu,
     }),
     [
-      isHomeView,
+      entityBrowserOpen,
+      onCloseEntityBrowser,
       transparentChatBg,
       controller,
       data,
       roles,
       workspaces,
-      isHomeView ? chatSwitch.selectedChatId : '',
-      homeRoute,
-      onHomeRouteChange,
+      entityBrowserOpen ? chatSwitch.selectedChatId : '',
+      entityBrowserRoute,
+      onEntityBrowserRouteChange,
       formatModelRefText,
       chatSessionRunIndicatorKind,
       openRoleSessionFromHome,
@@ -554,7 +596,7 @@ export function useWorkspaceNavigationProps(params: {
       openDeskDraft,
       onQuickCreateRoleSession,
       onQuickCreateWorkspaceRoleSession,
-      openPluginSettings,
+      openSettingsFromBrowser,
       onChatContextMenu,
       domainVersion,
     ],
@@ -564,7 +606,7 @@ export function useWorkspaceNavigationProps(params: {
     navControlsProps,
     leftSidebarProps,
     rightSidebarProps,
-    homeBrowserProps,
+    entityBrowserDialogProps,
     favoriteFoldersPanel,
     onCloseFavorites,
     onCloseRunningSessions,

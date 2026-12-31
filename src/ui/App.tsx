@@ -43,7 +43,8 @@ import type { ReleaseCandidatesViews, StudioBootstrap } from '../domain/release'
 import { getColorThemeColors, resolveColorThemePreview } from '../domain/colorTheme'
 import { isTransparentChatBg, normalizeWallpaperSettings, wallpaperVeilAlpha } from '../domain/wallpaper'
 import { useWallpaperImage } from './wallpaper/useWallpaperImage'
-import { defaultHomeRoute, type HomeRoute } from '../domain/homeNavigation'
+import { getRememberedEntityRoute, rememberEntityRoute } from '../domain/entityBrowserMemory'
+import type { HomeRoute } from '../domain/homeNavigation'
 import { sessionRefScopes } from '../domain/sessionRefScope'
 import { useSessionScrollNav } from './hooks/useSessionScrollNav'
 import { resolveSessionScrollTop, type SessionScrollIntent } from './scroll/sessionScrollNav'
@@ -53,7 +54,7 @@ import { createStudioMuiTheme } from './colorThemeStyles'
 import { ShellFrame } from './surfaces/ShellFrame'
 import { TopBarSurface } from './surfaces/TopBarSurface'
 import { SidebarSurface } from './surfaces/SidebarSurface'
-import { HomeBrowserSurface } from './surfaces/HomeBrowserSurface'
+import { HomeEmptySurface } from './surfaces/HomeEmptySurface'
 import { SessionViewport } from './surfaces/SessionViewport'
 import { SettingsSurface } from './surfaces/SettingsSurface'
 import { OverlaySurface } from './surfaces/OverlaySurface'
@@ -427,11 +428,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const sidebarVisible = page === 'chat'
 
   const [centerView, setCenterView] = React.useState<'auto' | 'chat' | 'home'>('auto')
-  const [homeRoute, setHomeRoute] = React.useState<HomeRoute>(() => defaultHomeRoute('roles'))
-  const lastHomeRootTabRef = React.useRef<'roles' | 'workspaces'>('roles')
-  const onHomeRouteChange = useEvent((next: HomeRoute) => {
-    if (next.kind === 'root') lastHomeRootTabRef.current = next.tab
-    setHomeRoute(next)
+  const [entityBrowserOpen, setEntityBrowserOpen] = React.useState(false)
+  const [entityBrowserRoute, setEntityBrowserRoute] = React.useState<HomeRoute>(() =>
+    getRememberedEntityRoute('roles'),
+  )
+  const onEntityBrowserRouteChange = useEvent((next: HomeRoute) => {
+    rememberEntityRoute(next)
+    setEntityBrowserRoute(next)
   })
   const switchSession = useEvent((chatId: any, options?: { force?: boolean }) => {
     const nextChatId = String(chatId || '').trim()
@@ -714,9 +717,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   })
 
   const activeTargetCanCreate = activeTargetKind === 'workspace' ? !!(activeWorkspace && activeRole) : !!activeRole
-  const canCreateChat = isHomeView
-    ? homeRoute.kind === 'role-sessions' || homeRoute.kind === 'workspace-role-sessions' || activeTargetCanCreate
-    : activeTargetCanCreate
+  const canCreateChat = activeTargetCanCreate
   const runningSessions = React.useMemo(
     () => collectRunningSessions({ state: s, data }),
     [appDataVersion, runCardsVersion, activeChatListVersion, s, data],
@@ -756,10 +757,11 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     effectiveCenterView,
     isHomeView,
     setCenterView,
-    homeRoute,
-    setHomeRoute,
-    lastHomeRootTabRef,
-    onHomeRouteChange,
+    entityBrowserOpen,
+    setEntityBrowserOpen,
+    entityBrowserRoute,
+    setEntityBrowserRoute,
+    onEntityBrowserRouteChange,
     transparentChatBg,
     canCreateChat,
     chatTree,
@@ -899,7 +901,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             composer={composerElement}
           />
 
-          <HomeBrowserSurface {...navProps.homeBrowserProps} />
+          <HomeEmptySurface visible={isHomeView} transparentChatBg={transparentChatBg} />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。 */}
           <OverlaySurface
@@ -907,6 +909,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             messageMenus={overlay.overlayMessageMenus}
             composerControls={overlay.overlayComposerControls}
             rolePicker={overlay.overlayRolePicker}
+            entityBrowser={overlay.overlayEntityBrowser}
             favorites={overlay.overlayFavorites}
             contextMenus={overlay.overlayContextMenus}
             favoriteDialogs={overlay.overlayFavoriteDialogs}

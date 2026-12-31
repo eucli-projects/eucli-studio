@@ -8,6 +8,7 @@ import {
   subscribeDeskDrafts,
   type DeskDraft,
 } from '../../domain/deskDrafts'
+import { getRememberedEntitySearch, rememberEntitySearch } from '../../domain/entityBrowserMemory'
 import {
   homeRouteParent,
   homeRouteSearchScopeKey,
@@ -36,6 +37,12 @@ function useDeskDraftsSnapshot(): DeskDraft[] {
 
 export type HomeBrowserSurfaceProps = {
   visible: boolean
+  /** 范围订阅开关：默认跟随 visible；模态窗退场动画期间可先停用订阅再卸 DOM。 */
+  subscribed?: boolean
+  /** 呈现形态：modal 贴合固定高宽模态窗内部滚动；page 铺满中间视口。 */
+  layout?: 'page' | 'modal'
+  /** 是否将搜索词记入进程内存缓存（跨模态窗开合复用，不落盘）。 */
+  rememberSearch?: boolean
   transparentChatBg: boolean
   controller: any
   data: any
@@ -79,6 +86,9 @@ const ROOT_TABS: readonly { value: HomeRootTab; label: string; icon: React.Eleme
 export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: HomeBrowserSurfaceProps) {
   const {
     visible,
+    subscribed,
+    layout = 'page',
+    rememberSearch = false,
     transparentChatBg,
     controller,
     data,
@@ -118,23 +128,36 @@ export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: 
         ? workspaceRoleTargetId(route.workspaceId, route.roleId)
         : ''
 
-  // 仅在主页可见且处于会话列表层级时订阅该 target 的 chatList 与 runCards；
-  // 离开主页后订阅自动停用，不干扰聊天流式渲染预算。
+  const subscriptionActive = subscribed ?? visible
+
+  // 仅在浏览器可见且处于会话列表层级时订阅该 target 的 chatList 与 runCards；
+  // 关闭后订阅自动停用，不干扰聊天流式渲染预算。
   const chatListVersion = useScopedUiVersion(
     controller,
     sessionScopeKind && sessionScopeTargetId ? refreshScopes.chatList(sessionScopeKind, sessionScopeTargetId) : '',
-    visible && !!sessionScopeKind && !!sessionScopeTargetId,
+    subscriptionActive && !!sessionScopeKind && !!sessionScopeTargetId,
   )
-  const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards(), visible && !!sessionScopeKind)
+  const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards(), subscriptionActive && !!sessionScopeKind)
   const allDrafts = useDeskDraftsSnapshot()
 
-  // 搜索词按路由范围记账：切层级或切页签后旧关键词自动失效，无需 effect 清理。
+  // 搜索词按路由范围记账：切换层级或页签后自动对应当前范围；开启 rememberSearch 时同步内存缓存。
   const searchScopeKey = homeRouteSearchScopeKey(route)
-  const [searchDraft, setSearchDraft] = React.useState({ scopeKey: searchScopeKey, text: '' })
-  const searchText = searchDraft.scopeKey === searchScopeKey ? searchDraft.text : ''
+  const [searchDraft, setSearchDraft] = React.useState(() => ({
+    scopeKey: searchScopeKey,
+    text: rememberSearch ? getRememberedEntitySearch(searchScopeKey) : '',
+  }))
+  const searchText =
+    searchDraft.scopeKey === searchScopeKey
+      ? searchDraft.text
+      : rememberSearch
+        ? getRememberedEntitySearch(searchScopeKey)
+        : ''
   const setSearchText = React.useCallback(
-    (text: string) => setSearchDraft({ scopeKey: searchScopeKey, text }),
-    [searchScopeKey],
+    (text: string) => {
+      if (rememberSearch) rememberEntitySearch(searchScopeKey, text)
+      setSearchDraft({ scopeKey: searchScopeKey, text })
+    },
+    [rememberSearch, searchScopeKey],
   )
 
   // 工作区快捷新建角色悬浮窗状态（Ctrl+点击工作区或点工作区「+」时打开）。
@@ -250,7 +273,7 @@ export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: 
 
   if (route.kind === 'role-sessions') {
     breadcrumbItems = [
-      { key: 'root', label: '主页', onClick: () => onRouteChange({ kind: 'root', tab: 'roles' }) },
+      { key: 'root', label: '角色', onClick: () => onRouteChange({ kind: 'root', tab: 'roles' }) },
       { key: `role:${route.roleId}`, label: String(currentRole?.name || '角色') },
     ]
     breadcrumbSearchPlaceholder = '搜索聊天记录…'
@@ -258,7 +281,7 @@ export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: 
     onBreadcrumbCreate = () => onQuickCreateRoleSession(route.roleId)
   } else if (route.kind === 'workspace-roles') {
     breadcrumbItems = [
-      { key: 'root', label: '主页', onClick: () => onRouteChange({ kind: 'root', tab: 'workspaces' }) },
+      { key: 'root', label: '工作区', onClick: () => onRouteChange({ kind: 'root', tab: 'workspaces' }) },
       { key: `ws:${route.workspaceId}`, label: String(currentWorkspace?.name || '工作区') },
     ]
     breadcrumbSearchPlaceholder = '搜索工作区角色…'
@@ -266,7 +289,7 @@ export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: 
     onBreadcrumbCreate = (event) => openQuickCreateForWorkspace(route.workspaceId, event.currentTarget)
   } else if (route.kind === 'workspace-role-sessions') {
     breadcrumbItems = [
-      { key: 'root', label: '主页', onClick: () => onRouteChange({ kind: 'root', tab: 'workspaces' }) },
+      { key: 'root', label: '工作区', onClick: () => onRouteChange({ kind: 'root', tab: 'workspaces' }) },
       {
         key: `ws:${route.workspaceId}`,
         label: String(currentWorkspace?.name || '工作区'),
@@ -279,20 +302,34 @@ export const HomeBrowserSurface = React.memo(function HomeBrowserSurface(props: 
     onBreadcrumbCreate = () => onQuickCreateWorkspaceRoleSession(route.workspaceId, route.roleId)
   }
 
+  const isModalLayout = layout === 'modal'
+
   return (
     <Box
       data-home-browser="1"
       sx={{
-        position: 'absolute',
-        inset: 0,
+        ...(isModalLayout
+          ? {
+              position: 'relative',
+              flex: 1,
+              pt: 2.5,
+              px: 3,
+              pb: 2,
+              bgcolor: 'transparent',
+            }
+          : {
+              position: 'absolute',
+              inset: 0,
+              pt: `calc(${TOPBAR_H}px + 16px)`,
+              px: 3,
+              pb: 2,
+              bgcolor: transparentChatBg ? 'transparent' : 'var(--studio-paper-muted)',
+            }),
         display: 'flex',
         flexDirection: 'column',
-        pt: `calc(${TOPBAR_H}px + 16px)`,
-        px: 3,
-        pb: 2,
         minWidth: 0,
         minHeight: 0,
-        bgcolor: transparentChatBg ? 'transparent' : 'var(--studio-paper-muted)',
+        overflow: 'hidden',
       }}
     >
       <Box

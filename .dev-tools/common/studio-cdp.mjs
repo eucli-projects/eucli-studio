@@ -198,16 +198,20 @@ export async function waitForWorkspaceReady(connection, { timeoutMs = 45_000 } =
           const overlay = document.querySelector('.eucliConnectOverlay')
           const chatRoot = document.querySelector('#eucli-studio-chat-root')
           const homeBtn = document.querySelector('button[aria-label="主页"]')
+          const rolesBtn = document.querySelector('button[aria-label="角色"]')
+          const workspacesBtn = document.querySelector('button[aria-label="工作区"]')
           const settingsBtn = document.querySelector('button[aria-label="设置"]')
           return {
             hasOverlay: Boolean(overlay),
             hasChatRoot: Boolean(chatRoot),
             hasHomeBtn: Boolean(homeBtn),
+            hasRolesBtn: Boolean(rolesBtn),
+            hasWorkspacesBtn: Boolean(workspacesBtn),
             hasSettingsBtn: Boolean(settingsBtn),
           }
         })()`,
       )
-      return state && !state.hasOverlay && state.hasChatRoot && state.hasHomeBtn && state.hasSettingsBtn ? state : null
+      return state && !state.hasOverlay && state.hasChatRoot && state.hasHomeBtn && state.hasRolesBtn && state.hasWorkspacesBtn && state.hasSettingsBtn ? state : null
     },
     { timeoutMs, intervalMs: 150 },
   )
@@ -352,14 +356,15 @@ export async function closeSettingsPage(connection) {
 }
 
 export async function openHomeBrowser(connection) {
-  await clickSelector(connection, 'button[aria-label="主页"]')
+  await clickSelector(connection, 'button[aria-label="角色"]')
   await waitForCondition(
-    '主页角色浏览器可见',
+    '角色浏览模态窗可见',
     async () => {
       const visible = await evaluate(
         connection,
         `(() => {
-          const el = document.querySelector('[data-home-browser="1"]')
+          const dialog = document.querySelector('[data-entity-browser-dialog="1"]')
+          const el = dialog ? dialog.querySelector('[data-home-browser="1"]') : null
           if (!el) return false
           const style = window.getComputedStyle(el)
           return style.visibility !== 'hidden' && style.display !== 'none'
@@ -368,6 +373,72 @@ export async function openHomeBrowser(connection) {
       return visible === true ? true : null
     },
     { timeoutMs: 15_000, intervalMs: 120 },
+  )
+}
+
+export async function openBlankHome(connection) {
+  await clickSelector(connection, 'button[aria-label="主页"]')
+  await waitForCondition(
+    '空白主页可见',
+    async () => {
+      const visible = await evaluate(
+        connection,
+        `(() => {
+          const el = document.querySelector('[data-home-empty="1"]')
+          if (!el) return false
+          const style = window.getComputedStyle(el)
+          return style.visibility !== 'hidden' && style.display !== 'none'
+        })()`,
+      )
+      return visible === true ? true : null
+    },
+    { timeoutMs: 15_000, intervalMs: 120 },
+  )
+}
+
+export async function closeEntityBrowserByBackdrop(connection) {
+  const clickPoint = await evaluate(
+    connection,
+    `(() => {
+      const dialog = document.querySelector('[data-entity-browser-dialog="1"]')
+      if (!dialog) return null
+      const rect = dialog.getBoundingClientRect()
+      if (rect.left > 16) return { x: Math.max(8, Math.floor(rect.left / 2)), y: Math.floor(window.innerHeight / 2) }
+      if (rect.top > 16) return { x: Math.floor(window.innerWidth / 2), y: Math.max(8, Math.floor(rect.top / 2)) }
+      return { x: 8, y: 8 }
+    })()`,
+  )
+  if (!clickPoint) throw new Error('未找到角色/工作区浏览模态窗以触发失焦关闭')
+  await connection.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: clickPoint.x,
+    y: clickPoint.y,
+    button: 'none',
+  })
+  await connection.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: clickPoint.x,
+    y: clickPoint.y,
+    button: 'left',
+    clickCount: 1,
+  })
+  await connection.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: clickPoint.x,
+    y: clickPoint.y,
+    button: 'left',
+    clickCount: 1,
+  })
+  await waitForCondition(
+    '角色/工作区浏览模态窗已关闭',
+    async () => {
+      const stillOpen = await evaluate(
+        connection,
+        `Boolean(document.querySelector('[data-entity-browser-dialog="1"]'))`,
+      )
+      return stillOpen === false ? true : null
+    },
+    { timeoutMs: 10_000, intervalMs: 120 },
   )
 }
 
@@ -402,17 +473,20 @@ export async function returnHomeRootFromBreadcrumb(connection) {
     `(() => {
       const nav = document.querySelector('nav[aria-label="主页路径导航"]')
       if (!nav) return false
-      const btn = Array.from(nav.querySelectorAll('button')).find((node) => (node.textContent || '').trim() === '主页')
+      const btn = Array.from(nav.querySelectorAll('button')).find((node) => {
+        const text = (node.textContent || '').trim()
+        return text === '角色' || text === '工作区'
+      })
       if (!btn) return false
       btn.click()
       return true
     })()`,
   )
   if (clicked !== true) {
-    await clickSelector(connection, 'button[aria-label="主页"]')
+    await clickSelector(connection, 'button[aria-label="返回上一级"]')
   }
   await waitForCondition(
-    '返回主页角色卡片列表',
+    '返回角色卡片列表',
     async () => {
       const count = await evaluate(connection, `document.querySelectorAll('[data-home-role-card]').length`)
       return Number(count) > 0 ? count : null

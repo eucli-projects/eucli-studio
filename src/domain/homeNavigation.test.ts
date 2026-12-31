@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   defaultHomeRoute,
   homeRouteParent,
+  homeRouteRootTab,
   homeRouteSearchScopeKey,
   resolveHomeRoute,
 } from './homeNavigation'
@@ -60,5 +61,13 @@ describe('主页路由与面包屑推导', () => {
       kind: 'root',
       tab: 'roles',
     })
+  })
+
+  it('路由归属顶层页签可精确派生', () => {
+    expect(homeRouteRootTab({ kind: 'root', tab: 'roles' })).toBe('roles')
+    expect(homeRouteRootTab({ kind: 'role-sessions', roleId: 'r1' })).toBe('roles')
+    expect(homeRouteRootTab({ kind: 'root', tab: 'workspaces' })).toBe('workspaces')
+    expect(homeRouteRootTab({ kind: 'workspace-roles', workspaceId: 'w1' })).toBe('workspaces')
+    expect(homeRouteRootTab({ kind: 'workspace-role-sessions', workspaceId: 'w1', roleId: 'r1' })).toBe('workspaces')
   })
 })

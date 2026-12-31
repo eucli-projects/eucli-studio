@@ -259,6 +259,8 @@ export function useWorkspaceOverlayProps(params: {
     ],
   )
 
+  const overlayEntityBrowser = navProps.entityBrowserDialogProps
+
   const overlayFavorites = React.useMemo(
     () => ({
       open: favoritesOpen,
@@ -432,6 +434,7 @@ export function useWorkspaceOverlayProps(params: {
     overlayMessageMenus,
     overlayComposerControls,
     overlayRolePicker,
+    overlayEntityBrowser,
     overlayFavorites,
     overlayContextMenus,
     overlayFavoriteDialogs,
