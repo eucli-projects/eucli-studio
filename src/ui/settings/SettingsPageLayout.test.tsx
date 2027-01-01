@@ -6,6 +6,7 @@ import { SETTINGS_NAVIGATION_VALUES } from '../../domain/settingsNavigation'
 import { SETTINGS_NAVIGATION_ITEMS, SETTINGS_NAV_ITEM_MIN_HEIGHT } from './settingsNavigation'
 import { SETTINGS_NAVIGATION_ICONS } from './settingsNavigationIcons'
 import { SettingsPageLayout } from './SettingsPageLayout'
+import { SettingsSurface } from './SettingsSurfaces'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -70,5 +71,33 @@ describe('SettingsPageLayout 左侧导航栏', () => {
     const appearanceBtn = host!.querySelector('button[data-settings-nav-item="appearance"]') as HTMLButtonElement
     act(() => appearanceBtn.click())
     expect(onChange).toHaveBeenCalledWith('appearance')
+  })
+
+  it('右侧外框统一承担圆角与外阴影，内部 SettingsSurface 退化为无阴影承托（独立场景不受影响）', () => {
+    act(() => {
+      root.render(
+        <>
+          <SettingsPageLayout
+            topbarHeight={40}
+            value="tools"
+            onChange={() => {}}
+            navOrder={undefined}
+            onNavOrderChange={() => {}}
+            panels={[{ value: 'tools', content: <SettingsSurface>面板内容</SettingsSurface> }]}
+          />
+          <SettingsSurface>独立弹窗卡片</SettingsSurface>
+        </>,
+      )
+    })
+
+    const shell = host!.querySelector('[data-settings-content-shell="1"]') as HTMLElement | null
+    expect(shell).not.toBeNull()
+    const hostedSurface = shell!.querySelector('[data-settings-surface-hosted="1"]') as HTMLElement | null
+    expect(hostedSurface).not.toBeNull()
+    expect(hostedSurface!.textContent).toContain('面板内容')
+
+    const standaloneSurface = host!.querySelector('[data-settings-surface-hosted="0"]') as HTMLElement | null
+    expect(standaloneSurface).not.toBeNull()
+    expect(standaloneSurface!.textContent).toContain('独立弹窗卡片')
   })
 })

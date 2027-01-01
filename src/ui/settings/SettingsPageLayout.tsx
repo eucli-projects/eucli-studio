@@ -11,6 +11,7 @@ import {
   type SettingsTabValue,
 } from './settingsNavigation'
 import { settingsNavigationIcon } from './settingsNavigationIcons'
+import { SettingsSurfaceHostProvider } from './SettingsSurfaces'
 
 const SETTINGS_PAGE_GAP = 12
 const SETTINGS_PAGE_VERTICAL_PADDING = 16
@@ -154,30 +155,47 @@ export function SettingsPageLayout(props: {
         }}
       >
         <SettingsNavigationSidebar value={props.value} onChange={props.onChange} items={items} onReorder={props.onNavOrderChange} />
-        <Box sx={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}>
-          {props.panels.map((panel) => {
-            const active = panel.value === props.value
-            return (
-              <Box
-                key={panel.value}
-                aria-hidden={active ? undefined : true}
-                sx={{
-                  position: 'absolute',
-                  inset: 0,
-                  // 激活面板必须“继承”可见性，不能显式声明 visible：
-                  // 否则当整个设置页被隐藏（visibility:hidden）时，子级显式 visible 会穿透父级重新显形，与聊天页重叠。
-                  visibility: active ? 'inherit' : 'hidden',
-                  pointerEvents: active ? 'auto' : 'none',
-                  zIndex: active ? 1 : 0,
-                }}
-              >
-                <CustomScrollArea hostSx={{ height: '100%', minHeight: 0 }} scrollSx={{ height: '100%' }} contentSx={{ height: '100%' }}>
-                  {panel.content}
-                </CustomScrollArea>
-              </Box>
-            )
-          })}
-        </Box>
+        <Paper
+          elevation={0}
+          data-settings-content-shell="1"
+          sx={{
+            position: 'relative',
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            borderRadius: 3,
+            overflow: 'hidden',
+            color: 'var(--studio-text-primary)',
+            bgcolor: 'var(--studio-settings-surface)',
+            backgroundImage: 'none',
+            boxShadow: 'var(--studio-settings-surface-shadow)',
+          }}
+        >
+          <SettingsSurfaceHostProvider>
+            {props.panels.map((panel) => {
+              const active = panel.value === props.value
+              return (
+                <Box
+                  key={panel.value}
+                  aria-hidden={active ? undefined : true}
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    // 激活面板必须“继承”可见性，不能显式声明 visible：
+                    // 否则当整个设置页被隐藏（visibility:hidden）时，子级显式 visible 会穿透父级重新显形，与聊天页重叠。
+                    visibility: active ? 'inherit' : 'hidden',
+                    pointerEvents: active ? 'auto' : 'none',
+                    zIndex: active ? 1 : 0,
+                  }}
+                >
+                  <CustomScrollArea hostSx={{ height: '100%', minHeight: 0 }} scrollSx={{ height: '100%' }} contentSx={{ height: '100%' }}>
+                    {panel.content}
+                  </CustomScrollArea>
+                </Box>
+              )
+            })}
+          </SettingsSurfaceHostProvider>
+        </Paper>
       </Box>
     </Box>
   )
