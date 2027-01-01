@@ -54,7 +54,7 @@ import { createStudioMuiTheme } from './colorThemeStyles'
 import { ShellFrame } from './surfaces/ShellFrame'
 import { TopBarSurface } from './surfaces/TopBarSurface'
 import { SidebarSurface } from './surfaces/SidebarSurface'
-import { HomeEmptySurface } from './surfaces/HomeEmptySurface'
+import { HomeSurface } from './surfaces/HomeSurface'
 import { SessionViewport } from './surfaces/SessionViewport'
 import { SettingsSurface } from './surfaces/SettingsSurface'
 import { OverlaySurface } from './surfaces/OverlaySurface'
@@ -770,6 +770,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     switchSession,
     chatSwitch,
     activeChatId,
+    activeRoleId,
     setFavoritesOpen,
     setRunningSessionsOpen,
     jumpToRunningSession,
@@ -901,7 +902,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             composer={composerElement}
           />
 
-          <HomeEmptySurface visible={isHomeView} transparentChatBg={transparentChatBg} />
+          <HomeSurface {...navProps.homeSurfaceProps} />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。 */}
           <OverlaySurface

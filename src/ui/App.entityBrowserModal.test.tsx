@@ -225,7 +225,7 @@ describe('顶栏 主页 / 角色 / 工作区 与无顶底栏记忆模态窗（Ai
     host = null
   })
 
-  it('顶栏按顺序呈现 主页 / 角色 / 工作区 同风格按钮，点击主页进入暂时空白页', async () => {
+  it('顶栏按顺序呈现 主页 / 角色 / 工作区 同风格按钮，点击主页进入全新动效主页表面', async () => {
     const { controller } = createHarnessController()
     act(() => {
       root.render(
@@ -255,13 +255,13 @@ describe('顶栏 主页 / 角色 / 工作区 与无顶底栏记忆模态窗（Ai
     expect(rolesBtn.textContent?.trim()).toBe('角色')
     expect(workspacesBtn.textContent?.trim()).toBe('工作区')
 
-    // 点击「主页」：进入空白主页，不内嵌旧的 HomeBrowserSurface
+    // 点击「主页」：进入全新主页工作台，不内嵌旧的 HomeBrowserSurface
     act(() => homeBtn.click())
     await flushUi()
 
-    const blankHome = host!.querySelector('[data-home-empty="1"]') as HTMLElement
-    expect(blankHome).toBeTruthy()
-    expect(blankHome.textContent?.trim()).toBe('')
+    const homeSurface = host!.querySelector('[data-home-surface="1"]') as HTMLElement
+    expect(homeSurface).toBeTruthy()
+    expect(homeSurface.textContent).toContain('继续对话')
     expect(host!.querySelector('[data-home-browser="1"]')).toBeNull()
     expect(homeBtn.getAttribute('aria-pressed')).toBe('true')
   })
