@@ -42,4 +42,4 @@ node --test ".dev-tools/common/node-cdp/**/*.test.mjs"
 ```
 
 <!-- edm-dep: .dev-tools/common/node-cdp/index.mjs @ 2f492f2ab37c -->
-<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ ee183364d2e9 -->
+<!-- edm-dep: .dev-tools/common/studio-cdp.mjs @ 4a554751e2e4 -->
