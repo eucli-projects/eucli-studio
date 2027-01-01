@@ -148,5 +148,5 @@ gh pr create --base main --head feat/your-feature
 ```
 
 <!-- edm-dep: eucli-run.json @ 2f0c1b04876b -->
-<!-- edm-dep: package.json @ bc1cc52f9187 -->
+<!-- edm-dep: package.json @ 4cf94ec17647 -->
 <!-- edm-dep: fw-app.json @ 5a4ff2b1a44b -->
