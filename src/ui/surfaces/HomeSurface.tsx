@@ -3,12 +3,16 @@ import { Box, Typography, useTheme } from '@mui/material'
 import {
   aggregateHomeActivity,
   collectAllEntitySessionScopes,
+  collectHomeDaySessions,
   collectMissingEntitySessionScopes,
+  type HomeDaySessionEntry,
+  type HomeHeatmapCell,
 } from '../../domain/homeActivity'
 import { formatHomeDate } from '../../domain/homeAmbience'
 import { shapeSvgPath } from '../../domain/homeShapes'
 import { refreshScopes } from '../../domain/uiRefreshScope'
 import { TOPBAR_H } from '../appConstants'
+import { HeatmapDaySessionsDialog } from '../dialogs/HeatmapDaySessionsDialog'
 import { useScopedUiVersions } from '../hooks/useScopedUiVersion'
 import { customScrollbarHiddenSx } from '../scroll/customScrollbars'
 import { HomeActivityHeatmap } from './home/HomeActivityHeatmap'
@@ -27,6 +31,8 @@ export type HomeSurfaceProps = {
   visible: boolean
   transparentChatBg: boolean
   controller?: any
+  onOpenRoleSession?: (roleId: string, chatId: string) => void
+  onOpenWorkspaceSession?: (workspaceId: string, roleId: string, chatId: string) => void
 }
 
 const NOOP_CONTROLLER = {
@@ -36,10 +42,17 @@ const NOOP_CONTROLLER = {
 }
 
 export const HomeSurface = React.memo(function HomeSurface(props: HomeSurfaceProps) {
-  const { visible, transparentChatBg, controller } = props
+  const { visible, transparentChatBg, controller, onOpenRoleSession, onOpenWorkspaceSession } = props
   // 隐藏态彻底卸载：聊天流式输出期间零 DOM 节点、零范围订阅、零唤醒。
   if (!visible) return null
-  return <HomeSurfaceActive transparentChatBg={transparentChatBg} controller={controller || NOOP_CONTROLLER} />
+  return (
+    <HomeSurfaceActive
+      transparentChatBg={transparentChatBg}
+      controller={controller || NOOP_CONTROLLER}
+      onOpenRoleSession={onOpenRoleSession}
+      onOpenWorkspaceSession={onOpenWorkspaceSession}
+    />
+  )
 })
 
 const HOME_BASE_SCOPES: readonly string[] = [
@@ -52,13 +65,35 @@ const HOME_BASE_SCOPES: readonly string[] = [
 const HomeSurfaceActive = React.memo(function HomeSurfaceActive(props: {
   transparentChatBg: boolean
   controller: any
+  onOpenRoleSession?: (roleId: string, chatId: string) => void
+  onOpenWorkspaceSession?: (workspaceId: string, roleId: string, chatId: string) => void
 }) {
-  const { transparentChatBg, controller } = props
+  const { transparentChatBg, controller, onOpenRoleSession, onOpenWorkspaceSession } = props
   const isDark = useTheme().palette.mode === 'dark'
   const [phase, setPhase] = React.useState(0)
+  const [dayDialogOpen, setDayDialogOpen] = React.useState(false)
+  const [selectedDayCell, setSelectedDayCell] = React.useState<HomeHeatmapCell | null>(null)
   const onCyclePhase = React.useCallback(() => {
     setPhase((prev) => (prev + 1) % 4)
   }, [])
+  const onSelectHeatmapDay = React.useCallback((cell: HomeHeatmapCell) => {
+    setSelectedDayCell(cell)
+    setDayDialogOpen(true)
+  }, [])
+  const onCloseDayDialog = React.useCallback(() => {
+    setDayDialogOpen(false)
+  }, [])
+  const onSelectDaySession = React.useCallback(
+    (entry: HomeDaySessionEntry) => {
+      setDayDialogOpen(false)
+      if (entry.targetKind === 'workspace') {
+        onOpenWorkspaceSession?.(entry.workspaceId, entry.roleId, entry.chatId)
+      } else {
+        onOpenRoleSession?.(entry.roleId, entry.chatId)
+      }
+    },
+    [onOpenRoleSession, onOpenWorkspaceSession],
+  )
 
   // 先订阅基础实体目录，再动态订阅全部角色与工作区会话列表及当前活跃会话，确保发新消息返回主页即时刷新
   const baseVer = useScopedUiVersions(controller, HOME_BASE_SCOPES)
@@ -113,6 +148,11 @@ const HomeSurfaceActive = React.memo(function HomeSurfaceActive(props: {
   const activity = React.useMemo(
     () => aggregateHomeActivity(data, roles, workspaces, now),
     [baseVer, listVer, data, roles, workspaces, now],
+  )
+  const selectedDayEntries = React.useMemo(
+    () =>
+      selectedDayCell ? collectHomeDaySessions(data, roles, workspaces, selectedDayCell.dateKey) : [],
+    [selectedDayCell, baseVer, listVer, data, roles, workspaces],
   )
   const tones = React.useMemo(() => resolveHomeFlatTones(isDark, transparentChatBg), [isDark, transparentChatBg])
 
@@ -368,9 +408,24 @@ const HomeSurfaceActive = React.memo(function HomeSurfaceActive(props: {
           </Box>
 
           {/* 下半区：Git 风格最近一年 52 周真实对话消息热力图 */}
-          <HomeActivityHeatmap activity={activity} transparentChatBg={transparentChatBg} />
+          <HomeActivityHeatmap
+            activity={activity}
+            transparentChatBg={transparentChatBg}
+            activeDateKey={dayDialogOpen && selectedDayCell ? selectedDayCell.dateKey : ''}
+            onSelectDay={onSelectHeatmapDay}
+          />
         </Box>
       </Box>
+
+      {selectedDayCell ? (
+        <HeatmapDaySessionsDialog
+          open={dayDialogOpen}
+          cell={selectedDayCell}
+          entries={selectedDayEntries}
+          onClose={onCloseDayDialog}
+          onSelectSession={onSelectDaySession}
+        />
+      ) : null}
     </Box>
   )
 })

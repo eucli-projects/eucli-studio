@@ -901,7 +901,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             composer={composerElement}
           />
 
-          <HomeSurface visible={isHomeView} transparentChatBg={transparentChatBg} controller={controller} />
+          <HomeSurface
+            visible={isHomeView}
+            transparentChatBg={transparentChatBg}
+            controller={controller}
+            onOpenRoleSession={navProps.entityBrowserDialogProps.onOpenRoleSession}
+            onOpenWorkspaceSession={navProps.entityBrowserDialogProps.onOpenWorkspaceSession}
+          />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。 */}
           <OverlaySurface

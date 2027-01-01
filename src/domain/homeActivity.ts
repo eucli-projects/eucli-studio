@@ -1,6 +1,7 @@
 import { chatMetasFromBox, type ChatMeta } from './chatMeta'
+import { normalizeWorkspaceIcon, workspaceIconImageSrc } from './workspaceIcon'
 import { workspaceRolesInScope } from './workspaceRoleScope'
-import { workspaceRoleTargetId } from './workspaceRoleTarget'
+import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from './workspaceRoleTarget'
 
 // 主页活跃热力图领域模型（单一事实源）：
 // - 汇总全部角色（chatsByRole）与全部工作区（chatsByWorkspace）的会话消息条数；
@@ -47,6 +48,23 @@ export type HomeActivityReport = {
   totalSessions: number
   roleCount: number
   workspaceCount: number
+}
+
+export type HomeDaySessionEntry = {
+  key: string
+  targetKind: 'role' | 'workspace'
+  targetId: string
+  workspaceId: string
+  workspaceName: string
+  roleId: string
+  roleName: string
+  avatarImage: string
+  chatId: string
+  title: string
+  lastMessagePreview: string
+  dayMessageCount: number
+  totalMessageCount: number
+  updatedAt: number
 }
 
 const WEEKDAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const
@@ -129,7 +147,7 @@ export function collectMissingEntitySessionScopes(
   })
 }
 
-function accumulateMetaDailyCounts(meta: ChatMeta, dailyCounts: Map<string, number>): number {
+function forEachMetaDailyCount(meta: ChatMeta, visit: (dateKey: string, count: number) => void): number {
   let metaTotal = 0
   if (meta.messageHourCounts && Object.keys(meta.messageHourCounts).length > 0) {
     for (const [hourKey, rawCount] of Object.entries(meta.messageHourCounts)) {
@@ -138,7 +156,7 @@ function accumulateMetaDailyCounts(meta: ChatMeta, dailyCounts: Map<string, numb
       if (count <= 0 || !Number.isFinite(hour)) continue
       // 取整点中点折算本地日历日，对所有整点时区与夏令时切换均稳定无跳变
       const dateKey = formatLocalDateKey(new Date(hour * 3_600_000 + 1_800_000))
-      dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + count)
+      visit(dateKey, count)
       metaTotal += count
     }
     return metaTotal
@@ -149,11 +167,102 @@ function accumulateMetaDailyCounts(meta: ChatMeta, dailyCounts: Map<string, numb
     const anchorMs = Number(meta.updatedAt || meta.createdAt || 0)
     if (Number.isFinite(anchorMs) && anchorMs > 0) {
       const dateKey = formatLocalDateKey(new Date(anchorMs))
-      dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + fallbackCount)
+      visit(dateKey, fallbackCount)
       return fallbackCount
     }
   }
   return 0
+}
+
+function accumulateMetaDailyCounts(meta: ChatMeta, dailyCounts: Map<string, number>): number {
+  return forEachMetaDailyCount(meta, (dateKey, count) => {
+    dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + count)
+  })
+}
+
+export function collectHomeDaySessions(
+  data: any,
+  rolesRaw: readonly any[],
+  workspacesRaw: readonly any[],
+  targetDateKey: string,
+): HomeDaySessionEntry[] {
+  const cleanDateKey = String(targetDateKey || '').trim()
+  if (!cleanDateKey) return []
+
+  const rolesById = new Map<string, any>()
+  for (const role of Array.isArray(rolesRaw) ? rolesRaw : []) {
+    const id = String(role?.id || '').trim()
+    if (id) rolesById.set(id, role)
+  }
+
+  const workspacesById = new Map<string, any>()
+  for (const ws of Array.isArray(workspacesRaw) ? workspacesRaw : []) {
+    const id = String(ws?.id || '').trim()
+    if (id) workspacesById.set(id, ws)
+  }
+
+  const seen = new Set<string>()
+  const entries: HomeDaySessionEntry[] = []
+
+  const collectFromGroup = (kind: 'role' | 'workspace', groupRaw: any) => {
+    if (!groupRaw || typeof groupRaw !== 'object') return
+    for (const [targetId, box] of Object.entries(groupRaw)) {
+      if (!targetId || !box || typeof box !== 'object') continue
+      const parsed = kind === 'workspace' ? parseWorkspaceRoleTargetId(targetId) : { workspaceId: '', roleId: targetId }
+      const roleId = parsed.roleId
+      const workspaceId = parsed.workspaceId
+      if (!roleId || (kind === 'workspace' && !workspaceId)) continue
+
+      const role = rolesById.get(roleId)
+      const workspace = workspaceId ? workspacesById.get(workspaceId) : null
+      const roleName = String(role?.name || '').trim() || roleId
+      const workspaceName = workspaceId ? String(workspace?.name || '').trim() || workspaceId : ''
+      const avatarImage =
+        kind === 'workspace'
+          ? workspaceIconImageSrc(normalizeWorkspaceIcon(workspace?.icon)) || String(role?.avatarImage || '').trim()
+          : String(role?.avatarImage || '').trim()
+      const fallbackTitle = kind === 'workspace' ? '工作区会话' : '新聊天'
+
+      const metas = chatMetasFromBox(box, fallbackTitle)
+      for (const meta of metas) {
+        const key = `${kind}:${targetId}:${meta.id}`
+        if (seen.has(key)) continue
+        seen.add(key)
+
+        let dayMessageCount = 0
+        const totalFromHours = forEachMetaDailyCount(meta, (dKey, count) => {
+          if (dKey === cleanDateKey) dayMessageCount += count
+        })
+        if (dayMessageCount <= 0) continue
+
+        entries.push({
+          key,
+          targetKind: kind,
+          targetId,
+          workspaceId,
+          workspaceName,
+          roleId,
+          roleName,
+          avatarImage,
+          chatId: meta.id,
+          title: String(meta.title || '').trim() || fallbackTitle,
+          lastMessagePreview: String(meta.lastMessagePreview || '').trim(),
+          dayMessageCount,
+          totalMessageCount: Math.max(meta.messageCount, totalFromHours),
+          updatedAt: Number(meta.updatedAt || meta.createdAt || 0),
+        })
+      }
+    }
+  }
+
+  collectFromGroup('role', data?.chatsByRole)
+  collectFromGroup('workspace', data?.chatsByWorkspace)
+
+  return entries.sort((a, b) => {
+    if (b.dayMessageCount !== a.dayMessageCount) return b.dayMessageCount - a.dayMessageCount
+    if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt
+    return a.key.localeCompare(b.key)
+  })
 }
 
 function resolveThresholds(nonZeroCounts: number[]): [number, number, number] {

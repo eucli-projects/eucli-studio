@@ -18,6 +18,8 @@ import {
 export type HomeActivityHeatmapProps = {
   activity: HomeActivityReport
   transparentChatBg: boolean
+  activeDateKey?: string
+  onSelectDay?: (cell: HomeHeatmapCell) => void
 }
 
 const HEATMAP_LEVELS: readonly HomeHeatmapLevel[] = [0, 1, 2, 3, 4]
@@ -33,7 +35,7 @@ const WEEKDAY_AXIS: readonly { row: number; label: string }[] = [
  * 五档 100% 纯色扁平热力色阶（零渐变、零阴影）：
  * 全部从当前主题主色与纸面底色按阶梯混合派生，浅色与深色主题自动切换。
  */
-export function resolveHeatmapLevelTones(isDark: boolean, transparentChatBg: boolean): Record<HomeHeatmapLevel, string> {
+function resolveHeatmapLevelTones(isDark: boolean, transparentChatBg: boolean): Record<HomeHeatmapLevel, string> {
   const emptyCell = isDark
     ? transparentChatBg
       ? 'color-mix(in srgb, var(--studio-text-primary) 10%, transparent)'
@@ -50,26 +52,25 @@ export function resolveHeatmapLevelTones(isDark: boolean, transparentChatBg: boo
 }
 
 export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props: HomeActivityHeatmapProps) {
-  const { activity, transparentChatBg } = props
+  const { activity, transparentChatBg, activeDateKey = '', onSelectDay } = props
   const isDark = useTheme().palette.mode === 'dark'
   const levelTones = React.useMemo(
     () => resolveHeatmapLevelTones(isDark, transparentChatBg),
     [isDark, transparentChatBg],
   )
   const [hoveredCell, setHoveredCell] = React.useState<HomeHeatmapCell | null>(null)
-  const [pinnedDateKey, setPinnedDateKey] = React.useState<string>('')
 
-  const pinnedCell = React.useMemo(() => {
-    if (!pinnedDateKey) return null
+  const activeCell = React.useMemo(() => {
+    if (!activeDateKey) return null
     for (const week of activity.weeks) {
       for (const day of week.days) {
-        if (day.dateKey === pinnedDateKey) return day
+        if (day.dateKey === activeDateKey) return day
       }
     }
     return null
-  }, [activity.weeks, pinnedDateKey])
+  }, [activity.weeks, activeDateKey])
 
-  const inspectedCell = hoveredCell || pinnedCell
+  const inspectedCell = hoveredCell || activeCell
   const cardBg =
     isDark && transparentChatBg
       ? 'color-mix(in srgb, var(--studio-paper) 56%, transparent)'
@@ -200,6 +201,7 @@ export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props
           onMouseLeave={() => setHoveredCell(null)}
           sx={{
             minWidth: 480,
+            pr: 0.5,
             display: 'grid',
             gridTemplateColumns: '28px minmax(0, 1fr)',
             columnGap: 1,
@@ -226,6 +228,7 @@ export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props
                   key={`${item.colIndex}-${item.label}`}
                   component="span"
                   sx={{
+                    gridRow: '1',
                     gridColumn: nearRightEdge
                       ? `${Math.max(1, HOME_HEATMAP_WEEKS - 2)} / ${HOME_HEATMAP_WEEKS + 1}`
                       : `${item.colIndex + 1} / span 3`,
@@ -282,7 +285,7 @@ export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props
           >
             {activity.weeks.flatMap((week) =>
               week.days.map((cell) => {
-                const isPinned = pinnedDateKey === cell.dateKey
+                const isSelected = activeDateKey === cell.dateKey
                 const tooltipText = cell.isFuture
                   ? ''
                   : `${cell.displayDate}（${cell.weekday}）：${cell.count} 条对话消息`
@@ -296,11 +299,7 @@ export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props
                     data-heatmap-today={cell.isToday ? '1' : undefined}
                     title={tooltipText || undefined}
                     onMouseOver={cell.isFuture ? undefined : () => setHoveredCell(cell)}
-                    onClick={
-                      cell.isFuture
-                        ? undefined
-                        : () => setPinnedDateKey((prev) => (prev === cell.dateKey ? '' : cell.dateKey))
-                    }
+                    onClick={cell.isFuture ? undefined : () => onSelectDay?.(cell)}
                     sx={{
                       width: '100%',
                       aspectRatio: '1 / 1',
@@ -308,8 +307,8 @@ export const HomeActivityHeatmap = React.memo(function HomeActivityHeatmap(props
                       bgcolor: levelTones[cell.level],
                       opacity: cell.isFuture ? 0.22 : 1,
                       cursor: cell.isFuture ? 'default' : 'pointer',
-                      transform: isPinned ? 'scale(1.16)' : 'scale(1)',
-                      boxShadow: isPinned
+                      transform: isSelected ? 'scale(1.16)' : 'scale(1)',
+                      boxShadow: isSelected
                         ? '0 0 0 2px var(--studio-secondary)'
                         : cell.isToday
                           ? 'inset 0 0 0 1.5px var(--studio-secondary)'

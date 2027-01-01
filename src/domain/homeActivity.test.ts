@@ -3,6 +3,7 @@ import {
   HOME_HEATMAP_WEEKS,
   aggregateHomeActivity,
   collectAllEntitySessionScopes,
+  collectHomeDaySessions,
   collectMissingEntitySessionScopes,
   formatLocalDateKey,
 } from './homeActivity'
@@ -135,5 +136,38 @@ describe('主页全角色与全工作区每日对话消息热力图聚合（home
     expect(report.workspaceCount).toBe(1)
     expect(report.monthLabels.length).toBeGreaterThanOrEqual(10)
     expect(formatLocalDateKey(nowDate)).toBe('2027-01-01')
+
+    // 点击 2026-12-31：汇总出当天有消息的 2 条会话（role-a 6 条 + 工作区 ws-core 2 条 = 8 条），按当日消息数降序排列
+    const dec31Sessions = collectHomeDaySessions(data, roles, workspaces, '2026-12-31')
+    expect(dec31Sessions.map((item) => ({
+      targetKind: item.targetKind,
+      workspaceId: item.workspaceId,
+      roleId: item.roleId,
+      chatId: item.chatId,
+      title: item.title,
+      dayMessageCount: item.dayMessageCount,
+    }))).toEqual([
+      {
+        targetKind: 'role',
+        workspaceId: '',
+        roleId: 'role-a',
+        chatId: 'cold-multiday',
+        title: '跨天架构推演',
+        dayMessageCount: 6,
+      },
+      {
+        targetKind: 'workspace',
+        workspaceId: 'ws-core',
+        roleId: 'role-a',
+        chatId: 'ws-session-1',
+        title: '工作区重构',
+        dayMessageCount: 2,
+      },
+    ])
+    expect(dec31Sessions[0].roleName).toBe('架构师')
+    expect(dec31Sessions[1].workspaceName).toBe('核心仓')
+
+    // 无消息日期返回空列表
+    expect(collectHomeDaySessions(data, roles, workspaces, '2026-11-11')).toEqual([])
   })
 })

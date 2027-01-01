@@ -111,12 +111,25 @@ describe('舒展主页排版：平实活跃概览 + Material 纯色动态几何 
     host = null
   })
 
-  function mount(visible: boolean, controller?: any) {
+  function mount(
+    visible: boolean,
+    controller?: any,
+    handlers?: {
+      onOpenRoleSession?: (roleId: string, chatId: string) => void
+      onOpenWorkspaceSession?: (workspaceId: string, roleId: string, chatId: string) => void
+    },
+  ) {
     const theme = createStudioMuiTheme('light', getColorThemeColors(resolveColorThemePreview(undefined, null)))
     act(() => {
       root.render(
         <ThemeProvider theme={theme}>
-          <HomeSurface visible={visible} transparentChatBg={false} controller={controller} />
+          <HomeSurface
+            visible={visible}
+            transparentChatBg={false}
+            controller={controller}
+            onOpenRoleSession={handlers?.onOpenRoleSession}
+            onOpenWorkspaceSession={handlers?.onOpenWorkspaceSession}
+          />
         </ThemeProvider>,
       )
     })
@@ -197,5 +210,46 @@ describe('舒展主页排版：平实活跃概览 + Material 纯色动态几何 
     })
     expect(stage.style.getPropertyValue('--mx')).toBe('1.000')
     expect(stage.style.getPropertyValue('--my')).toBe('-1.000')
+  })
+
+  it('点击热力图日期格子弹出无底部栏的定高模态窗列出当日会话，点击会话项触发对应角色或工作区会话跳转', () => {
+    const { controller, todayKey, yesterdayKey } = createTestHomeController()
+    const onOpenRoleSession = vi.fn()
+    const onOpenWorkspaceSession = vi.fn()
+    mount(true, controller, { onOpenRoleSession, onOpenWorkspaceSession })
+
+    const heatmap = host!.querySelector('[data-home-heatmap="1"]') as HTMLElement
+
+    // 1. 点击昨日格子（角色会话：昨日架构梳理，6 条消息）
+    const yesterdayCell = heatmap.querySelector(`[data-heatmap-day="${yesterdayKey}"]`) as HTMLElement
+    act(() => yesterdayCell.click())
+
+    const dialogPaper = document.body.querySelector('[data-heatmap-day-dialog="1"]') as HTMLElement
+    expect(dialogPaper).toBeTruthy()
+    // 严格遵守模态窗规范：保留顶部栏，严禁底部栏，且弹窗内同样零渐变
+    expect(dialogPaper.querySelector('.MuiDialogTitle-root')).toBeTruthy()
+    expect(dialogPaper.querySelector('.MuiDialogActions-root')).toBeNull()
+    expect(/gradient\s*\(/i.test(dialogPaper.innerHTML)).toBe(false)
+    expect(dialogPaper.textContent).toContain('昨日架构梳理')
+    expect(dialogPaper.textContent).toContain('架构师')
+    expect(dialogPaper.textContent).toContain('6')
+
+    const roleRow = dialogPaper.querySelector('[data-heatmap-session-row="role:role-a:c-yesterday"]') as HTMLElement
+    expect(roleRow).toBeTruthy()
+    act(() => roleRow.click())
+    expect(onOpenRoleSession).toHaveBeenCalledWith('role-a', 'c-yesterday')
+
+    // 2. 点击今日格子（工作区会话：今日工作区对话，4 条消息）
+    const todayCell = heatmap.querySelector(`[data-heatmap-day="${todayKey}"]`) as HTMLElement
+    act(() => todayCell.click())
+
+    const wsDialog = document.body.querySelector('[data-heatmap-day-dialog="1"]') as HTMLElement
+    expect(wsDialog.textContent).toContain('今日工作区对话')
+    expect(wsDialog.textContent).toContain('核心研发')
+
+    const wsRow = wsDialog.querySelector('[data-heatmap-session-row="workspace:ws-core::role-a:ws-today"]') as HTMLElement
+    expect(wsRow).toBeTruthy()
+    act(() => wsRow.click())
+    expect(onOpenWorkspaceSession).toHaveBeenCalledWith('ws-core', 'role-a', 'ws-today')
   })
 })

@@ -367,4 +367,60 @@ describe('顶栏 主页 / 角色 / 工作区 与无顶底栏记忆模态窗（Ai
     const roleAgain = document.body.querySelector('[data-entity-browser-dialog="1"]') as HTMLElement
     expect(roleAgain.textContent).toContain('代码审查清单')
   })
+
+  it('在主页点击热力图活跃格子打开当日会话模态窗，点击会话后自动关闭弹窗并跳转回对应会话视图', async () => {
+    const { controller, state, setActiveWorkspace } = createHarnessController()
+    const todayNoon = new Date()
+    todayNoon.setHours(12, 0, 0, 0)
+    const todayMs = todayNoon.getTime()
+    // 把工作区会话时间设为今天，使其落在主页 52 周热力图今日格子中
+    state.data.chatsByWorkspace['ws-core::role-a'].chatMetas[0].updatedAt = todayMs
+    state.data.chatsByWorkspace['ws-core::role-a'].chatMetas[0].createdAt = todayMs
+    state.data.chatsByWorkspace['ws-core::role-a'].chats[0].updatedAt = todayMs
+    state.data.chatsByWorkspace['ws-core::role-a'].chats[0].createdAt = todayMs
+    state.data.chatsByWorkspace['ws-core::role-a'].chats[0].messages[0].createdAt = todayMs
+    state.data.chatsByWorkspace['ws-core::role-a'].chats[0].messages[0].updatedAt = todayMs
+
+    act(() => {
+      root.render(
+        <AiChatApp
+          controller={controller}
+          bootstrap={{ businessAvailable: true } as any}
+          releaseViews={{ tool: {}, plugin: {} } as any}
+          onReleaseRefresh={() => {}}
+        />,
+      )
+    })
+    await flushUi()
+
+    const header = host!.querySelector('header.MuiAppBar-root') as HTMLElement
+    const homeBtn = header.querySelector('button[aria-label="主页"]') as HTMLButtonElement
+    act(() => homeBtn.click())
+    await flushUi()
+
+    const heatmap = host!.querySelector('[data-home-heatmap="1"]') as HTMLElement
+    expect(heatmap).toBeTruthy()
+    const todayCell = heatmap.querySelector('[data-heatmap-today="1"]') as HTMLElement
+    expect(todayCell).toBeTruthy()
+    expect(Number(todayCell.getAttribute('data-heatmap-count'))).toBeGreaterThan(0)
+
+    act(() => todayCell.click())
+    await flushUi()
+
+    const dayDialog = document.body.querySelector('[data-heatmap-day-dialog="1"]') as HTMLElement
+    expect(dayDialog).toBeTruthy()
+    expect(dayDialog.textContent).toContain('工作区重构任务')
+
+    const sessionRow = dayDialog.querySelector(
+      '[data-heatmap-session-row="workspace:ws-core::role-a:ws-chat-1"]',
+    ) as HTMLElement
+    expect(sessionRow).toBeTruthy()
+    act(() => sessionRow.click())
+    await flushUi(320)
+
+    expect(setActiveWorkspace).toHaveBeenCalledWith('ws-core')
+    expect(host!.querySelector('[data-home-surface="1"]')).toBeNull()
+    expect(document.body.querySelector('[data-heatmap-day-dialog="1"]')).toBeNull()
+    expect(homeBtn.getAttribute('aria-pressed')).toBe('false')
+  })
 })
