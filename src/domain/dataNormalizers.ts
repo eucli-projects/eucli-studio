@@ -39,6 +39,7 @@ import { normalizeSessionKeepAliveLimit } from './sessionKeepAlive'
 import { normalizeSessionScrollStepPercent } from './sessionScrollSettings'
 import { isTransparentChatBg, normalizeWallpaperSettings } from './wallpaper'
 import { normalizeBranchTreeSettings } from './branchTree'
+import { HOTKEYS_SETTING_KEY, resolveHotkeyBindings } from './hotkeys'
 import {
   normalizeChatBgBlur,
   normalizeChatBgOpacity,
@@ -207,6 +208,7 @@ export function normalizeData(raw: any) {
   )
   ;(d.settings as any)[COLOR_THEME_SETTING_KEY] = normalizeColorThemeSettings((d.settings as any)[COLOR_THEME_SETTING_KEY])
   ;(d.settings as any).branchTree = normalizeBranchTreeSettings((d.settings as any).branchTree)
+  ;(d.settings as any)[HOTKEYS_SETTING_KEY] = resolveHotkeyBindings(d.settings)
   migrateSidebarLayout(d.settings)
   ;(d.settings as any).renderSafetyPolicy = normalizeRenderSafetyPolicy((d.settings as any).renderSafetyPolicy)
   if (typeof d.settings.userMessageCollapseEnabled !== 'boolean') d.settings.userMessageCollapseEnabled = false

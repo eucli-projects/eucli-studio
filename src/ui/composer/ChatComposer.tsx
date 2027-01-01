@@ -237,15 +237,30 @@ export function ChatComposer(props: {
   })
 
   const toolLayout = React.useMemo(() => normalizeComposerToolsLayout(composerToolsLayout), [composerToolsLayout])
+  const activeWorkspace = React.useMemo(
+    () => (Array.isArray(workspaces) ? workspaces : []).find((w: any) => String(w?.id || '') === String(activeWorkspaceId || '')) || null,
+    [workspaces, activeWorkspaceId],
+  )
+  const onOpenRoleEditor = useEvent(() => {
+    const roleId = String(activeRole?.id || '').trim()
+    if (roleId) controller.actions.openRoleEditor?.(roleId)
+  })
+  const onOpenWorkspaceEditor = useEvent(() => {
+    const workspaceId = String(activeWorkspace?.id || '').trim()
+    if (workspaceId) controller.actions.openWorkspaceEditor?.(workspaceId)
+  })
 
   const toolEntries = React.useMemo(
     () =>
       buildComposerToolEntries({
         loading: !!loading,
         activeRole,
+        activeWorkspace,
         hasActiveChat,
         activeTargetKind,
         roleSessionControlsEnabled,
+        onOpenRoleEditor,
+        onOpenWorkspaceEditor,
         openImagePicker,
         hookPrompts,
         activeHookPromptMode,
@@ -288,9 +303,12 @@ export function ChatComposer(props: {
       controller,
       loading,
       activeRole,
+      activeWorkspace,
       hasActiveChat,
       activeTargetKind,
       roleSessionControlsEnabled,
+      onOpenRoleEditor,
+      onOpenWorkspaceEditor,
       openImagePicker,
       hookPrompts,
       activeHookPromptMode,

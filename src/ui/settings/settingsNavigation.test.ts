@@ -37,8 +37,17 @@ describe('mergeSettingsNavigationItems', () => {
 describe('resolveSettingsTab', () => {
   it('给定合法分类时原样返回', () => {
     expect(resolveSettingsTab('appearance', mergeSettingsNavigationItems(undefined))).toBe('appearance')
+    expect(resolveSettingsTab('hotkeys', mergeSettingsNavigationItems(undefined))).toBe('hotkeys')
     expect(resolveSettingsTab('apiRelay', mergeSettingsNavigationItems(undefined))).toBe('apiRelay')
     expect(resolveSettingsTab('requestRecords', mergeSettingsNavigationItems(undefined))).toBe('requestRecords')
+  })
+
+  it('包含快捷键分类并位于客户端外观之后', () => {
+    const appearanceIndex = SETTINGS_NAVIGATION_ITEMS.findIndex((item) => item.value === 'appearance')
+    const hotkeysIndex = SETTINGS_NAVIGATION_ITEMS.findIndex((item) => item.value === 'hotkeys')
+    expect(appearanceIndex).toBeGreaterThanOrEqual(0)
+    expect(hotkeysIndex).toBe(appearanceIndex + 1)
+    expect(SETTINGS_NAVIGATION_ITEMS[hotkeysIndex]?.label).toBe('快捷键')
   })
 
   it('包含 AI API 中转服务器分类并位于端口开放设置之后', () => {

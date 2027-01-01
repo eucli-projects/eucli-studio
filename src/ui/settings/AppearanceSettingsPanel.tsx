@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { Box, Button, FormControl, InputLabel, MenuItem, Select, Slider, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import { hotkeyFromKeyEvent, normalizeHotkeyString } from '../utils/hotkeys'
 import { clampNum } from '../utils/numbers'
 import {
   CHAT_FONT_OPTIONS,
@@ -59,7 +58,6 @@ import {
   normalizeComposerWidthPercent,
 } from '../../domain/composerAppearance'
 import { normalizeComposerToolsLayout } from '../../domain/composerToolsLayout'
-import type { AiChatToastOptions } from '../../gateway/capabilities'
 import {
   SIDEBAR_PANEL_DEFINITIONS,
   resolveSidebarLayout,
@@ -208,7 +206,6 @@ function ChatTextMetricRow(props: {
 export function AppearanceSettingsPanel(props: { controller: any; loading: boolean; data: any; draft: any }) {
   const { controller, loading, data, draft } = props
   const settings = data?.settings
-  const [treeHotkeyRecording, setTreeHotkeyRecording] = React.useState(false)
   // 恢复默认是破坏性动作：必须连续两次点击，第二次才是显式意图。
   const [resetArmed, setResetArmed] = React.useState(false)
   React.useEffect(() => {
@@ -223,45 +220,6 @@ export function AppearanceSettingsPanel(props: { controller: any; loading: boole
   const fontSizeDraft = useNumberDraft(chatFontSize, normalizeChatFontSize, (next) => controller.actions.setChatFontSize?.(next, true))
   const letterSpacingDraft = useNumberDraft(chatLetterSpacing, normalizeChatLetterSpacing, (next) => controller.actions.setChatLetterSpacing?.(next, true))
   const lineHeightDraft = useNumberDraft(chatLineHeight, normalizeChatLineHeight, (next) => controller.actions.setChatLineHeight?.(next, true))
-
-  React.useEffect(() => {
-    if (!treeHotkeyRecording) return
-    const toast = (s: string, options?: AiChatToastOptions) => controller?.capabilities?.ui?.showToast?.(s, options)
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if ((e as any).isComposing) return
-
-      const key = String(e.key || '')
-      if (key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        setTreeHotkeyRecording(false)
-        toast('已取消录制', { kind: 'success' })
-        return
-      }
-
-      const hk = hotkeyFromKeyEvent(e)
-      if (!hk) return
-
-      const hasMainMod = !!(e.ctrlKey || e.altKey || e.metaKey)
-      if (!hasMainMod) {
-        e.preventDefault()
-        e.stopPropagation()
-        toast('请使用 Ctrl / Alt / Meta + 任意键', { kind: 'error' })
-        return
-      }
-
-      e.preventDefault()
-      e.stopPropagation()
-      setTreeHotkeyRecording(false)
-      controller.actions.setBranchTreeModalHotkey?.(hk)
-      toast(`快捷键已设置：${hk}`, { kind: 'success' })
-    }
-
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [treeHotkeyRecording, controller])
 
   const composerWidthPercent = normalizeComposerWidthPercent(settings?.composerWidthPercent)
   const composerMinRows = normalizeComposerMinRows(settings?.composerMinRows)
@@ -309,7 +267,6 @@ export function AppearanceSettingsPanel(props: { controller: any; loading: boole
   const branchTree = normalizeBranchTreeSettings((settings as any)?.branchTree)
   const branchTreeView = branchTree.view
   const branchTreeFollowSelected = branchTree.followSelected
-  const branchTreeModalHotkey = normalizeHotkeyString(branchTree.modalHotkey)
   const sidebarLayout = resolveSidebarLayout(settings)
   const deskHoverShowsRoleIcon = normalizeDeskHoverRoleIcon((settings as any)?.[DESK_HOVER_ROLE_ICON_SETTING_KEY])
   const favoriteHoverShowsRoleIcon = normalizeFavoriteHoverRoleIcon(
@@ -856,42 +813,8 @@ export function AppearanceSettingsPanel(props: { controller: any; loading: boole
               </Typography>
             </Stack>
 
-            <Stack direction="row" spacing={1} alignItems="center">
-              <TextField
-                size="small"
-                label="快捷键（打开模态窗）"
-                value={branchTreeModalHotkey || ''}
-                placeholder="未设置"
-                disabled={loading}
-                sx={{ flex: 1, minWidth: 0 }}
-                InputProps={{ readOnly: true }}
-              />
-              <Button
-                size="small"
-                variant={treeHotkeyRecording ? 'contained' : 'text'}
-                color={treeHotkeyRecording ? 'success' : 'inherit'}
-                onClick={() => setTreeHotkeyRecording((v) => !v)}
-                disabled={loading}
-              >
-                {treeHotkeyRecording ? '录制中…' : '录制'}
-              </Button>
-              <Button
-                size="small"
-                variant="text"
-                color="inherit"
-                onClick={() => controller.actions.setBranchTreeModalHotkey?.('')}
-                disabled={loading || !branchTreeModalHotkey}
-              >
-                清除
-              </Button>
-            </Stack>
-            {treeHotkeyRecording ? (
-              <Typography variant="caption" color="text.secondary">
-                按下组合键完成录制（建议 Ctrl/Alt/Meta + 任意键），按 Esc 取消。
-              </Typography>
-            ) : null}
             <Typography variant="caption" color="text.secondary">
-              “右侧面板”会挤压聊天内容；“悬浮模态窗”会覆盖在当前界面上方。
+              “右侧面板”会挤压聊天内容；“悬浮模态窗”会覆盖在当前界面上方。打开分支树模态窗的快捷键可在「快捷键」分类中配置。
             </Typography>
           </Stack>
         </SettingsSection>

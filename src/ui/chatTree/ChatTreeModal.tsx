@@ -378,7 +378,7 @@ export const ChatTreeModal = React.memo(function ChatTreeModal(props: {
           },
         }}
       >
-        <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
+        <Box data-chat-tree-modal="float" sx={{ position: 'relative', width: '100%', height: '100%' }}>
           <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 3, display: 'flex', gap: 1 }}>
             <Tooltip
               title={

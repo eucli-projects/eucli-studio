@@ -160,3 +160,54 @@ describe('条目悬停图标开关', () => {
     expect(state.data.settings.favoriteHoverShowsRoleIcon).toBe(true)
   })
 })
+
+describe('快捷键动作', () => {
+  it('写入角色与工作区快捷键并持久化', () => {
+    const { state, saveMeta, emit, actions } = setup()
+
+    const r1 = actions.setHotkeyBinding('openRolesModal', 'alt+r')
+    const r2 = actions.setHotkeyBinding('openWorkspacesModal', 'alt+w')
+
+    expect(r1).toMatchObject({ ok: true, hotkey: 'Alt+R' })
+    expect(r2).toMatchObject({ ok: true, hotkey: 'Alt+W' })
+    expect(state.data.settings.hotkeys).toEqual({
+      openRolesModal: 'Alt+R',
+      openWorkspacesModal: 'Alt+W',
+      toggleBranchTreeModal: '',
+    })
+    expect(saveMeta).toHaveBeenCalledTimes(2)
+    expect(emit).toHaveBeenCalledTimes(2)
+  })
+
+  it('冲突时拒绝写入并提示占用来源', () => {
+    const state: any = { data: { settings: { hotkeys: { openRolesModal: 'Alt+R' } } }, draft: {} }
+    const emit = vi.fn()
+    const saveMeta = vi.fn(async () => {})
+    const showToast = vi.fn()
+    const actions = createAppearanceActions({
+      state,
+      emit,
+      saveMeta,
+      showToast,
+      currentRenderSafetyPolicy: () => 'original',
+    })
+
+    const res = actions.setHotkeyBinding('openWorkspacesModal', 'alt+r')
+    expect(res).toEqual({ ok: false, hotkey: 'Alt+R', conflictActionId: 'openRolesModal' })
+    expect(state.data.settings.hotkeys.openWorkspacesModal).toBeUndefined()
+    expect(saveMeta).not.toHaveBeenCalled()
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('打开角色模态窗'), { kind: 'error' })
+  })
+
+  it('设置与清空分支树快捷键时同步更新旧字段并兼容旧入口', () => {
+    const { state, actions } = setup({ branchTree: { modalHotkey: 'Ctrl+B' } })
+
+    actions.setHotkeyBinding('toggleBranchTreeModal', 'alt+t')
+    expect(state.data.settings.hotkeys.toggleBranchTreeModal).toBe('Alt+T')
+    expect(state.data.settings.branchTree.modalHotkey).toBe('Alt+T')
+
+    actions.setBranchTreeModalHotkey('')
+    expect(state.data.settings.hotkeys.toggleBranchTreeModal).toBe('')
+    expect(state.data.settings.branchTree.modalHotkey).toBe('')
+  })
+})

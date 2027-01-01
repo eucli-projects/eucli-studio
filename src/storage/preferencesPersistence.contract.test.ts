@@ -298,6 +298,36 @@ describe('客户端偏好保存/重载·设置往返', () => {
     })
   })
 
+  it('重启后快捷键绑定往返保持且不复活已清空的旧分支树热键', async () => {
+    const legacySettings: Record<string, any> = settingsFixture({
+      branchTree: { dir: 'lr', view: 'float', followSelected: true, modalHotkey: 'Ctrl+B' },
+    })
+    delete legacySettings.hotkeys
+    const storage = createHarness(legacySettings)
+    const { state, split } = await loadShellData(storage)
+
+    expect(state.data.settings.hotkeys).toEqual({
+      openRolesModal: '',
+      openWorkspacesModal: '',
+      toggleBranchTreeModal: 'Ctrl+B',
+    })
+
+    state.data.settings.hotkeys = {
+      openRolesModal: 'Alt+R',
+      openWorkspacesModal: 'Alt+W',
+      toggleBranchTreeModal: '',
+    }
+    state.data.settings.branchTree.modalHotkey = ''
+    await split.saveMetaOnly()
+
+    const data = await reloadAfterSave(storage)
+    expect(data.settings.hotkeys).toEqual({
+      openRolesModal: 'Alt+R',
+      openWorkspacesModal: 'Alt+W',
+      toggleBranchTreeModal: '',
+    })
+  })
+
   it('重启后 aiServices 的非 assist 本地键仍存在', async () => {
     const { storage } = await saveMutation((settings) => {
       settings.aiServices.localOnly = { enabled: true }

@@ -11,6 +11,9 @@ export type SettingsNavigationItem = {
   label: string
 }
 
+// 原 small 按钮自然高度约 31px，按 1.2 倍扩至 38px，兼顾点按舒适度与一屏可视数量。
+export const SETTINGS_NAV_ITEM_MIN_HEIGHT = 38
+
 // 标签是 UI 展示事实；分类的合法值与默认顺序由 domain 层统一维护。
 const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   tools: 'AI 工具管理',
@@ -28,6 +31,7 @@ const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   services: 'AI 微服务',
   eb: 'eucli-box连接设置',
   appearance: '客户端外观',
+  hotkeys: '快捷键',
   stickers: '表情包',
   commandSystem: '命令系统管理',
   access: '端口开放设置',

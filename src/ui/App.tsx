@@ -44,7 +44,13 @@ import { getColorThemeColors, resolveColorThemePreview } from '../domain/colorTh
 import { isTransparentChatBg, normalizeWallpaperSettings, wallpaperVeilAlpha } from '../domain/wallpaper'
 import { useWallpaperImage } from './wallpaper/useWallpaperImage'
 import { getRememberedEntityRoute, rememberEntityRoute } from '../domain/entityBrowserMemory'
-import type { HomeRoute } from '../domain/homeNavigation'
+import { homeRouteRootTab, type HomeRoute } from '../domain/homeNavigation'
+import {
+  hotkeyFromKeyEvent,
+  matchHotkeyAction,
+  resolveHotkeyBindings,
+  type HotkeyActionId,
+} from '../domain/hotkeys'
 import { sessionRefScopes } from '../domain/sessionRefScope'
 import { useSessionScrollNav } from './hooks/useSessionScrollNav'
 import { resolveSessionScrollTop, type SessionScrollIntent } from './scroll/sessionScrollNav'
@@ -184,6 +190,7 @@ export function AiChatApp(props: {
       onReleaseRefresh={onReleaseRefresh}
       tab={settingsTab}
       onTabChange={setSettingsTab}
+      visible={page === 'settings'}
       dataDirectory={dataDirectory}
       eucliBoxConnection={eucliBoxConnection}
     />
@@ -195,6 +202,7 @@ export function AiChatApp(props: {
     onReleaseRefresh,
     settingsTab,
     setSettingsTab,
+    page,
     dataDirectory,
     eucliBoxConnection,
   ])
@@ -781,6 +789,57 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     favoriteFolderNav,
     favoriteLevel,
   })
+
+  // 统一全局快捷键调度器：所有已登记的全局动作在此集中路由（类型穷尽约束，新增动作不会漏接）。
+  const hotkeyBindings = React.useMemo(
+    () => resolveHotkeyBindings(data?.settings),
+    [appDataVersion, settingsVersion, data?.settings],
+  )
+  const hasAnyGlobalHotkey = Object.values(hotkeyBindings).some(Boolean)
+  const dispatchGlobalHotkey = useEvent((actionId: HotkeyActionId) => {
+    if (s.modal) return
+    const handlers: Record<HotkeyActionId, () => void> = {
+      openRolesModal: () => {
+        if (entityBrowserOpen && homeRouteRootTab(entityBrowserRoute) === 'roles') {
+          setEntityBrowserOpen(false)
+          return
+        }
+        if (favoritesOpen) setFavoritesOpen(false)
+        if (runningSessionsOpen) setRunningSessionsOpen(false)
+        navProps.navControlsProps.onOpenRoles()
+      },
+      openWorkspacesModal: () => {
+        if (entityBrowserOpen && homeRouteRootTab(entityBrowserRoute) === 'workspaces') {
+          setEntityBrowserOpen(false)
+          return
+        }
+        if (favoritesOpen) setFavoritesOpen(false)
+        if (runningSessionsOpen) setRunningSessionsOpen(false)
+        navProps.navControlsProps.onOpenWorkspaces()
+      },
+      toggleBranchTreeModal: () => {
+        if (!isChatView && !chatTree.treeOpen) return
+        if (entityBrowserOpen) setEntityBrowserOpen(false)
+        chatTree.toggleTreeModal()
+      },
+    }
+    handlers[actionId]()
+  })
+  React.useEffect(() => {
+    if (page !== 'chat' || !hasAnyGlobalHotkey) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || (e as any).isComposing) return
+      const cur = hotkeyFromKeyEvent(e)
+      if (!cur) return
+      const actionId = matchHotkeyAction(hotkeyBindings, cur)
+      if (!actionId) return
+      e.preventDefault()
+      e.stopPropagation()
+      dispatchGlobalHotkey(actionId)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [page, hasAnyGlobalHotkey, hotkeyBindings, dispatchGlobalHotkey])
 
   const hasActiveChat = !!activeChat
   const composerProps = useWorkspaceComposerProps({
