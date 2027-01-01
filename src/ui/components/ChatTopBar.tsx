@@ -42,7 +42,7 @@ export function ChatTopBar(props: {
       >
         {page === 'settings' ? (
           <>
-            <IconButton onClick={onCloseSettings} size="small">
+            <IconButton aria-label="返回聊天" onClick={onCloseSettings} size="small">
               <ChevronLeftIcon fontSize="small" />
             </IconButton>
 

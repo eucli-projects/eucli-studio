@@ -78,6 +78,20 @@ describe('normalizeComposerToolsLayout', () => {
     ])
     expect(layout.inline).not.toContain('global-prompts')
   })
+
+  it('默认将当前角色与当前工作区放在工具条直显区，并向旧布局自动补位', () => {
+    expect(COMPOSER_TOOLS_DEFAULT_LAYOUT.inline).toContain('current-role')
+    expect(COMPOSER_TOOLS_DEFAULT_LAYOUT.inline).toContain('current-workspace')
+
+    const legacy = normalizeComposerToolsLayout({
+      inline: ['image-picker', 'model-switch'],
+      menu: ['clean-reasoning'],
+    })
+    expect(legacy.inline).toContain('current-role')
+    expect(legacy.inline).toContain('current-workspace')
+    expect(legacy.menu).not.toContain('current-role')
+    expect(legacy.menu).not.toContain('current-workspace')
+  })
 })
 
 describe('composerToolArea', () => {

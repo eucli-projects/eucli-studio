@@ -21,6 +21,9 @@ export type ChatMeta = {
   // contextTokens 是这条会话已使用的上下文规模，与消息行、输入框同一口径
   // （最后一条带真值的消息）。0 表示上游没有真值，不在列表层估算。
   contextTokens: number
+  // messageHourCounts 是按 UTC 整点小时桶（floor(epochMs / 3_600_000)）聚合的消息条数，
+  // 供主页活跃热力图无需扫描会话正文即可按本地自然日精确统计。
+  messageHourCounts?: Record<string, number>
   // partial 表示这份 meta 来自「消息窗口」而不是整份会话：
   // 条数与摘要都是窗口切片的事实，绝不能拿来覆盖索引里的列表事实。
   partial?: boolean
@@ -96,6 +99,35 @@ function messagePreview(message: any): string {
   return ''
 }
 
+function buildMessageHourCountsFromMessages(messages: any[], fallbackMs: number): Record<string, number> | undefined {
+  if (!messages.length) return undefined
+  const out: Record<string, number> = {}
+  let total = 0
+  for (const msg of messages) {
+    const ts = normalizeTimeMs(msg?.createdAt, normalizeTimeMs(msg?.updatedAt, fallbackMs))
+    if (!Number.isFinite(ts) || ts <= 0) continue
+    const key = String(Math.floor(ts / 3_600_000))
+    out[key] = (out[key] || 0) + 1
+    total += 1
+  }
+  return total > 0 ? out : undefined
+}
+
+function normalizeMessageHourCounts(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, number> = {}
+  let hasEntry = false
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const trimmed = key.trim()
+    if (!/^-?\d+$/.test(trimmed)) continue
+    const count = Math.floor(Number(val) || 0)
+    if (count <= 0) continue
+    out[trimmed] = count
+    hasEntry = true
+  }
+  return hasEntry ? out : undefined
+}
+
 export function chatMetaFromChat(chat: any, fallbackTitle = '新聊天'): ChatMeta | null {
   if (!chat || typeof chat !== 'object') return null
   const id = normalizeWhitespace(chat.id)
@@ -108,6 +140,7 @@ export function chatMetaFromChat(chat: any, fallbackTitle = '新聊天'): ChatMe
   const updatedAt = normalizeTimeMs(chat.updatedAt, createdAt)
   const runSummary = chatSessionRunSummaryFromChat(chat)
   const hasPending = runSummary.status === 'running'
+  const messageHourCounts = buildMessageHourCountsFromMessages(messages, updatedAt || createdAt)
   return {
     id,
     title: normalizeWhitespace(chat.title) || fallbackTitle,
@@ -120,6 +153,7 @@ export function chatMetaFromChat(chat: any, fallbackTitle = '新聊天'): ChatMe
     runStatusChangedAt: Number(runSummary.changedAt || updatedAt || createdAt || 0),
     listAnchorAt: chatListAnchorForChat(chat),
     contextTokens: latestContextTokens(messages),
+    ...(messageHourCounts ? { messageHourCounts } : {}),
     ...(chat.windowPartial === true ? { partial: true } : {}),
   }
 }
@@ -132,6 +166,7 @@ export function normalizeChatMeta(raw: any, fallbackId = '', fallbackTitle = '�
   const updatedAt = Number((obj as any).updatedAt || 0) || Number(fallbackUpdatedAt || 0) || createdAt
   const runStatus = normalizeChatSessionRunStatus((obj as any).runStatus || (obj as any).status)
   const hasPending = runStatus === 'running'
+  const messageHourCounts = normalizeMessageHourCounts((obj as any).messageHourCounts)
   return {
     id,
     title: normalizeWhitespace((obj as any).title) || fallbackTitle,
@@ -144,6 +179,7 @@ export function normalizeChatMeta(raw: any, fallbackId = '', fallbackTitle = '�
     runStatusChangedAt: Number((obj as any).runStatusChangedAt || (obj as any).statusChangedAt || updatedAt || createdAt || 0) || updatedAt,
     listAnchorAt: chatListAnchorForIndex(obj, createdAt, updatedAt),
     contextTokens: normalizeMessageContextTokens((obj as any).contextTokens),
+    ...(messageHourCounts ? { messageHourCounts } : {}),
     ...((obj as any).partial === true ? { partial: true } : {}),
   }
 }

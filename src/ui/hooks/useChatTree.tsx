@@ -3,7 +3,6 @@ import { isAssistantGenerating } from '../../domain/assistantRunState'
 import { activeRunCardForAssistantMessage, isStaleAssistantPlaceholder } from '../../domain/chatMessageDisplay'
 import { buildChatTreeLayout } from '../chatTree/chatTreeLayout'
 import { graphAsMessages } from '../../protocol/sessionGraphContract'
-import { hotkeyFromKeyEvent, normalizeHotkeyString } from '../utils/hotkeys'
 import { clampNum } from '../utils/numbers'
 import {
   BRANCH_TREE_DIR_OPTIONS,
@@ -65,7 +64,6 @@ export function useChatTree(deps: {
   const savedTree = normalizeBranchTreeSettings((data?.settings as any)?.branchTree)
   const savedTreeDir = savedTree.dir
   const savedTreeView = savedTree.view
-  const savedTreeModalHotkey = normalizeHotkeyString(savedTree.modalHotkey)
   const savedTreeFollowSelected = savedTree.followSelected
 
   const [treeOpen, setTreeOpen] = React.useState(false)
@@ -643,33 +641,16 @@ export function useChatTree(deps: {
     jumpToMessage,
     closeTreeModal,
   })
-  // 全局：快捷键打开/关闭“分支树模态窗”（不改变默认显示方式）
-  React.useEffect(() => {
-    if (page !== 'chat') return
-    const hk = String(savedTreeModalHotkey || '').trim()
-    if (!hk) return
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if ((e as any).isComposing) return
-      const cur = hotkeyFromKeyEvent(e)
-      if (!cur || cur !== hk) return
-
-      e.preventDefault()
-      e.stopPropagation()
-
-      if (treeOpen && effectiveTreeView === 'float') {
-        closeTreeModal(true)
-        return
-      }
-
-      setTreeViewOverride('float')
-      setTreeOpen(true)
+  // 供统一全局快捷键调度器调用：以悬浮模态窗打开或关闭分支树（不改默认显示方式）。
+  const toggleTreeModal = useEvent(() => {
+    if (treeOpen && effectiveTreeView === 'float') {
+      closeTreeModal(true)
+      return
     }
-
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [page, savedTreeModalHotkey, treeOpen, effectiveTreeView, closeTreeModal])
+    setTreeViewOverride('float')
+    setTreeOpen(true)
+  })
 
   // 打开分支树时：让视角先落在“当前选中节点”上（默认取当前分支 head）
   React.useEffect(() => {
@@ -796,6 +777,7 @@ export function useChatTree(deps: {
     onTreeSplitterPointerDown,
     onTreeSplitterPointerMove,
     closeTreeModal,
+    toggleTreeModal,
     endTreeDrag,
     onTreePointerDown,
     onTreePointerMove,

@@ -17,6 +17,7 @@ export type SettingsTabValue =
   | 'services'
   | 'eb'
   | 'appearance'
+  | 'hotkeys'
   | 'stickers'
   | 'commandSystem'
   | 'access'
@@ -41,6 +42,7 @@ export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'services',
   'eb',
   'appearance',
+  'hotkeys',
   'stickers',
   'commandSystem',
   'access',

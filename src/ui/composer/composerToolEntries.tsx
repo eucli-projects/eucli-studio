@@ -11,11 +11,13 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import { HookPromptSelector } from '../components/HookPromptSelector'
 import { FitTextLabel } from '../components/FitTextLabel'
+import { EntityAvatar } from '../components/avatar/EntityAvatar'
 import type { MoreActionsMenuItem } from '../components/MoreActionsMenu'
 import { hookPromptSelectionLabel, type HookPromptLibrary, type HookPromptSelectionMode } from '../../domain/hookPrompt'
 import { PROMPT_SCOPE_LABELS, promptScopeLibraryTitle, type PromptScope } from '../../domain/promptLibrary'
 import type { ComposerToolId, ComposerToolsLayout } from '../../domain/composerToolsLayout'
 import type { TaskScope } from '../../domain/taskTree'
+import { workspaceIconImageSrc } from '../../domain/workspaceIcon'
 
 // 输入区工具条按钮的两种形态：直显（inline）与更多菜单里的一行（menuItem）。
 // 布局只决定顺序与位置；每种形态与它的可用性判断都归条目自己，
@@ -33,9 +35,13 @@ export type ComposerToolEntry = {
 export type ComposerToolEntriesContext = {
   loading: boolean
   activeRole: any
+  activeWorkspace: any
   hasActiveChat: boolean
   activeTargetKind: 'role' | 'workspace'
   roleSessionControlsEnabled: boolean
+
+  onOpenRoleEditor: () => void
+  onOpenWorkspaceEditor: () => void
 
   openImagePicker: (anchor: HTMLElement | null) => void
 
@@ -156,13 +162,33 @@ const composerContextButtonSx = {
   maxWidth: 120,
 }
 
+const composerEntityButtonSx = {
+  ...composerToolTextButtonSx,
+  maxWidth: 172,
+  px: 1,
+  gap: 0.625,
+  color: 'text.primary',
+  bgcolor: 'var(--studio-paper-muted)',
+  '&:hover': { bgcolor: 'var(--studio-primary-soft)', color: 'primary.main', border: 0 },
+}
+
+const composerEntityLabelSx = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  minWidth: 0,
+} as const
+
 export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Record<ComposerToolId, ComposerToolEntry> {
   const {
     loading,
     activeRole,
+    activeWorkspace,
     hasActiveChat,
     activeTargetKind,
     roleSessionControlsEnabled,
+    onOpenRoleEditor,
+    onOpenWorkspaceEditor,
     openImagePicker,
     hookPrompts,
     activeHookPromptMode,
@@ -204,6 +230,10 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
 
   const hookLibrary: HookPromptLibrary = hookPrompts.library || { presets: [] }
   const hookLabel = hookPromptSelectionLabel(hookLibrary, activeHookPromptMode, activeHookPromptPresetId, roleDefaultHookPromptPresetId)
+  const activeRoleName = String(activeRole?.name || '').trim() || '未命名角色'
+  const activeRoleAvatar = String(activeRole?.avatarImage || '').trim()
+  const activeWorkspaceName = String(activeWorkspace?.name || '').trim() || '未命名工作区'
+  const activeWorkspaceIcon = workspaceIconImageSrc(activeWorkspace?.icon)
   const modelButtonDisabled = loading || !activeRole || !providers.length
   const streamButtonDisabled = loading || chatSettingsStreamSaving || !roleSessionControlsEnabled || !hasActiveChat
   const permissionButtonDisabled = loading || chatSettingsPermissionSaving || !roleSessionControlsEnabled || !activeRole || !hasActiveChat
@@ -280,6 +310,68 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
         icon: <AddIcon fontSize="small" />,
         disabled: loading || !activeRole,
         onSelect: (anchor) => openImagePicker(anchor),
+      },
+    },
+
+    'current-role': {
+      hidden: !activeRole,
+      inline: (
+        <Tooltip title={`当前角色：${activeRoleName}（点击编辑设置）`}>
+          <span>
+            <Button
+              data-composer-tool="current-role"
+              aria-label={`当前角色：${activeRoleName}`}
+              onClick={onOpenRoleEditor}
+              disabled={loading || !activeRole}
+              size="small"
+              variant="text"
+              sx={composerEntityButtonSx}
+            >
+              <EntityAvatar kind="role" image={activeRoleAvatar} size={18} />
+              <Box component="span" sx={composerEntityLabelSx}>
+                {activeRoleName}
+              </Box>
+            </Button>
+          </span>
+        </Tooltip>
+      ),
+      menuItem: {
+        key: 'current-role',
+        label: `当前角色：${activeRoleName}`,
+        icon: <EntityAvatar kind="role" image={activeRoleAvatar} size={18} />,
+        disabled: loading || !activeRole,
+        onSelect: () => onOpenRoleEditor(),
+      },
+    },
+
+    'current-workspace': {
+      hidden: activeTargetKind !== 'workspace' || !activeWorkspace,
+      inline: (
+        <Tooltip title={`当前工作区：${activeWorkspaceName}（点击编辑设置）`}>
+          <span>
+            <Button
+              data-composer-tool="current-workspace"
+              aria-label={`当前工作区：${activeWorkspaceName}`}
+              onClick={onOpenWorkspaceEditor}
+              disabled={loading || !activeWorkspace}
+              size="small"
+              variant="text"
+              sx={composerEntityButtonSx}
+            >
+              <EntityAvatar kind="workspace" image={activeWorkspaceIcon} size={18} />
+              <Box component="span" sx={composerEntityLabelSx}>
+                {activeWorkspaceName}
+              </Box>
+            </Button>
+          </span>
+        </Tooltip>
+      ),
+      menuItem: {
+        key: 'current-workspace',
+        label: `当前工作区：${activeWorkspaceName}`,
+        icon: <EntityAvatar kind="workspace" image={activeWorkspaceIcon} size={18} />,
+        disabled: loading || !activeWorkspace,
+        onSelect: () => onOpenWorkspaceEditor(),
       },
     },
 

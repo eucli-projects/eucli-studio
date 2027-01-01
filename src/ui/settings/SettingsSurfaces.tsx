@@ -64,18 +64,32 @@ const settingsFormControlSx = {
   },
 }
 
+const SettingsSurfaceHostedContext = React.createContext(false)
+
+// 供设置页右侧统一外框挂载：由外框统一承担圆角裁切与外部阴影，
+// 内层 SettingsSurface 退化为无阴影、无重复底色的布局承托，杜绝滚动视口裁切出直角阴影残角。
+export function SettingsSurfaceHostProvider(props: { children: React.ReactNode }) {
+  return (
+    <SettingsSurfaceHostedContext.Provider value={true}>
+      {props.children}
+    </SettingsSurfaceHostedContext.Provider>
+  )
+}
+
 export function SettingsSurface(props: SurfaceProps) {
+  const hosted = React.useContext(SettingsSurfaceHostedContext)
   return (
     <Paper
       elevation={0}
+      data-settings-surface-hosted={hosted ? '1' : '0'}
       sx={[
         {
           p: { xs: 1.5, sm: 1.75 },
-          borderRadius: 3,
+          borderRadius: hosted ? 0 : 3,
           color: 'var(--studio-text-primary)',
-          bgcolor: 'var(--studio-settings-surface)',
+          bgcolor: hosted ? 'transparent' : 'var(--studio-settings-surface)',
           backgroundImage: 'none',
-          boxShadow: 'var(--studio-settings-surface-shadow)',
+          boxShadow: hosted ? 'none' : 'var(--studio-settings-surface-shadow)',
           ...settingsFormControlSx,
         },
         ...sxList(props.sx),

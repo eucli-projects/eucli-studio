@@ -98,15 +98,10 @@ node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-legacy" -
 
 目标：把本地隔离启动的 `eucli-box` 实例，通过 `--box-url` / `--box-key` 接入 `eucli-studio` 的测试数据目录，让本地侧车按真实连接身份启动。
 
-**第 1 步：准备并拉起隔离 `eucli-box` 实例**
+**第 1 步：定位 `eucli-box` 仓库并按其自身文档拉起隔离实例**
 
-```powershell
-# 1.1 在独立临时目录生成 studio-showcase 演示数据并记下输出的 accessKey
-$boxData = Join-Path $env:TEMP "eucli-box-showcase"
-go -C <eucli-box 仓库根>\.dev-tools run ./eucli-testdata generate --out $boxData --preset studio-showcase --json
-
-# 1.2 以独立数据目录与动态/显式端口拉起 eucli-box，记下监听端口与 accessKey
-```
+- 请先在当前工作区与本地环境中主动查找对应的 `eucli-box` 源码仓（**严禁硬编码本机路径，也不要假设其位于同级或固定相对路径**；若本地找不到该仓库，请立即停下来向用户报告并请用户指明位置）。
+- 定位到 `eucli-box` 后，查阅其自身的仓库文档（根 `README.md`、`docs/development.md` 及预览/造数/假供应商说明），按盒子侧最新官方方式拉起带预置数据与假供应商的隔离实例，取得其就绪监听地址（`url`）与访问密钥（`accessKey`）。
 
 **第 2 步：为 `eucli-studio` 生成测试数据并以隔离参数启动**
 

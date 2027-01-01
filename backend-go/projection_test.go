@@ -328,6 +328,69 @@ func TestSessionIndexCarriesContextTokens(t *testing.T) {
 	}
 }
 
+func TestSessionIndexCarriesMessageCountAndHourCounts(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/roles/developer/sessions" || r.Method != http.MethodGet {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{
+			map[string]any{
+				"id":           "session-with-hours",
+				"roleId":       "developer",
+				"title":        "跨天会话",
+				"messageCount": 14,
+				"messageHourCounts": map[string]any{
+					"497775": 6,
+					"497800": 8,
+				},
+				"createdAt":  "2026-10-14T15:00:00Z",
+				"updatedAt":  "2026-10-15T16:00:00Z",
+				"lastActive": "2026-10-15T16:00:00Z",
+			},
+			map[string]any{
+				"id":         "session-empty",
+				"roleId":     "developer",
+				"title":      "空会话",
+				"createdAt":  "2026-10-14T09:00:00Z",
+				"updatedAt":  "2026-10-14T09:00:00Z",
+				"lastActive": "2026-10-14T09:00:00Z",
+			},
+		}})
+	}))
+	defer server.Close()
+
+	store, err := newConfigStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("newConfigStore() error = %v", err)
+	}
+	if _, err := store.saveConnection(server.URL, "", false); err != nil {
+		t.Fatalf("save config error = %v", err)
+	}
+	projection := newProjectionService(store, newEBClient(store, testClientRelease()))
+
+	index, err := projection.sessionsIndexForRole(context.Background(), "developer")
+	if err != nil {
+		t.Fatalf("sessionsIndexForRole() error = %v", err)
+	}
+	metas := objectList(objectMap(index)["chatMetas"])
+	if len(metas) != 2 {
+		t.Fatalf("chatMetas = %#v", objectMap(index)["chatMetas"])
+	}
+	if got := intFromAnyOrZero(metas[0]["messageCount"]); got != 14 {
+		t.Fatalf("chatMeta.messageCount = %d, want 14", got)
+	}
+	hours := objectMap(metas[0]["messageHourCounts"])
+	if intFromAnyOrZero(hours["497775"]) != 6 || intFromAnyOrZero(hours["497800"]) != 8 {
+		t.Fatalf("chatMeta.messageHourCounts = %#v", metas[0]["messageHourCounts"])
+	}
+	if got := intFromAnyOrZero(metas[1]["messageCount"]); got != 0 {
+		t.Fatalf("empty chatMeta.messageCount = %d, want 0", got)
+	}
+	if metas[1]["messageHourCounts"] != nil {
+		t.Fatalf("empty chatMeta.messageHourCounts = %#v, want nil", metas[1]["messageHourCounts"])
+	}
+}
+
 func TestStableUpdatedAtUsesMaxPositiveValue(t *testing.T) {
 	if got := stableUpdatedAt(0, -1); got != 1 {
 		t.Fatalf("empty stable updatedAt = %d", got)

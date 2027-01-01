@@ -43,7 +43,14 @@ import type { ReleaseCandidatesViews, StudioBootstrap } from '../domain/release'
 import { getColorThemeColors, resolveColorThemePreview } from '../domain/colorTheme'
 import { isTransparentChatBg, normalizeWallpaperSettings, wallpaperVeilAlpha } from '../domain/wallpaper'
 import { useWallpaperImage } from './wallpaper/useWallpaperImage'
-import { defaultHomeRoute, type HomeRoute } from '../domain/homeNavigation'
+import { getRememberedEntityRoute, rememberEntityRoute } from '../domain/entityBrowserMemory'
+import { homeRouteRootTab, type HomeRoute } from '../domain/homeNavigation'
+import {
+  hotkeyFromKeyEvent,
+  matchHotkeyAction,
+  resolveHotkeyBindings,
+  type HotkeyActionId,
+} from '../domain/hotkeys'
 import { sessionRefScopes } from '../domain/sessionRefScope'
 import { useSessionScrollNav } from './hooks/useSessionScrollNav'
 import { resolveSessionScrollTop, type SessionScrollIntent } from './scroll/sessionScrollNav'
@@ -53,7 +60,7 @@ import { createStudioMuiTheme } from './colorThemeStyles'
 import { ShellFrame } from './surfaces/ShellFrame'
 import { TopBarSurface } from './surfaces/TopBarSurface'
 import { SidebarSurface } from './surfaces/SidebarSurface'
-import { HomeBrowserSurface } from './surfaces/HomeBrowserSurface'
+import { HomeSurface } from './surfaces/HomeSurface'
 import { SessionViewport } from './surfaces/SessionViewport'
 import { SettingsSurface } from './surfaces/SettingsSurface'
 import { OverlaySurface } from './surfaces/OverlaySurface'
@@ -183,6 +190,7 @@ export function AiChatApp(props: {
       onReleaseRefresh={onReleaseRefresh}
       tab={settingsTab}
       onTabChange={setSettingsTab}
+      visible={page === 'settings'}
       dataDirectory={dataDirectory}
       eucliBoxConnection={eucliBoxConnection}
     />
@@ -194,6 +202,7 @@ export function AiChatApp(props: {
     onReleaseRefresh,
     settingsTab,
     setSettingsTab,
+    page,
     dataDirectory,
     eucliBoxConnection,
   ])
@@ -427,11 +436,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   const sidebarVisible = page === 'chat'
 
   const [centerView, setCenterView] = React.useState<'auto' | 'chat' | 'home'>('auto')
-  const [homeRoute, setHomeRoute] = React.useState<HomeRoute>(() => defaultHomeRoute('roles'))
-  const lastHomeRootTabRef = React.useRef<'roles' | 'workspaces'>('roles')
-  const onHomeRouteChange = useEvent((next: HomeRoute) => {
-    if (next.kind === 'root') lastHomeRootTabRef.current = next.tab
-    setHomeRoute(next)
+  const [entityBrowserOpen, setEntityBrowserOpen] = React.useState(false)
+  const [entityBrowserRoute, setEntityBrowserRoute] = React.useState<HomeRoute>(() =>
+    getRememberedEntityRoute('roles'),
+  )
+  const onEntityBrowserRouteChange = useEvent((next: HomeRoute) => {
+    rememberEntityRoute(next)
+    setEntityBrowserRoute(next)
   })
   const switchSession = useEvent((chatId: any, options?: { force?: boolean }) => {
     const nextChatId = String(chatId || '').trim()
@@ -714,9 +725,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
   })
 
   const activeTargetCanCreate = activeTargetKind === 'workspace' ? !!(activeWorkspace && activeRole) : !!activeRole
-  const canCreateChat = isHomeView
-    ? homeRoute.kind === 'role-sessions' || homeRoute.kind === 'workspace-role-sessions' || activeTargetCanCreate
-    : activeTargetCanCreate
+  const canCreateChat = activeTargetCanCreate
   const runningSessions = React.useMemo(
     () => collectRunningSessions({ state: s, data }),
     [appDataVersion, runCardsVersion, activeChatListVersion, s, data],
@@ -756,10 +765,11 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     effectiveCenterView,
     isHomeView,
     setCenterView,
-    homeRoute,
-    setHomeRoute,
-    lastHomeRootTabRef,
-    onHomeRouteChange,
+    entityBrowserOpen,
+    setEntityBrowserOpen,
+    entityBrowserRoute,
+    setEntityBrowserRoute,
+    onEntityBrowserRouteChange,
     transparentChatBg,
     canCreateChat,
     chatTree,
@@ -779,6 +789,57 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     favoriteFolderNav,
     favoriteLevel,
   })
+
+  // 统一全局快捷键调度器：所有已登记的全局动作在此集中路由（类型穷尽约束，新增动作不会漏接）。
+  const hotkeyBindings = React.useMemo(
+    () => resolveHotkeyBindings(data?.settings),
+    [appDataVersion, settingsVersion, data?.settings],
+  )
+  const hasAnyGlobalHotkey = Object.values(hotkeyBindings).some(Boolean)
+  const dispatchGlobalHotkey = useEvent((actionId: HotkeyActionId) => {
+    if (s.modal) return
+    const handlers: Record<HotkeyActionId, () => void> = {
+      openRolesModal: () => {
+        if (entityBrowserOpen && homeRouteRootTab(entityBrowserRoute) === 'roles') {
+          setEntityBrowserOpen(false)
+          return
+        }
+        if (favoritesOpen) setFavoritesOpen(false)
+        if (runningSessionsOpen) setRunningSessionsOpen(false)
+        navProps.navControlsProps.onOpenRoles()
+      },
+      openWorkspacesModal: () => {
+        if (entityBrowserOpen && homeRouteRootTab(entityBrowserRoute) === 'workspaces') {
+          setEntityBrowserOpen(false)
+          return
+        }
+        if (favoritesOpen) setFavoritesOpen(false)
+        if (runningSessionsOpen) setRunningSessionsOpen(false)
+        navProps.navControlsProps.onOpenWorkspaces()
+      },
+      toggleBranchTreeModal: () => {
+        if (!isChatView && !chatTree.treeOpen) return
+        if (entityBrowserOpen) setEntityBrowserOpen(false)
+        chatTree.toggleTreeModal()
+      },
+    }
+    handlers[actionId]()
+  })
+  React.useEffect(() => {
+    if (page !== 'chat' || !hasAnyGlobalHotkey) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || (e as any).isComposing) return
+      const cur = hotkeyFromKeyEvent(e)
+      if (!cur) return
+      const actionId = matchHotkeyAction(hotkeyBindings, cur)
+      if (!actionId) return
+      e.preventDefault()
+      e.stopPropagation()
+      dispatchGlobalHotkey(actionId)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [page, hasAnyGlobalHotkey, hotkeyBindings, dispatchGlobalHotkey])
 
   const hasActiveChat = !!activeChat
   const composerProps = useWorkspaceComposerProps({
@@ -899,7 +960,13 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             composer={composerElement}
           />
 
-          <HomeBrowserSurface {...navProps.homeBrowserProps} />
+          <HomeSurface
+            visible={isHomeView}
+            transparentChatBg={transparentChatBg}
+            controller={controller}
+            onOpenRoleSession={navProps.entityBrowserDialogProps.onOpenRoleSession}
+            onOpenWorkspaceSession={navProps.entityBrowserDialogProps.onOpenWorkspaceSession}
+          />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。 */}
           <OverlaySurface
@@ -907,6 +974,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             messageMenus={overlay.overlayMessageMenus}
             composerControls={overlay.overlayComposerControls}
             rolePicker={overlay.overlayRolePicker}
+            entityBrowser={overlay.overlayEntityBrowser}
             favorites={overlay.overlayFavorites}
             contextMenus={overlay.overlayContextMenus}
             favoriteDialogs={overlay.overlayFavoriteDialogs}

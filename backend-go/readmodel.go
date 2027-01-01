@@ -349,7 +349,7 @@ func sessionIndexRevision(index map[string]any) int64 {
 		values = append(values, id, toStringValue(updated[id]), toStringValue(versions[id]))
 	}
 	for _, meta := range objectList(index["chatMetas"]) {
-		values = append(values, stringField(meta, "title"), stringField(meta, "lastMessagePreview"))
+		values = append(values, stringField(meta, "title"), stringField(meta, "lastMessagePreview"), toStringValue(meta["messageCount"]))
 	}
 	return revisionHash(values...)
 }

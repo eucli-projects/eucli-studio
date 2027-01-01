@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useRenderProbe } from '../../diagnostics/renderProbe'
 import { ChatContextMenus } from '../dialogs/ChatContextMenus'
+import { EntityBrowserDialog } from '../dialogs/EntityBrowserDialog'
 import { FavoritesDialog } from '../dialogs/FavoritesDialog'
 import { ChatSessionDialogs } from '../dialogs/ChatSessionDialogs'
 import { FavoriteFoldersDialogs } from '../dialogs/FavoriteFoldersDialogs'
@@ -17,6 +18,7 @@ export type OverlaySurfaceProps = {
   messageMenus: React.ComponentProps<typeof MessageMenusDialogs>
   composerControls: React.ComponentProps<typeof ComposerControlsPopovers>
   rolePicker: React.ComponentProps<typeof RolePickerPopover>
+  entityBrowser: React.ComponentProps<typeof EntityBrowserDialog>
   favorites: React.ComponentProps<typeof FavoritesDialog>
   contextMenus: React.ComponentProps<typeof ChatContextMenus>
   favoriteDialogs: React.ComponentProps<typeof FavoriteFoldersDialogs>
@@ -33,6 +35,7 @@ export const OverlaySurface = React.memo(function OverlaySurface(props: OverlayS
       <MessageMenusDialogs {...props.messageMenus} />
       <ComposerControlsPopovers {...props.composerControls} />
       <RolePickerPopover {...props.rolePicker} />
+      <EntityBrowserDialog {...props.entityBrowser} />
       <FavoritesDialog {...props.favorites} />
       <ChatContextMenus {...props.contextMenus} />
       <FavoriteFoldersDialogs {...props.favoriteDialogs} />

@@ -6,6 +6,8 @@
 
 export const COMPOSER_TOOL_IDS = [
   'image-picker',
+  'current-role',
+  'current-workspace',
   'hook-prompt',
   'model-switch',
   'reasoning-effort',
@@ -35,6 +37,8 @@ export type ComposerToolMeta = {
 
 export const COMPOSER_TOOL_META: readonly ComposerToolMeta[] = [
   { id: 'image-picker', name: '添加图片', description: '选择图片放进草稿' },
+  { id: 'current-role', name: '当前角色', description: '显示当前角色，点击打开角色设置' },
+  { id: 'current-workspace', name: '当前工作区', description: '显示当前工作区，点击打开工作区设置' },
   { id: 'hook-prompt', name: 'hook 提示词', description: '本会话的 hook 提示词预设' },
   { id: 'model-switch', name: '模型切换', description: '上一个 / 当前模型 / 下一个' },
   { id: 'reasoning-effort', name: '思考等级', description: '本会话的思考等级' },
@@ -61,6 +65,8 @@ export type ComposerToolsLayout = {
 export const COMPOSER_TOOLS_DEFAULT_LAYOUT: ComposerToolsLayout = {
   inline: [
     'image-picker',
+    'current-role',
+    'current-workspace',
     'hook-prompt',
     'model-switch',
     'reasoning-effort',

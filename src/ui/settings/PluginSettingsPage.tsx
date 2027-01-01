@@ -10,6 +10,7 @@ import { readSettingsPanelState, type SettingsPanelState } from './settingsPanel
 import { mergeSettingsNavigationItems, resolveSettingsTab, type SettingsTabValue } from './settingsNavigation'
 import { AiServicesSettingsPanel } from './AiServicesSettingsPanel'
 import { AppearanceSettingsPanel } from './AppearanceSettingsPanel'
+import { HotkeysSettingsPanel } from './HotkeysSettingsPanel'
 import { DataSettingsPanel, type AiChatDataDirectory } from './DataSettingsPanel'
 import { SessionSettingsPanel } from './SessionSettingsPanel'
 import { StickersSettingsPanel } from './StickersSettingsPanel'
@@ -44,12 +45,13 @@ type PluginSettingsPageProps = {
   onReleaseRefresh: (kind?: string) => Promise<void> | void
   tab: SettingsTabSelection
   onTabChange: (tab: SettingsTabValue) => void
+  visible?: boolean
   dataDirectory?: AiChatDataDirectory
   eucliBoxConnection?: AiChatEucliBoxConnection
 }
 
 export function PluginSettingsPage(props: PluginSettingsPageProps) {
-  const { controller, bootstrap, perfLog, releaseViews, onReleaseRefresh, tab, onTabChange, dataDirectory, eucliBoxConnection } = props
+  const { controller, bootstrap, perfLog, releaseViews, onReleaseRefresh, tab, onTabChange, visible = true, dataDirectory, eucliBoxConnection } = props
 
   // 壳层只订阅导航排序与透明背景这类全局设置；实体数据由各面板宿主自行订阅。
   useScopedUiVersions(controller, SETTINGS_PAGE_CHROME_REFRESH_SCOPES)
@@ -100,6 +102,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     }
 
     if (value === 'appearance') return <AppearanceSettingsPanel controller={controller} loading={state.loading} data={state.data} draft={state.draft} />
+    if (value === 'hotkeys') return <HotkeysSettingsPanel controller={controller} loading={state.loading} data={state.data} active={visible && activeTab === 'hotkeys'} />
     if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} toolAutoAsyncConfig={state.toolAutoAsyncConfig} toolParallelLimitConfig={state.toolParallelLimitConfig} />
     if (value === 'data') return <DataSettingsPanel dataDirectory={dataDirectory} loading={state.loading} />
     if (value === 'workspaces') return (

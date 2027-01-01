@@ -18,6 +18,15 @@ export function defaultHomeRoute(tab: HomeRootTab = 'roles'): HomeRoute {
   return { kind: 'root', tab }
 }
 
+/** 派生任意浏览路由归属的顶层页签（角色 / 工作区）。 */
+export function homeRouteRootTab(route: HomeRoute): HomeRootTab {
+  if (route.kind === 'root') {
+    return route.tab === 'workspaces' ? 'workspaces' : 'roles'
+  }
+  if (route.kind === 'role-sessions') return 'roles'
+  return 'workspaces'
+}
+
 /**
  * 纯派生校准：当正在浏览的角色或工作区被删除（或角色从工作区注销）时，
  * 自动退回到最近的有效祖先层级，无需借助 effect 修正。

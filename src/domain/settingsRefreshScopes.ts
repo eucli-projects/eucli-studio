@@ -57,6 +57,7 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
   services: [APP_DATA, SETTINGS, entity('providers'), entity('modelGroups')],
   eb: [],
   appearance: [APP_DATA, SETTINGS],
+  hotkeys: [APP_DATA, SETTINGS],
   stickers: [APP_DATA, SETTINGS],
   commandSystem: [],
   access: [APP_DATA, entity('accessSettings')],

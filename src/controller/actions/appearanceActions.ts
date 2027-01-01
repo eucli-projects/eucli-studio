@@ -27,6 +27,13 @@ import {
   normalizeBranchTreeSettings,
   normalizeBranchTreeView,
 } from '../../domain/branchTree'
+import {
+  HOTKEYS_SETTING_KEY,
+  applyHotkeyBinding,
+  hotkeyActionDefinition,
+  isHotkeyActionId,
+  resolveHotkeyBindings,
+} from '../../domain/hotkeys'
 import { normalizeSettingsNavOrder } from '../../domain/settingsNavigation'
 import { normalizeReasoningDisplayMode, normalizeReasoningRenderEnabled } from '../../domain/reasoningDisplay'
 import {
@@ -88,6 +95,28 @@ export function createAppearanceActions(deps: {
     const next = normalizeBranchTreeSettings((state.data.settings as any).branchTree)
     ;(state.data.settings as any).branchTree = next
     return next
+  }
+
+  // 快捷键绑定写入唯一入口：统一经过域层归一化与冲突检测；
+  // 分支树模态窗快捷键同步镜像到 legacy `branchTree.modalHotkey`，避免新旧字段脱节。
+  const setHotkeyBinding = (actionId: any, hotkey: any) => {
+    if (!state.data || !isHotkeyActionId(actionId)) return { ok: false as const, hotkey: '' }
+    if (!state.data.settings || typeof state.data.settings !== 'object') state.data.settings = {} as any
+    const current = resolveHotkeyBindings(state.data.settings)
+    const result = applyHotkeyBinding(current, actionId, hotkey)
+    if (!result.ok) {
+      const conflictLabel = hotkeyActionDefinition(result.conflictActionId).label
+      showToast?.(`快捷键 ${result.hotkey} 已被「${conflictLabel}」占用`, { kind: 'error' })
+      return result
+    }
+    ;(state.data.settings as any)[HOTKEYS_SETTING_KEY] = result.bindings
+    if (actionId === 'toggleBranchTreeModal') {
+      const branchTree = currentBranchTree()
+      if (branchTree) branchTree.modalHotkey = result.hotkey
+    }
+    persistMeta()
+    notifySettings()
+    return result
   }
 
   // 配色草稿：设置页未保存的编辑层。首次操作时从当前设置克隆；保存按单个预设物化落盘。
@@ -348,13 +377,8 @@ export function createAppearanceActions(deps: {
       persistMeta()
       notifySettings()
     },
-    setBranchTreeModalHotkey: (hotkey: any) => {
-      const branchTree = currentBranchTree()
-      if (!branchTree) return
-      branchTree.modalHotkey = normalizeBranchTreeSettings({ modalHotkey: hotkey }).modalHotkey
-      persistMeta()
-      notifySettings()
-    },
+    setHotkeyBinding,
+    setBranchTreeModalHotkey: (hotkey: any) => setHotkeyBinding('toggleBranchTreeModal', hotkey),
     setSettingsNavOrder: (order: any) => {
       if (!state.data || !Array.isArray(order)) return
       if (!state.data.settings || typeof state.data.settings !== 'object') state.data.settings = {} as any

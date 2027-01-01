@@ -233,6 +233,37 @@ func intFromAnyOrZero(value any) int {
 	return 0
 }
 
+func intMapFromAny(value any) map[string]any {
+	raw, ok := value.(map[string]any)
+	if !ok || len(raw) == 0 {
+		if typed, ok := value.(map[string]int); ok && len(typed) > 0 {
+			out := make(map[string]any, len(typed))
+			for key, count := range typed {
+				k := strings.TrimSpace(key)
+				if k != "" && count > 0 {
+					out[k] = count
+				}
+			}
+			if len(out) > 0 {
+				return out
+			}
+		}
+		return nil
+	}
+	out := make(map[string]any, len(raw))
+	for key, item := range raw {
+		k := strings.TrimSpace(key)
+		count := intFromAnyOrZero(item)
+		if k != "" && count > 0 {
+			out[k] = count
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func uint64FromAnyOrZero(value any) uint64 {
 	switch typed := value.(type) {
 	case float64:

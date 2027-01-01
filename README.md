@@ -8,7 +8,7 @@
 
 ## 场景速查（先用现成工具，不另起炉灶）
 
-- **本地看桌面效果 / 联调**：用 [dev-preview](.dev-tools/dev-preview/README.md) 一键拉起隔离桌面实例（支持自动灌数、直连 `eucli-box` 与静默模式），不散装起进程。
+- **本地启动 Web UI / 桌面预览联调**：凡拉起 Web UI 或桌面预览实例（[dev-preview](.dev-tools/dev-preview/README.md)）用于真实交互测试，须**先主动定位本地 `eucli-box` 源码仓并按其自身文档拉起隔离盒子（含造数与假供应商），再自动连接本视窗**；严禁硬编码本机路径或默认两仓处于同级/固定相对路径，找不到 `eucli-box` 仓库时直接停下来向用户报告（完整约定见 [docs/development.md](docs/development.md)）。
 - **造客户端测试数据**：应用级客户端数据优先用 [eucli-testdata（应用端）](.dev-tools/eucli-testdata/README.md)（纯 Go 底座造数见 [cmd/eucli-testdata](.dev-tools/cmd/eucli-testdata/README.md)），缺场景往生成器里补，不手拼假配置。
 - **改动验收**：统一经 [run-actions](.dev-tools/cmd/run-actions/README.md) 驱动 `eucli-run.json` 动作（轻检跑本机 `verify-static` / `verify-unit` / `verify-fast`，重型真机 `verify-instances` / `verify-all` 默认经 [ci-route](.dev-tools/cmd/ci-route/README.md) 走云端 CI）。
 
