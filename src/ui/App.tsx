@@ -770,7 +770,6 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
     switchSession,
     chatSwitch,
     activeChatId,
-    activeRoleId,
     setFavoritesOpen,
     setRunningSessionsOpen,
     jumpToRunningSession,
@@ -902,7 +901,7 @@ const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWor
             composer={composerElement}
           />
 
-          <HomeSurface {...navProps.homeSurfaceProps} />
+          <HomeSurface visible={isHomeView} transparentChatBg={transparentChatBg} />
 
           {/* 全局弹层区：刻意放在页面冻结子树之外。 */}
           <OverlaySurface

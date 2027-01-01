@@ -1,51 +1,22 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@mui/material'
 import { getColorThemeColors, resolveColorThemePreview } from '../../domain/colorTheme'
+import { formatHomeDate } from '../../domain/homeAmbience'
 import { createStudioMuiTheme } from '../colorThemeStyles'
 import { HomeSurface } from './HomeSurface'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
-const roles = [
-  { id: 'role-a', name: '架构师', avatarImage: '' },
-  { id: 'role-b', name: '文档审校', avatarImage: '' },
-]
-
-const workspaces = [
-  { id: 'ws-core', name: '核心研发工作区', directories: [{ path: '/core' }], registeredRoleIds: ['role-a', 'role-b'] },
-]
-
-const providers = [{ id: 'p1', name: 'OpenAI 供应商' }]
-
-const baseData = {
-  roles,
-  workspaces,
-  favorites: {
-    folders: [{ id: 'f1', name: '常用' }],
-    chatRefsByFolderId: {
-      f1: [{ targetKind: 'role', targetId: 'role-a', roleId: '', chatId: 'c1' }],
-    },
-  },
-  chatsByRole: {
-    'role-a': {
-      chatMetas: [
-        { id: 'c1', title: '系统架构方案', lastMessagePreview: '按模块拆分', updatedAt: 500 },
-      ],
-    },
-  },
-  chatsByWorkspace: {
-    'ws-core::role-a': {
-      chatMetas: [
-        { id: 'wc1', title: '工作区改造', lastMessagePreview: '验证数据流', updatedAt: 600 },
-      ],
-    },
-  },
+function collectInjectedCssText(): string {
+  return Array.from(document.head.querySelectorAll('style'))
+    .map((el) => el.textContent || '')
+    .join('\n')
 }
 
-describe('高颜值动效主页（HomeSurface）', () => {
+describe('纯色精致 Material 动态几何主页（HomeSurface）', () => {
   let host: HTMLDivElement | null = null
   let root: any = null
 
@@ -64,116 +35,105 @@ describe('高颜值动效主页（HomeSurface）', () => {
     host = null
   })
 
-  function mount(overrides: Partial<React.ComponentProps<typeof HomeSurface>> = {}) {
-    const subscribeScope = vi.fn(() => () => {})
-    const controller = {
-      getScopeVer: () => 0,
-      subscribeScope,
-      actions: {},
-    }
+  function mount(visible: boolean, transparentChatBg = false) {
     const theme = createStudioMuiTheme('light', getColorThemeColors(resolveColorThemePreview(undefined, null)))
-
-    const props: React.ComponentProps<typeof HomeSurface> = {
-      visible: true,
-      transparentChatBg: false,
-      controller,
-      data: baseData,
-      roles,
-      workspaces,
-      providers,
-      runningSessions: [],
-      activeRoleId: 'role-a',
-      formatModelRefText: () => 'claude-opus-5-5',
-      fmtTime: () => '17:20',
-      onQuickStartPrompt: vi.fn(),
-      onQuickCreateRoleSession: vi.fn(),
-      onOpenRoleSession: vi.fn(),
-      onOpenWorkspaceSession: vi.fn(),
-      onOpenRoleInModal: vi.fn(),
-      onOpenWorkspaceInModal: vi.fn(),
-      onOpenRolesModal: vi.fn(),
-      onOpenWorkspacesModal: vi.fn(),
-      onOpenRunningSessions: vi.fn(),
-      onOpenFavorites: vi.fn(),
-      onOpenProviders: vi.fn(),
-      onOpenSettings: vi.fn(),
-      ...overrides,
-    }
-
     act(() => {
       root.render(
         <ThemeProvider theme={theme}>
-          <HomeSurface {...props} />
+          <HomeSurface visible={visible} transparentChatBg={transparentChatBg} />
         </ThemeProvider>,
       )
     })
-
-    return { props, subscribeScope }
   }
 
-  it('隐藏态下直接不渲染且零订阅（不干扰聊天流式渲染预算）', () => {
-    const { subscribeScope } = mount({ visible: false })
+  it('隐藏态下完全不渲染（不在会话视图留下任何动画节点）', () => {
+    mount(false)
     expect(host!.querySelector('[data-home-surface="1"]')).toBeNull()
-    expect(subscribeScope).not.toHaveBeenCalled()
   })
 
-  it('展示问候区、快捷提问胶囊、最近会话、常用角色、工作区与实时态卡片，并支持全套交互', () => {
-    const { props } = mount()
+  it('呈现精致小巧的 6 单元 Material 几何形变构图与克制单行日期铭牌，无巨型标题且无任何工作入口', () => {
+    mount(true)
 
-    const rootEl = host!.querySelector('[data-home-surface="1"]') as HTMLElement
-    expect(rootEl).toBeTruthy()
-    expect(rootEl.textContent).toContain('继续对话')
-    expect(rootEl.textContent).toContain('系统架构方案')
-    expect(rootEl.textContent).toContain('工作区改造')
-    expect(rootEl.textContent).toContain('核心研发工作区')
+    const surface = host!.querySelector('[data-home-surface="1"]') as HTMLElement
+    expect(surface).toBeTruthy()
+    expect(surface.querySelector('[data-home-stage="1"]')).toBeTruthy()
 
-    // 1. 切换快捷提问目标角色 -> 输入问题 -> 点击发送
-    const roleChipB = rootEl.querySelector('[data-home-quick-role="role-b"]') as HTMLElement
-    expect(roleChipB).toBeTruthy()
-    act(() => roleChipB.click())
+    // 6 个精巧互锁的 Material 3 动态几何模块，全部为三次贝塞尔矢量路径，无背景巨型色块
+    const mosaic = surface.querySelector('[data-home-mosaic="1"]') as HTMLElement
+    expect(mosaic).toBeTruthy()
+    expect(mosaic.getAttribute('data-home-phase')).toBe('0')
 
-    const input = rootEl.querySelector('input[aria-label="快速开始新对话"]') as HTMLInputElement
-    expect(input).toBeTruthy()
+    const tiles = Array.from(mosaic.querySelectorAll('[data-home-tile]'))
+    expect(tiles.map((el) => el.getAttribute('data-home-tile'))).toEqual([
+      'emblem',
+      'shuttle',
+      'bloom',
+      'duet',
+      'arch',
+      'wave',
+    ])
+
+    const morphPaths = Array.from(mosaic.querySelectorAll('path[data-home-shape]')) as SVGPathElement[]
+    expect(morphPaths.length).toBeGreaterThanOrEqual(9)
+    for (const pathEl of morphPaths) {
+      expect(pathEl.getAttribute('d')?.startsWith('M ')).toBe(true)
+      expect(pathEl.closest('[aria-hidden="true"]')).toBeTruthy()
+    }
+
+    // 严禁巨型大字标题（h1 / h2），仅保留单行不换行小号日期事实铭牌
+    expect(surface.querySelector('h1, h2, h3')).toBeNull()
+    const dateEl = surface.querySelector('[data-home-date="1"]') as HTMLElement
+    expect(dateEl).toBeTruthy()
+    expect(window.getComputedStyle(dateEl).whiteSpace).toBe('nowrap')
+
+    const date = formatHomeDate(new Date())
+    expect((surface.textContent || '').replace(/\s+/g, '')).toBe(
+      `${date.dateStamp}${date.weekday}`.replace(/\s+/g, ''),
+    )
+
+    // 严禁任何工作型按钮或输入框
+    expect(surface.querySelectorAll('button, input, textarea, [role="button"]').length).toBe(0)
+  })
+
+  it('严格零渐变契约：DOM 行内样式、SVG 定义与注入的 CSS 样式表中均不得出现任何渐变', () => {
+    mount(true)
+    const surface = host!.querySelector('[data-home-surface="1"]') as HTMLElement
+    expect(surface).toBeTruthy()
+
+    expect(surface.querySelector('linearGradient, radialGradient')).toBeNull()
+    expect(/gradient\s*\(/i.test(surface.innerHTML)).toBe(false)
+
+    // 检查为 HomeSurface 注入的样式规则不含任何 linear-gradient / radial-gradient / conic-gradient
+    const homeStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((css) => css.includes('fw-home-') || css.includes('data-home-'))
+      .join('\n')
+    expect(/gradient\s*\(/i.test(homeStyles)).toBe(false)
+    expect(/gradient\s*\(/i.test(collectInjectedCssText())).toBe(false)
+  })
+
+  it('点击几何构图触发纯声明式色调与姿态编排涟漪切换，指针移动仅写视差变量不重渲染', () => {
+    mount(true)
+    const stage = host!.querySelector('[data-home-stage="1"]') as HTMLElement
+    const mosaic = host!.querySelector('[data-home-mosaic="1"]') as HTMLElement
+    expect(mosaic.getAttribute('data-home-phase')).toBe('0')
+
     act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-      setter?.call(input, '帮我审校文档结构')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
+      mosaic.click()
     })
+    expect(mosaic.getAttribute('data-home-phase')).toBe('1')
 
-    const sendBtn = rootEl.querySelector('button[aria-label="发送并开启新对话"]') as HTMLButtonElement
-    expect(sendBtn.disabled).toBe(false)
-    act(() => sendBtn.click())
-    expect(props.onQuickStartPrompt).toHaveBeenCalledWith('role-b', '帮我审校文档结构')
+    act(() => {
+      mosaic.click()
+    })
+    expect(mosaic.getAttribute('data-home-phase')).toBe('2')
 
-    // 2. 点击最近会话行（工作区会话 / 角色会话）
-    const wsSession = rootEl.querySelector('[data-home-recent-session="wc1"]') as HTMLElement
-    expect(wsSession).toBeTruthy()
-    act(() => wsSession.click())
-    expect(props.onOpenWorkspaceSession).toHaveBeenCalledWith('ws-core', 'role-a', 'wc1')
-
-    const roleSession = rootEl.querySelector('[data-home-recent-session="c1"]') as HTMLElement
-    expect(roleSession).toBeTruthy()
-    act(() => roleSession.click())
-    expect(props.onOpenRoleSession).toHaveBeenCalledWith('role-a', 'c1')
-
-    // 3. 点击角色卡片下钻到角色模态窗、点击工作区卡片下钻到工作区模态窗
-    const roleTile = rootEl.querySelector('[data-home-spotlight-role="role-b"]') as HTMLElement
-    act(() => roleTile.click())
-    expect(props.onOpenRoleInModal).toHaveBeenCalledWith('role-b')
-
-    const wsTile = rootEl.querySelector('[data-home-spotlight-workspace="ws-core"]') as HTMLElement
-    act(() => wsTile.click())
-    expect(props.onOpenWorkspaceInModal).toHaveBeenCalledWith('ws-core')
-
-    // 4. 点击状态脉冲三联卡（运行中 / 收藏夹 / 供应商）
-    const runningTile = rootEl.querySelector('[data-home-pulse-tile="running"]') as HTMLElement
-    const favTile = rootEl.querySelector('[data-home-pulse-tile="favorites"]') as HTMLElement
-    const providersTile = rootEl.querySelector('[data-home-pulse-tile="providers"]') as HTMLElement
-    act(() => runningTile.click())
-    act(() => favTile.click())
-    act(() => providersTile.click())
-    expect(props.onOpenRunningSessions).toHaveBeenCalledTimes(1)
-    expect(props.onOpenFavorites).toHaveBeenCalledTimes(1)
-    expect(props.onOpenProviders).toHaveBeenCalledTimes(1)
+    act(() => {
+      stage.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: window.innerWidth, clientY: 0 }),
+      )
+    })
+    expect(stage.style.getPropertyValue('--mx')).toBe('1.000')
+    expect(stage.style.getPropertyValue('--my')).toBe('-1.000')
   })
 })

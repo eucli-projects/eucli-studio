@@ -1,121 +1,34 @@
 import * as React from 'react'
-import { Box } from '@mui/material'
-import {
-  collectHomeOverviewStats,
-  collectRecentHomeSessions,
-  greetingForHour,
-} from '../../domain/homeDashboard'
-import type { RunningSessionEntry } from '../../domain/runningSessions'
-import { refreshScopes } from '../../domain/uiRefreshScope'
+import { Box, Typography } from '@mui/material'
+import { formatHomeDate } from '../../domain/homeAmbience'
 import { TOPBAR_H } from '../appConstants'
-import { colorMixVar } from '../colorThemeStyles'
-import { CustomScrollArea } from '../components/CustomScrollArea'
-import { useScopedUiVersion } from '../hooks/useScopedUiVersion'
-import { HomeBentoGrid } from './home/HomeBentoGrid'
-import { HomeHeroQuickStart } from './home/HomeHeroQuickStart'
+import { HOME_FLAT_TONES, HomeKineticMosaic } from './home/HomeShapes'
 import {
+  HOME_EMPHASIZED,
   HOME_KEYFRAMES_SX,
-  HOME_ORB_PRIMARY_NAME,
-  HOME_ORB_SECONDARY_NAME,
+  HOME_KF,
   HOME_REDUCED_MOTION_SX,
+  handleStageParallaxLeave,
+  handleStageParallaxMove,
 } from './home/homeMotion'
 
 export type HomeSurfaceProps = {
   visible: boolean
   transparentChatBg: boolean
-  controller: any
-  data: any
-  roles: readonly any[]
-  workspaces: readonly any[]
-  providers: readonly any[]
-  runningSessions: readonly RunningSessionEntry[]
-  activeRoleId: string
-  formatModelRefText: (modelRef: any) => string
-  fmtTime: (value: number) => string
-  onQuickStartPrompt: (roleId: string, promptText: string) => void
-  onQuickCreateRoleSession: (roleId: string) => void
-  onOpenRoleSession: (roleId: string, chatId: string) => void
-  onOpenWorkspaceSession: (workspaceId: string, roleId: string, chatId: string) => void
-  onOpenRoleInModal: (roleId: string) => void
-  onOpenWorkspaceInModal: (workspaceId: string) => void
-  onOpenRolesModal: () => void
-  onOpenWorkspacesModal: () => void
-  onOpenRunningSessions: () => void
-  onOpenFavorites: () => void
-  onOpenProviders: () => void
-  onOpenSettings: (tab?: any) => void
 }
 
-// 全新主页工作台表面：
-// - 隐藏态下零渲染、零范围订阅，确保聊天流式输出期间严格零唤醒；
-// - 全部色彩从当前主题 CSS 变量动态派生，兼容浅/深色、全部内置与自定义主题及透明壁纸；
-// - 无线条双层倒角（Double-Bezel）+ 环境光雾 + 指针追光 + 弹簧级交错入场动效。
+// 纯观赏主页（Material 3 Expressive 纯色微雕取向）：
+// - 100% 纯色扁平色调（严格零渐变、零阴影、零分割线），与客户端无线条纯色主题完全同源；
+// - 摒弃巨型色块与巨型标题，以精巧的 4×3 Material 几何形变微雕居中呼吸，四周保留充沛留白；
+// - 仅附一行极克制的小号等宽日期事实铭牌；
+// - 隐藏态直接卸载，不订阅任何业务范围，不放任何工作型按钮或输入框。
 export const HomeSurface = React.memo(function HomeSurface(props: HomeSurfaceProps) {
-  const {
-    visible,
-    transparentChatBg,
-    controller,
-    data,
-    roles,
-    workspaces,
-    providers,
-    runningSessions,
-    activeRoleId,
-    formatModelRefText,
-    fmtTime,
-    onQuickStartPrompt,
-    onQuickCreateRoleSession,
-    onOpenRoleSession,
-    onOpenWorkspaceSession,
-    onOpenRoleInModal,
-    onOpenWorkspaceInModal,
-    onOpenRolesModal,
-    onOpenWorkspacesModal,
-    onOpenRunningSessions,
-    onOpenFavorites,
-    onOpenProviders,
-    onOpenSettings,
-  } = props
-
-  const navVersion = useScopedUiVersion(controller, refreshScopes.navigation(), visible)
-  const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards(), visible)
-
-  const recentSessions = React.useMemo(
-    () =>
-      visible
-        ? collectRecentHomeSessions({
-            data,
-            roles,
-            workspaces,
-            runningSessions,
-            limit: 4,
-          })
-        : [],
-    [visible, data, roles, workspaces, runningSessions, navVersion, runCardsVersion],
-  )
-
-  const stats = React.useMemo(
-    () =>
-      visible
-        ? collectHomeOverviewStats({
-            data,
-            roles,
-            workspaces,
-            providers,
-            runningSessions,
-          })
-        : {
-            roleCount: 0,
-            workspaceCount: 0,
-            providerCount: 0,
-            runningCount: 0,
-            favoriteCount: 0,
-            sessionCount: 0,
-          },
-    [visible, data, roles, workspaces, providers, runningSessions, navVersion, runCardsVersion],
-  )
-
-  const greeting = React.useMemo(() => greetingForHour(new Date().getHours()), [visible])
+  const { visible, transparentChatBg } = props
+  const [phase, setPhase] = React.useState(0)
+  const date = React.useMemo(() => formatHomeDate(new Date()), [visible])
+  const onCyclePhase = React.useCallback(() => {
+    setPhase((prev) => (prev + 1) % 4)
+  }, [])
 
   if (!visible) return null
 
@@ -125,109 +38,82 @@ export const HomeSurface = React.memo(function HomeSurface(props: HomeSurfacePro
       sx={{
         position: 'absolute',
         inset: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        minWidth: 0,
-        minHeight: 0,
         overflow: 'hidden',
-        bgcolor: transparentChatBg ? 'transparent' : 'var(--studio-paper-muted)',
         ...HOME_KEYFRAMES_SX,
       }}
     >
-      {/* 柔和氛围双光球（固定于视口底层、pointer-events: none、纯 GPU 位移） */}
       <Box
-        aria-hidden="true"
+        data-home-stage="1"
+        onPointerMove={handleStageParallaxMove}
+        onPointerLeave={handleStageParallaxLeave}
         sx={{
           position: 'absolute',
           inset: 0,
-          pointerEvents: 'none',
           overflow: 'hidden',
-          zIndex: 0,
+          bgcolor: transparentChatBg ? 'transparent' : 'var(--studio-canvas)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pt: `${TOPBAR_H}px`,
+          pb: 3,
+          px: 3,
         }}
       >
-        <Box
-          sx={{
-            position: 'absolute',
-            top: '-14%',
-            right: '-6%',
-            width: { xs: 340, md: 520 },
-            height: { xs: 340, md: 520 },
-            borderRadius: '50%',
-            background: `radial-gradient(circle, ${colorMixVar('--studio-primary', 18)} 0%, transparent 68%)`,
-            filter: 'blur(36px)',
-            animation: `${HOME_ORB_PRIMARY_NAME} 24s ease-in-out infinite`,
-            ...HOME_REDUCED_MOTION_SX,
-          }}
+        <HomeKineticMosaic
+          phase={phase}
+          onCyclePhase={onCyclePhase}
+          transparentChatBg={transparentChatBg}
         />
-        <Box
-          sx={{
-            position: 'absolute',
-            bottom: '-18%',
-            left: '-8%',
-            width: { xs: 320, md: 480 },
-            height: { xs: 320, md: 480 },
-            borderRadius: '50%',
-            background: `radial-gradient(circle, ${colorMixVar('--studio-secondary', 15)} 0%, transparent 70%)`,
-            filter: 'blur(42px)',
-            animation: `${HOME_ORB_SECONDARY_NAME} 30s ease-in-out infinite`,
-            ...HOME_REDUCED_MOTION_SX,
-          }}
-        />
-      </Box>
 
-      <CustomScrollArea
-        hostSx={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0 }}
-        scrollSx={{
-          height: '100%',
-          pt: `calc(${TOPBAR_H}px + 18px)`,
-          pb: 5,
-          px: { xs: 2, sm: 3.5 },
-        }}
-      >
         <Box
+          data-home-date="1"
           sx={{
-            width: '100%',
-            maxWidth: 1120,
-            mx: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2.25,
+            mt: 3.5,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 1.25,
+            whiteSpace: 'nowrap',
+            color: 'color-mix(in srgb, var(--studio-text-secondary) 72%, transparent)',
+            animation: `${HOME_KF.enter} 820ms ${HOME_EMPHASIZED} 260ms both`,
+            ...HOME_REDUCED_MOTION_SX,
           }}
         >
-          <HomeHeroQuickStart
-            greeting={greeting}
-            stats={stats}
-            roles={roles}
-            activeRoleId={activeRoleId}
-            onQuickStartPrompt={onQuickStartPrompt}
-            onQuickCreateRoleSession={onQuickCreateRoleSession}
-            onOpenRolesModal={onOpenRolesModal}
-            onOpenWorkspacesModal={onOpenWorkspacesModal}
-            onOpenRunningSessions={onOpenRunningSessions}
-            onOpenSettings={onOpenSettings}
+          <Typography
+            component="span"
+            sx={{
+              fontSize: '12.5px',
+              fontWeight: 500,
+              letterSpacing: '0.14em',
+              lineHeight: 1,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {date.dateStamp}
+          </Typography>
+          <Box
+            aria-hidden="true"
+            sx={{
+              width: 5,
+              height: 5,
+              borderRadius: '999px',
+              bgcolor: HOME_FLAT_TONES.primaryBold,
+              flexShrink: 0,
+            }}
           />
-
-          <HomeBentoGrid
-            recentSessions={recentSessions}
-            roles={roles}
-            workspaces={workspaces}
-            stats={stats}
-            formatModelRefText={formatModelRefText}
-            fmtTime={fmtTime}
-            onOpenRoleSession={onOpenRoleSession}
-            onOpenWorkspaceSession={onOpenWorkspaceSession}
-            onQuickCreateRoleSession={onQuickCreateRoleSession}
-            onOpenRoleInModal={onOpenRoleInModal}
-            onOpenWorkspaceInModal={onOpenWorkspaceInModal}
-            onOpenRolesModal={onOpenRolesModal}
-            onOpenWorkspacesModal={onOpenWorkspacesModal}
-            onOpenRunningSessions={onOpenRunningSessions}
-            onOpenFavorites={onOpenFavorites}
-            onOpenProviders={onOpenProviders}
-            onOpenSettings={onOpenSettings}
-          />
+          <Typography
+            component="span"
+            sx={{
+              fontSize: '12.5px',
+              fontWeight: 500,
+              letterSpacing: '0.12em',
+              lineHeight: 1,
+            }}
+          >
+            {date.weekday}
+          </Typography>
         </Box>
-      </CustomScrollArea>
+      </Box>
     </Box>
   )
 })

@@ -261,7 +261,10 @@ describe('顶栏 主页 / 角色 / 工作区 与无顶底栏记忆模态窗（Ai
 
     const homeSurface = host!.querySelector('[data-home-surface="1"]') as HTMLElement
     expect(homeSurface).toBeTruthy()
-    expect(homeSurface.textContent).toContain('继续对话')
+    expect(homeSurface.querySelector('[data-home-stage="1"]')).toBeTruthy()
+    expect(homeSurface.querySelector('[data-home-mosaic="1"]')).toBeTruthy()
+    expect(homeSurface.querySelector('[data-home-date="1"]')?.textContent?.length).toBeGreaterThan(0)
+    expect(homeSurface.querySelector('h1')).toBeNull()
     expect(host!.querySelector('[data-home-browser="1"]')).toBeNull()
     expect(homeBtn.getAttribute('aria-pressed')).toBe('true')
   })

@@ -39,7 +39,7 @@ import {
   dismissToolWorkDirectoryPromptIfOpen,
   drillIntoHomeRole,
   listHomeRoleCards,
-  openBlankHome,
+  openHomeSurface,
   openFirstSessionOrCreate,
   openHomeBrowser,
   openSettingsPage,
@@ -273,8 +273,8 @@ export async function runVerification(options) {
       installedPluginVisible: pluginsPanelText.includes('Mock Zen Provider Plugin'),
     })
 
-    // 3. 主页空白占位 + 角色模态窗无顶底栏与失焦记忆导航，随后回到默认助手角色会话
-    await openBlankHome(connection)
+    // 3. 动效主页舞台 + 角色模态窗无顶底栏与失焦记忆导航，随后回到默认助手角色会话
+    await openHomeSurface(connection)
     await openHomeBrowser(connection)
     const modalChrome = await evaluate(
       connection,
@@ -314,7 +314,7 @@ export async function runVerification(options) {
     await returnHomeRootFromBreadcrumb(connection)
     await drillIntoHomeRole(connection, 'role-assistant', '晶晶测试助手')
     const openedSession = await openFirstSessionOrCreate(connection)
-    log(`空白主页、无顶底栏模态窗记忆与会话打开通过（mode=${openedSession.mode}）`)
+    log(`动效主页、无顶底栏模态窗记忆与会话打开通过（mode=${openedSession.mode}）`)
     recordCheck('role-navigation', {
       rolesCount: roleCards.length,
       openedSession,

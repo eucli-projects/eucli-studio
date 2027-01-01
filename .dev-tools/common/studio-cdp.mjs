@@ -376,15 +376,15 @@ export async function openHomeBrowser(connection) {
   )
 }
 
-export async function openBlankHome(connection) {
+export async function openHomeSurface(connection) {
   await clickSelector(connection, 'button[aria-label="主页"]')
   await waitForCondition(
-    '主页工作台可见',
+    '动效主页舞台可见',
     async () => {
       const visible = await evaluate(
         connection,
         `(() => {
-          const el = document.querySelector('[data-home-surface="1"]')
+          const el = document.querySelector('[data-home-stage="1"]')
           if (!el) return false
           const style = window.getComputedStyle(el)
           return style.visibility !== 'hidden' && style.display !== 'none'

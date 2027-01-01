@@ -14,8 +14,6 @@ import type { SidebarPanelId } from '../../domain/sidebarLayout'
 import { getSidebarSlotTab, setSidebarSlotTab } from '../../domain/sidebarNavigationMemory'
 import { sameStringSet, type useWorkspaceDisplaySettings } from './useWorkspaceDisplaySettings'
 
-const EMPTY_RUNNING_SESSIONS: readonly RunningSessionEntry[] = []
-
 type DisplaySettings = ReturnType<typeof useWorkspaceDisplaySettings>
 
 export function useWorkspaceNavigationProps(params: {
@@ -41,7 +39,6 @@ export function useWorkspaceNavigationProps(params: {
   switchSession: (chatId: any, options?: { force?: boolean }) => void
   chatSwitch: any
   activeChatId: string
-  activeRoleId: string
   setFavoritesOpen: React.Dispatch<React.SetStateAction<boolean>>
   setRunningSessionsOpen: React.Dispatch<React.SetStateAction<boolean>>
   jumpToRunningSession: (entry: RunningSessionEntry) => void
@@ -76,7 +73,6 @@ export function useWorkspaceNavigationProps(params: {
     switchSession,
     chatSwitch,
     activeChatId,
-    activeRoleId,
     setFavoritesOpen,
     setRunningSessionsOpen,
     jumpToRunningSession,
@@ -89,7 +85,7 @@ export function useWorkspaceNavigationProps(params: {
     favoriteLevel,
   } = params
 
-  const { roles, workspaces, providers, topbarOpacity, topbarBlur, formatModelRefText, deskHoverShowsRoleIcon, favoriteHoverShowsRoleIcon, sidebarLayout, leftSidebarPanels, rightSidebarPanels } = display
+  const { roles, workspaces, topbarOpacity, topbarBlur, formatModelRefText, deskHoverShowsRoleIcon, favoriteHoverShowsRoleIcon, sidebarLayout, leftSidebarPanels, rightSidebarPanels } = display
   const { treeOpen, setTreeOpen } = chatTree
   const { openPluginSettings, onChatContextMenu } = sessionPickers
 
@@ -162,36 +158,9 @@ export function useWorkspaceNavigationProps(params: {
     setEntityBrowserOpen(false)
     if (page !== 'chat') setPage('chat')
     if (effectiveCenterView !== 'home') setCenterView('home')
-    const scopes = roles
-      .slice(0, 6)
-      .map((role: any) => String(role?.id || '').trim())
-      .filter(Boolean)
-      .map((targetId: string) => ({ kind: 'role' as const, targetId }))
-    if (scopes.length) {
-      void controller?.actions?.hydrateSessionIndexScopes?.(scopes)
-    }
   })
   const onOpenRoles = useEvent(() => openEntityBrowserForTab('roles'))
   const onOpenWorkspaces = useEvent(() => openEntityBrowserForTab('workspaces'))
-  const onOpenRoleInModal = useEvent((roleId: string) => {
-    const rid = String(roleId || '').trim()
-    if (!rid) return
-    if (page !== 'chat') setPage('chat')
-    const target = resolveHomeRoute({ kind: 'role-sessions', roleId: rid }, roles, workspaces)
-    rememberEntityRoute(target)
-    setEntityBrowserRoute(target)
-    hydrateEntityRoute(target)
-    setEntityBrowserOpen(true)
-  })
-  const onOpenWorkspaceInModal = useEvent((workspaceId: string) => {
-    const wid = String(workspaceId || '').trim()
-    if (!wid) return
-    if (page !== 'chat') setPage('chat')
-    const target = resolveHomeRoute({ kind: 'workspace-roles', workspaceId: wid }, roles, workspaces)
-    rememberEntityRoute(target)
-    setEntityBrowserRoute(target)
-    setEntityBrowserOpen(true)
-  })
   const onCloseEntityBrowser = useEvent(() => setEntityBrowserOpen(false))
   const onOpenFavorites = useEvent(() => setFavoritesOpen(true))
   const onCloseFavorites = useEvent(() => setFavoritesOpen(false))
@@ -225,15 +194,6 @@ export function useWorkspaceNavigationProps(params: {
   const onQuickCreateRoleSession = useEvent(async (roleId: string) => {
     const created = await controller.actions.createChatForRole?.(roleId)
     appendCreatedPendingToDesk(created)
-  })
-  const onQuickStartPrompt = useEvent(async (roleId: string, promptText: string) => {
-    const text = String(promptText || '').trim()
-    if (!text) return
-    const created = await controller.actions.createChatForRole?.(roleId)
-    if (!created) return
-    appendCreatedPendingToDesk(created)
-    controller.actions.setComposerInputExternal?.(text)
-    controller.actions.send?.()
   })
   const onQuickCreateWorkspaceRoleSession = useEvent(async (workspaceId: string, roleId: string) => {
     const created = await controller.actions.createChatForWorkspaceRole?.(workspaceId, roleId)
@@ -642,65 +602,10 @@ export function useWorkspaceNavigationProps(params: {
     ],
   )
 
-  const runningSessionsForHome = isHomeView ? runningSessions : EMPTY_RUNNING_SESSIONS
-  const homeSurfaceProps = React.useMemo(
-    () => ({
-      visible: isHomeView,
-      transparentChatBg,
-      controller,
-      data,
-      roles,
-      workspaces,
-      providers,
-      runningSessions: runningSessionsForHome,
-      activeRoleId: isHomeView ? activeRoleId : '',
-      formatModelRefText,
-      fmtTime: controller.fmtTime,
-      onQuickStartPrompt,
-      onQuickCreateRoleSession,
-      onOpenRoleSession: openRoleSessionFromHome,
-      onOpenWorkspaceSession: openWorkspaceSessionFromHome,
-      onOpenRoleInModal,
-      onOpenWorkspaceInModal,
-      onOpenRolesModal: onOpenRoles,
-      onOpenWorkspacesModal: onOpenWorkspaces,
-      onOpenRunningSessions,
-      onOpenFavorites,
-      onOpenProviders,
-      onOpenSettings: openPluginSettings,
-    }),
-    [
-      isHomeView,
-      transparentChatBg,
-      controller,
-      data,
-      roles,
-      workspaces,
-      providers,
-      runningSessionsForHome,
-      isHomeView ? activeRoleId : '',
-      formatModelRefText,
-      onQuickStartPrompt,
-      onQuickCreateRoleSession,
-      openRoleSessionFromHome,
-      openWorkspaceSessionFromHome,
-      onOpenRoleInModal,
-      onOpenWorkspaceInModal,
-      onOpenRoles,
-      onOpenWorkspaces,
-      onOpenRunningSessions,
-      onOpenFavorites,
-      onOpenProviders,
-      openPluginSettings,
-      domainVersion,
-    ],
-  )
-
   return {
     navControlsProps,
     leftSidebarProps,
     rightSidebarProps,
-    homeSurfaceProps,
     entityBrowserDialogProps,
     favoriteFoldersPanel,
     onCloseFavorites,
