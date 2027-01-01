@@ -253,16 +253,16 @@ export const HomeKineticMosaic = React.memo(function HomeKineticMosaic(props: Ho
       aria-hidden="true"
       onClick={onCyclePhase}
       sx={{
-        width: 'clamp(276px, 25vw, 348px)',
+        width: 'min(100%, 312px)',
         aspectRatio: '4 / 3',
         display: 'grid',
         gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
         gridTemplateRows: 'repeat(3, minmax(0, 1fr))',
-        gap: { xs: '11px', sm: '14px' },
+        gap: { xs: '10px', sm: '12px' },
         cursor: 'pointer',
         userSelect: 'none',
         WebkitUserSelect: 'none',
-        ...homeParallaxSx(6, 5),
+        ...homeParallaxSx(5, 4),
       }}
     >
       {/* 单元 1（2×2）：双层同心反相形变徽章 + 镂空几何瞳孔 */}
