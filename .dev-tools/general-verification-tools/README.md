@@ -24,7 +24,7 @@
 
 | 封装 | 包含动作与调度 | 用途 |
 | --- | --- | --- |
-| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-verify-testdata-static`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
 | `verify-static` | `verify-static-readonly` → `atom-app-lint` | 全量三语言静态门禁：先并行跑只读检查，再串行执行需写临时占位的桌面静态检查（默认本机） |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全部 Go 底座自测、侧车/Rust/前端/构建单测、属性测试与应用插件离线单测（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-workspace` → `atom-ui-property` | 轻量档连接窗口验收 + 主工作区全流程验收 + 界面随机交互探索 |
@@ -49,4 +49,4 @@ node .dev-tools/general-verification-tools/verify-box-e2e/run.mjs --box-bin <euc
 
 `verify-static`、`verify-unit`、`package` 与 `verify-instances-local` 均已接入 `.github/workflows/ci.yml` 的 Windows 云端 CI，重型入口 `verify-all` 与 `verify-instances` 默认由 [`.dev-tools/cmd/ci-route`](../cmd/ci-route/README.md) 路由到 `ci.yml` 执行；独立跨仓工作流 `.github/workflows/e2e-with-box.yml` 作为平级工作流在 PR/push 时并行运行真实双端 E2E（亦支持手动 `workflow_dispatch` 并传入可选 `box_ref` 指定目标 `eucli-box` 版本）。
 
-<!-- edm-dep: eucli-run.json @ 2f0c1b04876b -->
+<!-- edm-dep: eucli-run.json @ 2c951223bf21 -->
