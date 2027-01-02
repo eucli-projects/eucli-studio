@@ -2,7 +2,7 @@
 
 # 开发、构建与测试
 
-本应用采用 Tauri v2（Rust）+ React/Vite（pnpm）+ Go sidecar 架构，开发验证底座对齐 `eucli-repo-base@0.1.0` 与 `eucli-test-base@0.8.0`。完整脚本清单以 `package.json` 为准，应用声明以 `fw-app.json` 为准。
+本应用采用 Tauri v2（Rust）+ React/Vite（pnpm）+ Go sidecar 架构，开发验证底座对齐 `eucli-repo-base@0.1.0` 与 `eucli-test-base@0.11.1`。完整脚本清单以 `package.json` 为准，应用声明以 `fw-app.json` 为准。
 
 如需自定义输出目录、多实例并行调试或运行真实浏览器渲染压测，先看 [dev/README.md](../dev/README.md)、[launch/README.md](../launch/README.md) 与 [bench/README.md](../bench/README.md)。
 
@@ -47,6 +47,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-verify-ssot` | `go -C .dev-tools run ./cmd/verify-ssot --root ..` | 跨清单版本单一事实源基线与核查引导 |
 | `atom-verify-lint-baseline` | `go -C .dev-tools run ./cmd/verify-lint-baseline --root ..` | 递归多栈严格 Lint 配置基线（`LINT-09/10/11`） |
 | `atom-verify-timeout-baseline` | `go -C .dev-tools run ./cmd/verify-timeout-baseline --root ..` | 全仓 Go / JS / TS 硬编码超时反模式基线（`AP-01`） |
+| `atom-verify-testdata-static` | `go -C .dev-tools run ./cmd/verify-testdata --root .. --static` | 纯 Go 造数注册表只读目录快检与模板基线定制提示 |
 | `atom-test-system` | `go -C .dev-tools run ./cmd/verify-test-system --root ..` | 测试与治理体系全量硬规范元自检（含 `SIZE-01`、`CI-01/02`、`TPL-01`、`ISO-02`） |
 | `atom-version-check` | `node scripts/bump-app-version.mjs --check` | 应用版本号一致性 |
 | `atom-test-devtools` | `go -C .dev-tools test -count=1 ./...` | 纯 Go 治理底座与全部 `cmd/*` 原子自测 |
@@ -73,12 +74,13 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `atom-test-perf` | `pnpm run test:perf` | 性能基准测试 |
 | `ci-status` | `gh run list --limit 5` | 查看最近 5 次云端 CI 运行状态 |
 | `ci-watch` | `gh run watch --interval 30 --exit-status` | 以 30 秒间隔轮询云端 CI 并透传退出码 |
+| `ci-logs-sync` | `go -C .dev-tools run ./cmd/ci-logs --root ..` | 增量拉取最近 100 次云端测试与发版完整日志、作业耗时与汇总索引 |
 
 ### 自由叠层封装
 
 | 封装 | 包含动作与调度 | 用途 |
 | --- | --- | --- |
-| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
+| `verify-static-readonly` | `--parallel` 有界并发：`atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-verify-testdata-static`、`atom-test-system`、`atom-version-check` | 全量只读静态门禁、密钥扫描、文档一跳门禁、基线与元自检、版本一致性（默认本机） |
 | `verify-static` | `verify-static-readonly` → `atom-app-lint` | 全量静态门禁：先并行跑只读检查，再串行执行需写临时占位的桌面静态检查（默认本机） |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全量单测、底座自测、插件离线单测与属性测试（默认本机） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-workspace` → `atom-ui-property` | 轻量档连接窗口验收、主工作区全流程验收与随机交互探索 |
